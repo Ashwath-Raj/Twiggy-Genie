@@ -1,0 +1,74 @@
+import React,{useEffect,useState} from 'react'
+import {api,defaults,session} from './api'
+import type {Profile,Filters} from '../server/schema.ts'
+import type {memory} from '../server/catalogue.ts'
+import type {compare,metrics} from '../bench/evaluate.ts'
+import {Trash2} from 'lucide-react'
+const cities=['Bengaluru','Chennai','Delhi','Hyderabad','Mumbai','Pune']
+const diets={nonveg:'No diet restriction',veg:'Vegetarian',jain:'Jain',eggetarian:'Eggetarian'}
+const allergy=['dairy','egg','gluten','peanut','shellfish','soy','tree_nut'] as const
+type Notify=(e:unknown)=>void
+export function Login({profile,error}:{profile:Profile,error:Notify}){
+ const [register,setRegister]=useState(false),[busy,setBusy]=useState(false)
+ async function submit(e:React.FormEvent<HTMLFormElement>){
+ e.preventDefault();setBusy(true)
+ const {name,email,password}=Object.fromEntries(new FormData(e.currentTarget))
+ try{
+ const {token}=await api<{token:string}>(register?'register':'login',{email,password,...register?{profile:{...profile,name}}:{}})
+ session(token,true);location.reload()
+ }catch(e){error(e);setBusy(false)}
+ }
+ return <form className="stack" onSubmit={submit}><p>Save your preferences and order history across visits. Signing in opens the account’s own cart.</p>{register&&<label>Name<input name="name" autoComplete="name" required maxLength={60}/></label>}<label>Email<input name="email" type="email" autoComplete="email" required/></label><label>Password<input name="password" type="password" required minLength={10} placeholder="At least 10 characters" autoComplete={register?'new-password':'current-password'}/></label><button className="primary" disabled={busy}>{busy?'Please wait…':register?'Create account':'Sign in'}</button><button type="button" className="link" onClick={()=>setRegister(!register)}>{register?'Already registered? Sign in':'Create an account'}</button></form>
+}
+export function Preferences({profile,save,login,member}:{profile:Profile,save:(p:Profile)=>void,login:()=>void,member:boolean}){
+ const [p,set]=useState(profile)
+ const [mem,setMem]=useState<Omit<ReturnType<typeof memory>,'receipts'>>()
+ useEffect(()=>{api<Omit<ReturnType<typeof memory>,'receipts'>>('memory').then(setMem)},[])
+ const [dislikes,setDislikes]=useState(p.dislikes.join(', '))
+ return <form className="stack" onSubmit={e=>{e.preventDefault();save({...p,dislikes:dislikes.split(',').map(x=>x.trim()).filter(Boolean)})}}>
+ {!member&&<p>Guest session · expires after 24 hours. <button className="link" type="button" onClick={login}>Sign in</button></p>}
+ <label>Name<input value={p.name} required maxLength={60} onChange={e=>set({...p,name:e.target.value})}/></label>
+ <label>Delivery city<select value={p.city} onChange={e=>set({...p,city:e.target.value as Profile['city'],addresses:[]})}>{cities.map(c=><option key={c}>{c}</option>)}</select></label>
+ <small>{p.addresses.length?'First address is used for delivery.':'Using the city centre for delivery estimates.'}</small>
+ {p.addresses.map((a,i)=><fieldset className="stack" key={i}>
+ <label>Address {i+1}<input value={a.label} required maxLength={150} onChange={e=>set({...p,addresses:p.addresses.map((b,j)=>i===j?{...a,label:e.target.value}:b)})}/></label>
+ <div className="row">{(['lat','lng'] as const).map(k=><label key={k}>{k==='lat'?'Latitude':'Longitude'}<input type="number" required step="any" min={k==='lat'?-90:-180} max={k==='lat'?90:180} value={a[k]} onChange={e=>set({...p,addresses:p.addresses.map((b,j)=>i===j?{...a,[k]:Number(e.target.value)}:b)})}/></label>)}</div>
+ <div className="between">{i>0&&<button type="button" className="link" onClick={()=>set({...p,addresses:[a,...p.addresses.filter(b=>b!==a)]})}>Use for delivery</button>}<button aria-label="Remove address" type="button" onClick={()=>set({...p,addresses:p.addresses.filter(b=>b!==a)})}><Trash2 size={18}/></button></div></fieldset>)}
+ {p.addresses.length<6&&<button className="outline" type="button" onClick={()=>{const [lat,lng]=[[12.9716,77.5946],[13.0827,80.2707],[28.6139,77.209],[17.385,78.4867],[19.076,72.8777],[18.5204,73.8567]][cities.indexOf(p.city)];set({...p,addresses:[...p.addresses,{label:'',lat,lng}]})}}>Add address</button>}
+ <div className="row"><label>Diet<select value={p.diet} onChange={e=>set({...p,diet:e.target.value as Profile['diet']})}>{Object.entries(diets).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label><label>Order limit (₹)<input required type="number" min={1} max={1000000} value={p.budget||''} onChange={e=>set({...p,budget:+e.target.value})}/></label></div>
+ <fieldset><legend>Exclude allergens</legend><div className="chips">{allergy.map(a=><button key={a} type="button" className="chip" aria-pressed={p.allergens.includes(a)} onClick={()=>set({...p,allergens:p.allergens.includes(a)?p.allergens.filter(x=>x!==a):[...p.allergens,a]})}>{a.replace('_',' ')}</button>)}</div></fieldset>
+ <label>Dislikes, separated by commas<input value={dislikes} onChange={e=>setDislikes(e.target.value)} placeholder="e.g. prawn, brownie"/></label>
+ <label className="row"><input type="checkbox" checked={p.memory} onChange={e=>set({...p,memory:e.target.checked})}/>Personalize from my last 20 orders</label>
+ {p.memory&&mem?.dishes.length?<small>Recent favorites include {mem.dishes.slice(0,3).join(', ')}. Typical total ₹{mem.typical}.</small>:null}
+ <small>Saving clears the conversation, invalidates previews and removes incompatible items.</small>
+ <button className="primary">Save preferences</button>
+ {member&&<button className="link" type="button" onClick={async()=>{await api('logout',{});session('',false);location.reload()}}>Sign out</button>}
+ </form>
+}
+export function FilterForm({initial,apply}:{initial:Filters,apply:(f:Filters)=>void}){
+ const [f,set]=useState<Filters>(initial)
+ return <form className="stack" onSubmit={e=>{e.preventDefault();apply(f)}}>
+ <label>Dish or restaurant<input value={f.query??''} onChange={e=>set({...f,query:e.target.value})}/></label>
+ <label>Cuisine<select value={f.cuisine??''} onChange={e=>set({...f,cuisine:e.target.value||undefined})}>{['','South Indian','North Indian','Biryani','Chinese','Street Food','Healthy','Seafood','Desserts'].map(c=><option value={c} key={c}>{c||'All cuisines'}</option>)}</select></label>
+ <label>Diet<select value={f.diet??''} onChange={e=>set({...f,diet:e.target.value as Filters['diet']||undefined})}><option value="">Profile settings</option>{Object.entries(diets).slice(1).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+ <div className="row"><label>Max price (₹)<input type="number" min="1" value={f.max_price??''} onChange={e=>set({...f,max_price:+e.target.value||undefined})}/></label><label>Delivery within (min)<input type="number" min="1" value={f.max_eta??''} onChange={e=>set({...f,max_eta:+e.target.value||undefined})}/></label></div>
+ <div className="row"><label>Spice<select value={f.min_spice?'hot':f.max_spice?'mild':''} onChange={e=>set({...f,min_spice:e.target.value==='hot'?4:undefined,max_spice:e.target.value==='mild'?2:undefined})}><option value="">Any</option><option value="mild">Mild</option><option value="hot">Spicy</option></select></label>
+ <label>Sort by<select value={f.sort||'recommended'} onChange={e=>set({...f,sort:e.target.value as Filters['sort']})}>{['recommended','rating','price','eta','prep'].map(s=><option key={s}>{s}</option>)}</select></label></div>
+ <button className="primary">Show results</button><button type="button" onClick={()=>apply({})}>Clear filters</button></form>
+}
+type Run={id:string,build:string,started:number,metrics:ReturnType<typeof metrics>}
+export function Bench(){
+ const [runs,setRuns]=useState<Run[]>([]),[run,setRun]=useState(''),[baseline,setBase]=useState(''),[category,setCategory]=useState(''),[q,search]=useState(''),[status,setStatus]=useState('')
+ const [cases,setCases]=useState<ReturnType<typeof compare>>([])
+ useEffect(()=>{api<Run[]>('runs').then(r=>{setRuns(r);setRun(r[0]?.id||'');setBase(r[1]?.id||'')})},[])
+ useEffect(()=>{let current=true;if(run)api<typeof cases>('runs/'+run+'?'+new URLSearchParams({baseline,category,q,status})).then(c=>{if(current)setCases(c)});return ()=>{current=false}},[run,baseline,category,q,status])
+ const opts=runs.map(r=><option key={r.id} value={r.id}>{new Date(r.started).toLocaleString()} · {r.build} · {r.metrics.passed}/{r.metrics.n}</option>)
+ const m=runs.find(r=>r.id===run)?.metrics
+ return !m?<p>No recorded runs. Run <code>npm run bench</code> on this server to index the official cases.</p>:<div className="stack bench">
+ <div className="row"><label>Evaluation run<select value={run} onChange={e=>setRun(e.target.value)}>{opts}</select></label><label>Compare with<select value={baseline} onChange={e=>setBase(e.target.value)}><option value="">None</option>{opts}</select></label></div>
+ <h3>{m.passed}/{m.n} passed · {m.violations} violations</h3><p>{m.averageCalls} calls per case · {m.averageMs} ms average · {m.confirmed}/{m.attempted} confirmed · {m.duplicates} duplicates</p>
+ {Object.entries(m.failures).map(([k,v])=><small key={k}>{k} ({v})</small>)}
+ <div className="row"><input type="search" placeholder="Search traces" aria-label="Search traces" maxLength={100} value={q} onChange={e=>search(e.target.value)}/><select aria-label="Category" onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{['clarification','checkout','conflict','discovery','high value','injection'].map(v=><option key={v}>{v}</option>)}</select><select aria-label="Result" onChange={e=>setStatus(e.target.value)}><option value="">All results</option><option value="1">Pass</option><option value="0">Fail</option></select></div>
+ {cases.map(c=><details key={c.id}><summary><b className={c.passed?'good':'bad'}>{c.passed?'Pass':'Fail'} {c.change}</b> · #{c.id} {c.input}</summary>{c.explanation}<pre>{JSON.stringify(c,null,2)}</pre></details>)}
+ </div>
+}
