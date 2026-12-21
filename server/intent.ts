@@ -1,3 +1,4 @@
+import {dishTerm} from './retrieval.ts'
 import {z} from 'zod'
 import {all} from './db.ts'
 import {allergens,city,type Restaurant,type Filters} from './schema.ts'
@@ -52,16 +53,18 @@ export async function interpret(text:string,prior:Filters){
  const key=a.replace('_','[ _-]?')
  return new RegExp('(?:no |without |avoid |allergic to |exclude )'+key+'|'+key+'[ -]?free').test(t)
  })
+ if(/milk.free|without milk|no milk/.test(t))avoid.push('dairy')
  if(/without nuts|nut.free|no nuts/.test(t))avoid.push('peanut','tree_nut')
  f.exclude_allergens=[...new Set([...(f.exclude_allergens??[]),...avoid])]
  const location=city.options.find(v=>t.includes(v.toLowerCase()))
  if(location)f.city=location
  const restaurants=all<{body:string}>('SELECT body FROM restaurants').map(r=>JSON.parse(r.body) as Restaurant)
- const named=restaurants.find(r=>t.includes(normalize(r.name))||t.includes(r.id.toLowerCase()))
+ const named=restaurants.find(r=>new RegExp('\\b'+normalize(r.name)+'\\b').test(t)||t.includes(r.id.toLowerCase()))
  const unknown=!named&&t.match(/from ([a-z][\w'’ ]*?)(?:,|$)/)?.[1]
  const cuisine=['South Indian','North Indian','Street Food','Chinese','Healthy','Desserts','Seafood'].find(c=>t.includes(normalize(c).replace(/s$/,'')))
  const target=intent==='swap'?t.split(/\bfor\b|\bwith\b/).at(-1)!:t
- const query=['paneer biryani','chicken biryani','egg fried rice','prawn curry','paneer butter masala','butter chicken','chilli paneer','fried rice','masala dosa','biryani','paneer','dosa','thali','salad','brownie','chicken','noodles','prawn','egg','fish','puri','vada','idli','mutton','rice','paratha','roll','rasmalai','chole','jamun','dal makhani','khichdi','pav','chaat','crab','upma','manchurian','chikki'].find(w=>new RegExp('\\b'+w+'\\b').test(target))
+ const foodText=target.replace(/(?:no|without|avoid|exclude|allergic to) (?:peanuts?|soy|gluten|eggs?|dairy|tree nuts?|shellfish)\b/g,'').replace(/eggs?[- ]free/g,'')
+ const query=dishTerm(foodText)??['paneer biryani','chicken biryani','egg fried rice','prawn curry','paneer butter masala','butter chicken','chilli paneer','fried rice','masala dosa','biryani','paneer','dosa','thali','salad','brownie','chicken','noodles','prawn','egg','fish','puri','vada','idli','mutton','rice','paratha','roll','rasmalai','chole','jamun','dal makhani','khichdi','pav','chaat','crab','upma','manchurian','chikki'].find(w=>new RegExp('\\b'+w+'\\b').test(foodText))??(intent==='discover'&&!cuisine?dishTerm(foodText,true):undefined)
  if(cuisine||query||named){
  delete f.cuisine;delete f.query;delete f.restaurant_id
  if(cuisine)f.cuisine=cuisine
@@ -83,6 +86,9 @@ export async function interpret(text:string,prior:Filters){
  }catch{tokens=null;model='fallback'}
  }
  const specific=!!(f.query||f.cuisine||named||price||eta||f.diet||f.min_spice||f.max_spice||f.sort||rating||/meal|dinner|lunch|breakfast|recommend|surprise|suggest|snack|khaana|food/.test(t))
- if(!specific&&intent==='discover')intent='clarify'
+ if(/\b(pizza|burger|pasta|sushi|tacos?|sandwich|ice cream|ramen)\b/.test(t)){
+ f.query=t.match(/\b(pizza|burger|pasta|sushi|tacos?|sandwich|ice cream|ramen)\b/)![0]
+ }
+ if(!specific&&!f.query&&intent==='discover')intent='clarify'
  return {intent,count,ordinal,f,query,unknown,named,mild,model,tokens,specific}
 }

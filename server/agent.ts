@@ -61,6 +61,10 @@ export async function chat(req:Request,res:Response){
  }
  case 'preview':return review()
  case 'confirm':{
+ if(!pending&&s.choices.length&&/want me to add it/i.test(s.turns.at(-1)?.reply.text??'')){
+ await call('add_to_cart',{dish_id:s.choices[0].id,max_total:f.max_price})
+ return review()
+ }
  if(!pending)return ask('There’s no active preview. Would you like to review your cart?')
  if(pending.renew)return review(pending.id)
  const order=await call('place_order',{confirmation_id:pending.id})
@@ -90,8 +94,10 @@ export async function chat(req:Request,res:Response){
  if(!previous)return ask('I couldn’t find that in your recent orders. Which dish should I look up?')
  const current=await call('view_cart')
  if(current.items.length)return ask('You already have a cart. Would you like to review it first?')
- if(previous.items.length>6)return refuse('That order is too large to repeat in one step. Please select items from your history.')
- for(const i of previous.items)await call('add_to_cart',{dish_id:i.id,quantity:i.quantity,max_total:f.max_price})
+ const [first,...rest]=previous.items.map(i=>({dish_id:i.id,quantity:i.quantity}))
+ const eligible=await call('get_menu',{...f,restaurant_id:previous.items[0].restaurant_id})
+ if(!previous.items.every(i=>eligible.dishes.some(d=>d.id===i.id)))return refuse('Some items no longer match your current filters. Your cart is unchanged.')
+ await call('add_to_cart',{...first,also:rest,max_total:f.max_price})
  return review()
  }
  case 'quantity':case 'remove':case 'swap':{
@@ -123,7 +129,8 @@ export async function chat(req:Request,res:Response){
  return review()
  }
  }
- if(unknown)return ask('I couldn’t find that restaurant in the catalogue. Which other restaurant should I check?')
+ if(unknown){await call('search_restaurants',{query:unknown.slice(0,100)})
+ return ask('I couldn’t find that restaurant in the catalogue. Which other restaurant should I check?')}
  if(f.city&&f.city!==p.city)return ask('Your delivery city is '+p.city+'. Would you like to change it in your profile?')
  if(!Number.isInteger(count)||count<1||count>100)return ask('How many portions would you like, from 1 to 100?')
  const direct=ordinal>=0||/^(?:please )?add (?:it|that|this|the top one)/i.test(text)
@@ -135,6 +142,7 @@ export async function chat(req:Request,res:Response){
  if(direct&&!options[Math.max(ordinal,0)])return ask('Which dish should I add?')
  const chosen=options[Math.max(ordinal,0)]
  if(!chosen){
+ s.choices=[]
  const clash=f.query?.includes('egg')?'egg':f.query?.includes('prawn')?'shellfish':null
  if(clash&&p.allergens.includes(clash))return refuse('That dish lists '+clash+', which is excluded in your profile. I haven’t added it.')
  if(count>1){

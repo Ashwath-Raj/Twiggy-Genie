@@ -55,7 +55,11 @@ export function changeInTx(uid:number,input:z.infer<typeof edit>){
  if(max_total&&c.total>max_total)fail('BUDGET','The new total would exceed ₹'+max_total+'.')
  return c
 }
-export const change=(uid:number,input:z.infer<typeof edit>)=>tx(()=>changeInTx(uid,input))
+export const change=(uid:number,input:z.infer<typeof edit>)=>tx(()=>{
+ let result=changeInTx(uid,input)
+ for(const extra of input.also??[])result=changeInTx(uid,{...extra,mode:'add',max_total:input.max_total})
+ return result
+})
 const fingerprint=(uid:number,c:Cart)=>hash(JSON.stringify([user(uid),c]))
 export const previewInput=z.strictObject({renew_confirmation_id:z.string().min(32).max(100).optional()})
 function check(uid:number,id:string,c:Cart){

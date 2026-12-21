@@ -14,7 +14,7 @@ function define<S extends z.ZodObject,R extends Record<string,unknown>>(descript
 export const tools={
  search_restaurants:define('Find matching restaurants and eligible dishes in the delivery city. Prices in INR, times in minutes. Use open_only false to include closed restaurants.',filters,search),
  get_menu:define('Get restaurant details and dishes with dietary and budget filters.',filters.extend({restaurant_id:rid}),menu),
- add_to_cart:define('Add units, set an absolute quantity with mode set (zero removes), or atomically substitute using replace_dish_id.',edit,change),
+ add_to_cart:define('Add units, set an absolute quantity with mode set (zero removes), or atomically substitute using replace_dish_id. Optional also lines are added in the same transaction.',edit,change),
  view_cart:define('Read the current cart with server totals and ETA.',z.strictObject({}),cartView),
  preview_order:define('Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.',previewInput,(u,a)=>preview(u,a.renew_confirmation_id)),
  place_order:define('Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once.',place,(u,a)=>placeOrder(u,a.confirmation_id)),
