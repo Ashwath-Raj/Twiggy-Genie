@@ -1,3 +1,4 @@
+import { changed, effective, restrictions } from './policy.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { all, run, one, user, tx, log, random, hash } from './db.ts'
@@ -5,10 +6,6 @@ import { item, validate } from './catalogue.ts'
 import { edit, fail, type Profile } from './schema.ts'
 const version = (uid: number) =>
   one<{ version: number }>('SELECT version FROM users WHERE id=?', uid)!.version
-export function changed(uid: number) {
-  run('UPDATE users SET version=version+1 WHERE id=?', uid)
-  run('DELETE FROM confirmations WHERE uid=?', uid)
-}
 export function updateProfile(uid: number, p: Profile) {
   return tx(() => {
     run('UPDATE users SET profile=? WHERE id=?', JSON.stringify(p), uid)
@@ -30,7 +27,7 @@ export function updateProfile(uid: number, p: Profile) {
   })
 }
 export function cart(uid: number, strict = false) {
-  const p = user(uid)
+  const p = effective(uid)
   const items = all<{ did: string; qty: number }>(
     'SELECT did,qty FROM cart WHERE uid=? ORDER BY rowid',
     uid,
@@ -45,19 +42,34 @@ export function cart(uid: number, strict = false) {
     }
     return { ...d, quantity: qty, subtotal: d.price * qty, blocked }
   })
-  const total = items.reduce((s, i) => s + i.subtotal, 0)
+  const subtotal = items.reduce((s, i) => s + i.subtotal, 0)
+  const delivery_fee = 0,
+    tax = 0,
+    discount = 0
+  const total = subtotal + delivery_fee + tax - discount
+  const blocked =
+    items.find((i) => i.blocked)?.blocked ??
+    (total > p.budget
+      ? 'Cart total exceeds your ₹' + p.budget + ' limit. Reduce the quantity.'
+      : undefined)
   if (strict && total > p.budget)
     fail(
       'BUDGET',
-      'That would exceed your ₹' + p.budget + ' budget. Reduce the quantity or edit your profile.',
+      'That would exceed your ₹' +
+        p.budget +
+        ' budget. Reduce the quantity or review the cart limits.',
     )
   return {
     items,
     total,
     version: version(uid),
     eta: Math.max(0, ...items.map((i) => i.eta)),
-    delivery_fee: 0,
-    tax: 0,
+    subtotal,
+    delivery_fee,
+    tax,
+    discount,
+    blocked,
+    limits: { diet: p.diet, allergens: p.allergens, budget: p.budget, unresolved: !!p.unresolved },
     destination: p.addresses[0]?.label ?? p.city + ' centre',
     city: p.city,
   }
@@ -78,7 +90,7 @@ export function changeInTx(uid: number, input: z.infer<typeof edit>) {
     if (!run('DELETE FROM cart WHERE uid=? AND did=?', uid, id).changes)
       fail('NOT_FOUND', 'Item not in cart.', 404)
   } else {
-    const p = user(uid),
+    const p = effective(uid),
       d = item(id, p)
     validate(d, p)
     if (cart(uid).items.some((i) => i.restaurant_id !== d.restaurant_id))
@@ -103,21 +115,28 @@ export const change = (uid: number, input: z.infer<typeof edit>) =>
       result = changeInTx(uid, { ...extra, mode: 'add', max_total: input.max_total })
     return result
   })
-const fingerprint = (uid: number, c: Cart) => hash(JSON.stringify([user(uid), c]))
+// UID is the cart key. Hash only a freshly recomputed, canonical server snapshot.
+const fingerprint = (uid: number, session: string, c: Cart) =>
+  hash(JSON.stringify([uid, session, user(uid), restrictions(uid), c]))
+function verifySession(uid: number, session: string) {
+  if (!one('SELECT 1 FROM sessions WHERE uid=? AND hash=? AND expires>?', uid, session, Date.now()))
+    fail('AUTH', 'Sign in and review this order again.', 401)
+}
 export const previewInput = z.strictObject({
   renew_confirmation_id: z.string().min(32).max(100).optional(),
 })
-function check(uid: number, id: string, c: Cart) {
+function check(uid: number, session: string, id: string, c: Cart) {
   const row = one<{ version: number; expires: number; renewed: number; fingerprint: string }>(
-    'SELECT * FROM confirmations WHERE uid=? AND hash=?',
+    'SELECT * FROM confirmations WHERE uid=? AND session=? AND hash=?',
     uid,
+    session,
     hash(id),
   )
   if (
     !row ||
     row.expires <= Date.now() ||
     row.version !== c.version ||
-    row.fingerprint !== fingerprint(uid, c)
+    row.fingerprint !== fingerprint(uid, session, c)
   )
     fail(
       'INVALID_CONFIRMATION',
@@ -125,25 +144,29 @@ function check(uid: number, id: string, c: Cart) {
     )
   return row
 }
-export function preview(uid: number, renew?: string) {
+export function preview(uid: number, session: string, renew?: string) {
   return tx(() => {
+    verifySession(uid, session)
     const c = cart(uid, true)
     if (!c.items.length) fail('EMPTY', 'Add a dish before checking out.')
     if (renew) {
-      const row = check(uid, renew, c)
+      const row = check(uid, session, renew, c)
       if (row.renewed || c.total <= 2000) fail('INVALID_RENEWAL', 'Start a fresh preview.')
     }
     const confirmation_id = random(),
-      expires_at = Date.now() + 300000
+      issued = Date.now(),
+      expires_at = issued + 300000
     run('DELETE FROM confirmations WHERE uid=?', uid)
     run(
-      'INSERT INTO confirmations VALUES(?,?,?,?,?,?)',
+      'INSERT INTO confirmations(hash,uid,version,fingerprint,expires,renewed,session,issued) VALUES(?,?,?,?,?,?,?,?)',
       hash(confirmation_id),
       uid,
       c.version,
-      fingerprint(uid, c),
+      fingerprint(uid, session, c),
       expires_at,
       Number(!!renew),
+      session,
+      issued,
     )
     log('preview', { uid, version: c.version, renewed: !!renew })
     return { ...c, confirmation_id, expires_at, requires_renewal: c.total > 2000 && !renew }
@@ -156,10 +179,11 @@ export type Order = Cart & {
   created: number
   simulated: true
 }
-export function placeOrder(uid: number, confirmation: string) {
+export function placeOrder(uid: number, session: string, confirmation: string) {
   const result = tx(() => {
+    verifySession(uid, session)
     const c = cart(uid, true),
-      row = check(uid, confirmation, c)
+      row = check(uid, session, confirmation, c)
     if (c.total > 2000 && !row.renewed)
       fail(
         'RENEW',
@@ -169,8 +193,9 @@ export function placeOrder(uid: number, confirmation: string) {
       now = Date.now()
     if (
       !run(
-        'DELETE FROM confirmations WHERE uid=? AND hash=? AND expires>?',
+        'DELETE FROM confirmations WHERE uid=? AND session=? AND hash=? AND expires>?',
         uid,
+        session,
         hash(confirmation),
         now,
       ).changes
@@ -185,6 +210,8 @@ export function placeOrder(uid: number, confirmation: string) {
       hash(confirmation),
     )
     run('DELETE FROM cart WHERE uid=?', uid)
+    run('DELETE FROM order_policy WHERE uid=?', uid)
+    run('DELETE FROM dialogue WHERE uid=?', uid)
     run('DELETE FROM invitations WHERE uid=?', uid)
     run('DELETE FROM proposals WHERE uid=?', uid)
     changed(uid)

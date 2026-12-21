@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { Clock3, Heart, Plus, Minus, Star, X, ChevronRight } from 'lucide-react'
 import type { Restaurant } from '../server/schema.ts'
 import type { Item } from '../server/catalogue.ts'
@@ -77,10 +77,14 @@ export function Modal({
   wide?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!
+    const opener = document.activeElement
     dialog.showModal()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog
@@ -116,10 +120,12 @@ export function Rating({ value }: { value: number }) {
   )
 }
 export function Stepper({
+  incrementBlocked,
   item,
   qty,
   edit,
 }: {
+  incrementBlocked?: string
   item: Item
   qty: number
   edit: (d: Item, n: number) => void
@@ -130,7 +136,12 @@ export function Stepper({
         <Minus size={17} />
       </button>
       {qty}
-      <button aria-label={'Increase ' + item.name} onClick={() => edit(item, qty + 1)}>
+      <button
+        disabled={!!incrementBlocked}
+        title={incrementBlocked}
+        aria-label={'Increase ' + item.name}
+        onClick={() => edit(item, qty + 1)}
+      >
         <Plus size={17} />
       </button>
     </div>
@@ -226,9 +237,28 @@ export function Receipt({ cart, edit }: { cart: Cart; edit?: (d: Item, n: number
             <b>{i.name}</b>
             <small>{i.blocked || i.quantity + ' × ₹' + i.price}</small>
           </div>
-          {edit ? <Stepper item={i} qty={i.quantity} edit={edit} /> : <b>₹{i.subtotal}</b>}
+          {edit ? (
+            <Stepper
+              item={i}
+              qty={i.quantity}
+              edit={edit}
+              incrementBlocked={
+                cart.blocked ||
+                (cart.total + i.price > cart.limits.budget
+                  ? 'Another portion exceeds the ₹' + cart.limits.budget + ' budget.'
+                  : undefined)
+              }
+            />
+          ) : (
+            <b>₹{i.subtotal}</b>
+          )}
         </div>
       ))}
+      {edit &&
+        !cart.blocked &&
+        cart.items.some((i) => i.price + cart.total > cart.limits.budget) && (
+          <small>Increases above your ₹{cart.limits.budget} budget are disabled.</small>
+        )}
       <div className="between total">
         <strong>Total</strong>
         <strong>₹{cart.total}</strong>

@@ -11,12 +11,13 @@ import { log } from './db.ts'
 function define<S extends z.ZodObject, R extends Record<string, unknown>>(
   description: string,
   schema: S,
-  execute: (uid: number, input: z.output<S>) => R,
+  execute: (uid: number, input: z.output<S>, session: string) => R,
 ) {
   return {
     description,
     schema,
-    invoke: (uid: number, args: unknown) => execute(uid, schema.parse(args)),
+    invoke: (uid: number, args: unknown, session: string) =>
+      execute(uid, schema.parse(args), session),
   }
 }
 export const tools = {
@@ -43,12 +44,12 @@ export const tools = {
   preview_order: define(
     'Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.',
     previewInput,
-    (u, a) => preview(u, a.renew_confirmation_id),
+    (u, a, session) => preview(u, session, a.renew_confirmation_id),
   ),
   place_order: define(
     'Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once.',
     place,
-    (u, a) => placeOrder(u, a.confirmation_id),
+    (u, a, session) => placeOrder(u, session, a.confirmation_id),
   ),
   track_order: define('Read the current simulated status of your order.', orderRef, (u, a) =>
     track(u, a.order_id),
@@ -74,7 +75,7 @@ export async function serveMcp(req: Request, res: Response) {
       async (args: unknown) => {
         const start = performance.now()
         try {
-          const result = tool.invoke(uid, args)
+          const result = tool.invoke(uid, args, res.locals.session)
           log('tool', { uid, name, ok: true, ms: performance.now() - start })
           return {
             structuredContent: result,

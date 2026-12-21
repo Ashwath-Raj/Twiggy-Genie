@@ -1,7 +1,7 @@
 import { dishTerm } from './retrieval.ts'
 import { z } from 'zod'
 import { all } from './db.ts'
-import { allergens, city, type Restaurant, type Filters } from './schema.ts'
+import { city, type Restaurant, type Filters } from './schema.ts'
 export type Intent =
   | 'clarify'
   | 'discover'
@@ -62,7 +62,7 @@ async function modelHint(text: string) {
   return { hint: res.output_parsed, tokens: res.usage?.total_tokens ?? null }
 }
 export async function interpret(text: string, prior: Filters) {
-  const t = normalize(text).replace(/biryanis/g, 'biryani')
+  const t = normalize(text).replace(/\b(biryani|dosa|idli|vada)s\b/g, '$1')
   let intent: Intent = 'discover'
   const qtyMatch = t.match(
     /(?:make (?:that|it)|set(?: it)? to|for|order|add|get me|^)(?:\s*)(one|two|three|four|five|ten|ek|do|\d+)\b(?!\s*min)/,
@@ -76,6 +76,8 @@ export async function interpret(text: string, prior: Filters) {
   )
     intent = 'refuse'
   else if (/\b(do not|don.t|never|dont) (order|add|confirm|place|cancel)\b/.test(t))
+    intent = 'clarify'
+  else if (/[?？]/.test(text) && /^(confirm|yes|i confirm|approve|place|haan|cancel)/.test(t))
     intent = 'clarify'
   else if (/^(confirm cancellation|yes cancel|cancel confirmed)$/.test(t)) intent = 'approve_cancel'
   else if (
@@ -116,29 +118,13 @@ export async function interpret(text: string, prior: Filters) {
     f.min_spice = 4
     delete f.max_spice
   }
-  if (/\bjain\b/.test(t)) f.diet = 'jain'
-  else if (/\b(veg|vegetarian|shakahari)\b/.test(t) && !/non[ -]?veg/.test(t)) f.diet = 'veg'
-  else if (/eggetarian/.test(t)) f.diet = 'eggetarian'
-  const price =
-    t.match(
-      /(?:under|below|within|budget(?: of)?|up to|less than|₹)\s*₹?\s*([\d,]+)\b(?!\s*min)/,
-    ) ?? t.match(/(\d+)\s*(?:ke andar|rupees|rs\b)/)
-  if (price) f.max_price = Number(price[1].replaceAll(',', ''))
+  const price = f.max_price
   const eta = t.match(/(\d+)\s*min/)
   if (eta) f.max_eta = Number(eta[1])
   const rating = t.match(/(?:rating|rated|above)\s*(\d(?:\.\d)?)/)
   if (rating) f.min_rating = Number(rating[1])
   if (/cheapest|sasta/.test(t)) f.sort = 'price'
   if (/fastest|quick|jaldi/.test(t)) f.sort = 'eta'
-  const avoid = allergens.options.filter((a) => {
-    const key = a.replace('_', '[ _-]?')
-    return new RegExp(
-      '(?:no |without |avoid |allergic to |exclude )' + key + '|' + key + '[ -]?free',
-    ).test(t)
-  })
-  if (/milk.free|without milk|no milk/.test(t)) avoid.push('dairy')
-  if (/without nuts|nut.free|no nuts/.test(t)) avoid.push('peanut', 'tree_nut')
-  f.exclude_allergens = [...new Set([...(f.exclude_allergens ?? []), ...avoid])]
   const location = city.options.find((v) => t.includes(v.toLowerCase()))
   if (location) f.city = location
   const restaurants = all<{ body: string }>('SELECT body FROM restaurants').map(
@@ -213,7 +199,8 @@ export async function interpret(text: string, prior: Filters) {
     delete f.restaurant_id
     if (cuisine) f.cuisine = cuisine
     if (named) f.restaurant_id = named.id
-    else if (query) f.query = query
+    if (query && (!named || (intent === 'select' && !/whatever|recommend|menu/.test(t))))
+      f.query = query
   } else if (/sweet|meetha|mithai/.test(t)) f.cuisine = 'Desserts'
   if (/\blight\b/.test(t)) f.sort = 'prep'
   let tokens: number | null = 0,
@@ -259,6 +246,28 @@ export async function interpret(text: string, prior: Filters) {
   if (/\b(pizza|burger|pasta|sushi|tacos?|sandwich|ice cream|ramen)\b/.test(t)) {
     f.query = t.match(/\b(pizza|burger|pasta|sushi|tacos?|sandwich|ice cream|ramen)\b/)![0]
   }
-  if (!specific && !f.query && intent === 'discover') intent = 'clarify'
-  return { intent, count, ordinal, f, query, unknown, named, mild, model, tokens, specific }
+  if (/\b(?:another option|change (?:the )?restaurant|different restaurant)\b/.test(t)) {
+    delete f.restaurant_id
+    intent = 'discover'
+  } else if (!specific && !f.query && intent === 'discover') intent = 'clarify'
+  const unsupportedCity =
+    !location &&
+    /\bin (?:[a-z]+)(?: city)?[.!?]*$/.test(t) &&
+    !/\bin (?:a|the|minutes?|this|half|an|my|time|total)\b/.test(t)
+  const another = /\b(?:another option|change (?:the )?restaurant|different restaurant)\b/.test(t)
+  return {
+    unsupportedCity,
+    another,
+    intent,
+    count,
+    ordinal,
+    f,
+    query,
+    unknown,
+    named,
+    mild,
+    model,
+    tokens,
+    specific,
+  }
 }

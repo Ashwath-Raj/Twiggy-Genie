@@ -1,6 +1,7 @@
+import { effective } from './policy.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { one, run, all, hash, random, tx, user } from './db.ts'
+import { one, run, all, hash, random, tx } from './db.ts'
 import { fail, line, ticket, edit } from './schema.ts'
 import { changeInTx, cart } from './commerce.ts'
 import { validate, item, getRestaurant } from './catalogue.ts'
@@ -26,7 +27,7 @@ export function propose(guest: number, body: unknown) {
   const { key, ...data } = line.extend({ key: ticket }).parse(body)
   const { uid, rid } = resolve(key)
   if (guest === uid) fail('HOST', 'You are the host. Add to your cart directly.')
-  const p = user(guest),
+  const p = effective(guest),
     d = item(data.dish_id, p)
   validate(d, p)
   if (d.restaurant_id !== rid) fail('MIXED', 'Select a dish from the group restaurant.')
@@ -47,7 +48,7 @@ export function inbox(uid: number) {
     Date.now(),
   ).map((r) => {
     const data = line.parse(JSON.parse(r.body))
-    return { id: r.id, dish: item(data.dish_id, user(uid)), quantity: data.quantity }
+    return { id: r.id, dish: item(data.dish_id, effective(uid)), quantity: data.quantity }
   })
 }
 export function decide(uid: number, body: unknown) {
@@ -62,7 +63,7 @@ export function decide(uid: number, body: unknown) {
     if (!row) fail('EXPIRED', 'Suggestion expired.', 404)
     if (!accept) return cart(uid)
     const data = edit.parse(JSON.parse(row.body)),
-      guest = user(row.guest)
+      guest = effective(row.guest)
     validate(item(data.dish_id, guest), guest)
     return changeInTx(uid, data)
   })

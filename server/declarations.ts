@@ -1,0 +1,76 @@
+import type { Restrictions } from './policy.ts'
+
+type Allergen = Restrictions['allergens'][number]
+const names: Record<string, Allergen[]> = {
+  peanut: ['peanut'],
+  peanuts: ['peanut'],
+  groundnut: ['peanut'],
+  groundnuts: ['peanut'],
+  'tree nut': ['tree_nut'],
+  'tree nuts': ['tree_nut'],
+  cashew: ['tree_nut'],
+  cashews: ['tree_nut'],
+  almond: ['tree_nut'],
+  almonds: ['tree_nut'],
+  nut: ['peanut', 'tree_nut'],
+  nuts: ['peanut', 'tree_nut'],
+  dairy: ['dairy'],
+  milk: ['dairy'],
+  lactose: ['dairy'],
+  egg: ['egg'],
+  eggs: ['egg'],
+  soy: ['soy'],
+  soya: ['soy'],
+  shellfish: ['shellfish'],
+  gluten: ['gluten'],
+}
+const label = Object.keys(names)
+  .sort((a, b) => b.length - a.length)
+  .join('|')
+const sep = '(?:\\s*,\\s*(?:(?:and|or)\\s+)?|\\s+(?:and|or)\\s+|\\s*[&/]\\s*)'
+const list = '(?:' + label + ')\\b(?:' + sep + '(?:' + label + ')\\b)*'
+const prefix =
+  '\\b(?:no|without|avoid|exclude|excluding|allerg(?:ic|y|ies) to|intolerant to|cannot eat|can.t eat|free of|free from)\\s+'
+const declarations = new RegExp(
+  prefix + '(' + list + ')|\\b(' + list + ')\\s*(?:free|allerg(?:y|ies)|intolerance)\\b',
+  'g',
+)
+
+// Only the user's literal message reaches this parser. Model hints are search-only.
+export function declaration(input: string) {
+  const t = input.normalize('NFKC').toLowerCase().replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim()
+  const avoid = new Set<Allergen>()
+  const stripped = t.replace(declarations, (_, a: string, b: string) => {
+    for (const name of (a ?? b).split(new RegExp(sep)))
+      for (const k of names[name.trim()] ?? []) avoid.add(k)
+    return ' '
+  })
+  const relax =
+    /\b(?:forget|drop|remove|relax|lift|change|ignore|allow|skip|undo|cancel|clear)\b.{0,36}\b(?:diet|restrictions?|allerg\w*|no [a-z]+|limits?|budget|exclusions?|vegetarian|jain|peanuts?|dairy|eggs?|milk|nuts?|gluten|soy|shellfish)\b|\b(?:no longer|not) (?:allergic|vegetarian|jain|veg)|\b(?:peanuts?|dairy|eggs?|nuts?|milk|gluten|soy|shellfish) (?:are |is )?(?:fine|ok|allowed|okay)\b/.test(
+      t,
+    )
+  const unresolved =
+    !relax &&
+    ((avoid.size > 0 && /\b(?:sesame|mustard|wheat|celery|seafood|fish)\b/.test(stripped)) ||
+      /\b(?:vegan|allerg(?:ic|y|ies)|intoleran(?:t|ce)|sesame.free)\b/.test(stripped) ||
+      /\b(?:no|without|avoid|exclude) (?:sesame|mustard|wheat|celery|fish|seafood)\b/.test(t))
+  const diet: Restrictions['diet'] = /\bjain\b/.test(t)
+    ? 'jain'
+    : /\b(?:veg|vegetarian|shakahari)\b/.test(t) && !/\bnon ?veg/.test(t)
+      ? 'veg'
+      : /\beggetarian\b/.test(t)
+        ? 'eggetarian'
+        : undefined
+  const money =
+    t.match(
+      /(?:under|below|within|budget(?: of)?|up to|less than|at most|no more than|maximum(?: of)?|cap(?: of)?|not over|max|limit(?: of)?|₹)\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b(?!\s*min)/,
+    ) ?? t.match(/(\d+(?:\.\d+)?)\s*(?:ke andar|rupees|rs\b|inr\b)/)
+  const budget = money ? Number(money[1].replaceAll(',', '')) : undefined
+  const restrictions: Restrictions = {
+    allergens: [...avoid],
+    diet: relax ? undefined : diet,
+    budget,
+    unresolved,
+  }
+  return { restrictions, relax, declared: !!(diet || avoid.size || money || unresolved) }
+}

@@ -1,3 +1,4 @@
+import { effective, endOrder } from './policy.ts'
 import { compare } from '../bench/evaluate.ts'
 import { chat, turns, reset } from './agent.ts'
 import express, { type Request, type Response, type NextFunction } from 'express'
@@ -102,12 +103,18 @@ export function makeApp() {
   app.put('/api/profile', (req, res) =>
     res.json(updateProfile(res.locals.uid, profile.parse(req.body))),
   )
+  app.post('/api/order-policy/reset', (req, res) => {
+    const { version } = z
+      .strictObject({ version: z.int().nonnegative(), confirm: z.literal(true) })
+      .parse(req.body)
+    res.json(endOrder(res.locals.uid, version))
+  })
   app.get('/api/memory', (_, res) => {
     const { receipts, ...preferences } = memory(res.locals.uid)
     res.json(preferences)
   })
   app.get('/api/dishes/:id', (req, res) => {
-    const p = user(res.locals.uid),
+    const p = effective(res.locals.uid),
       d = item(did.parse(req.params.id), p)
     res.json({ ...d, excluded: exclusion(d, p) })
   })
@@ -123,7 +130,7 @@ export function makeApp() {
         const body = JSON.stringify({
           orders: history(uid).slice(0, 5),
           proposals: inbox(uid),
-          version: tools.view_cart.invoke(uid, {}).version,
+          version: tools.view_cart.invoke(uid, {}, res.locals.session).version,
         })
         if (body !== previous) {
           res.write('data: ' + body + '\n\n')
@@ -153,9 +160,11 @@ export function makeApp() {
   }
   for (const [name, tool] of Object.entries(tools))
     app.post('/api/' + paths[name as keyof typeof tools], (req, res) =>
-      res.json(tool.invoke(res.locals.uid, req.body ?? {})),
+      res.json(tool.invoke(res.locals.uid, req.body ?? {}, res.locals.session)),
     )
-  app.get('/api/cart', (_, res) => res.json(tools.view_cart.invoke(res.locals.uid, {})))
+  app.get('/api/cart', (_, res) =>
+    res.json(tools.view_cart.invoke(res.locals.uid, {}, res.locals.session)),
+  )
   app.use(express.static('dist'))
   app.use((_req, _res, next) => next(new Fault('NOT_FOUND', 'Unknown route.', 404)))
   app.use((e: unknown, _req: Request, res: Response, _next: NextFunction) => {

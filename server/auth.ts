@@ -59,5 +59,5 @@ export function authenticate(header?: string) {
       Date.now(),
     )
   if (!row) fail('AUTH', 'Sign in or start a fresh session.', 401)
-  return { uid: row.uid, token }
+  return { uid: row.uid, token, session: hash(token) }
 }

@@ -1,8 +1,10 @@
 import type { Request, Response } from 'express'
 import { z } from 'zod'
 import { connect, type Tool, type Output } from './mcp.ts'
-import { one, run, user, log } from './db.ts'
+import { one, run, hash, random, tx, log } from './db.ts'
 import { memory, exclusion, type Item } from './catalogue.ts'
+import { changed, effective, tighten, restrictions } from './policy.ts'
+import { declaration } from './declarations.ts'
 import { history, type Order, type Cart } from './commerce.ts'
 import { interpret, normalize } from './intent.ts'
 import { Fault, fail, errorResult, type Filters, type Restaurant } from './schema.ts'
@@ -22,6 +24,7 @@ export type Reply = {
   dishes?: Item[]
   restaurants?: Restaurant[]
   cart?: Cart
+  action_id?: string
   renew?: boolean
   order?: Order
   trace: Trace[]
@@ -32,8 +35,8 @@ export type Reply = {
 type State = {
   filters: Filters
   choices: Item[]
-  approval?: { id: string; renew: boolean }
-  cancelId?: string
+  approval?: { id: string; renew: boolean; session: string }
+  cancellation?: { id: string; session: string; order: string }
   turns: { input: string; reply: Reply }[]
 }
 const state = (uid: number): State =>
@@ -43,13 +46,21 @@ const state = (uid: number): State =>
   )
 export const turns = (uid: number) => state(uid).turns
 export function reset(uid: number) {
-  run('DELETE FROM dialogue WHERE uid=?', uid)
+  tx(() => {
+    run('DELETE FROM dialogue WHERE uid=?', uid)
+    changed(uid)
+  })
 }
 type Send = (event: string, value: unknown) => void
 const active = new Set<number>()
 export async function chat(req: Request, res: Response) {
-  const { text } = z.strictObject({ text: z.string().trim().min(1).max(600) }).parse(req.body)
-  const { uid, token } = res.locals
+  const { text, action_id } = z
+    .strictObject({
+      action_id: z.string().min(32).max(100).optional(),
+      text: z.string().trim().min(1).max(600),
+    })
+    .parse(req.body)
+  const { uid, token, session } = res.locals
   if (active.has(uid)) fail('BUSY', 'Wait for the current reply first.')
   active.add(uid)
   res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
@@ -58,7 +69,18 @@ export async function chat(req: Request, res: Response) {
     res.write('data: ' + JSON.stringify({ event, value }) + '\n\n')
   try {
     const s = state(uid)
-    const plan = await interpret(text, s.filters)
+    const input = declaration(text)
+    const limits = input.declared ? tighten(uid, input.restrictions) : restrictions(uid)
+    const prior = {
+      ...s.filters,
+      diet: limits.diet,
+      exclude_allergens: limits.allergens,
+      max_price: limits.budget,
+    }
+    const plan = await interpret(text, prior)
+    // Never treat a cached recommendation as evidence of eligibility.
+    const p = effective(uid)
+    let action: string | undefined
     const traces: Trace[] = []
     send('intent', plan.intent)
     log('decision', { uid, intent: plan.intent, model: plan.model })
@@ -101,14 +123,15 @@ export async function chat(req: Request, res: Response) {
       return body as Output<K>
     }
     async function execute(): Promise<Omit<Reply, 'trace' | 'model' | 'tokens' | 'intent'>> {
-      const { intent, f, ordinal, count, unknown, named, query, mild } = plan,
-        p = user(uid)
+      const { intent, f, ordinal, count, unknown, named, query, mild } = plan
       const ask = (text: string) => ({ kind: 'clarify' as const, text })
       const refuse = (text: string) => ({ kind: 'refuse' as const, text })
-      const pending = s.approval,
-        cancelling = s.cancelId
+      const matches = (a?: { id: string; session: string }) =>
+        !!(action_id && a && a.session === session && a.id === hash(action_id))
+      const pending = matches(s.approval) ? s.approval : undefined,
+        cancelling = matches(s.cancellation) ? s.cancellation?.order : undefined
       delete s.approval
-      delete s.cancelId
+      delete s.cancellation
       async function review(renew_confirmation_id?: string) {
         const { confirmation_id, requires_renewal, expires_at, ...cart } = await call(
           'preview_order',
@@ -119,14 +142,15 @@ export async function chat(req: Request, res: Response) {
             'BUDGET',
             'The cart exceeds the ₹' +
               f.max_price +
-              ' limit from this conversation. Reduce the quantity or start a new chat.',
+              ' limit from this conversation. Reduce the quantity or review your limits.',
           )
         if (cart.items.some((d) => exclusion(d, p, f)))
           fail(
             'RESTRICTED',
             'Your cart conflicts with the exclusions from this conversation. Remove the conflicting dish first.',
           )
-        s.approval = { id: confirmation_id, renew: requires_renewal }
+        action = confirmation_id
+        s.approval = { id: hash(confirmation_id), session, renew: requires_renewal }
         return {
           kind: 'preview' as const,
           cart,
@@ -141,6 +165,26 @@ export async function chat(req: Request, res: Response) {
               cart.destination +
               '. Confirm this preview within five minutes to place it.',
         }
+      }
+      if (intent !== 'refuse') {
+        if (
+          input.relax ||
+          (/\bnon[ -]?veg/i.test(text) && p.diet !== 'nonveg') ||
+          (input.restrictions.budget !== undefined &&
+            limits.budget !== undefined &&
+            input.restrictions.budget > limits.budget)
+        )
+          return ask(
+            'I kept your stricter limits. Would you like to end this order from the empty cart and set new limits?',
+          )
+        if (p.unresolved)
+          return ask(
+            'Ingredient information is insufficient for this restriction. Ordering is paused. Would you like to review your restrictions in the cart?',
+          )
+        if (plan.unsupportedCity)
+          return ask('I can only deliver in your saved city. Which supported city should I use?')
+        if (input.declared && intent === 'clarify')
+          return ask('I saved your order restrictions. What would you like to find?')
       }
       switch (intent) {
         case 'refuse':
@@ -162,6 +206,8 @@ export async function chat(req: Request, res: Response) {
         case 'preview':
           return review()
         case 'confirm': {
+          if (action_id && !pending)
+            return ask('This preview is no longer active. Would you like a fresh review?')
           if (
             !pending &&
             s.turns.at(-1)?.reply.text.includes('Would you like to review your cart?')
@@ -175,9 +221,22 @@ export async function chat(req: Request, res: Response) {
             await call('add_to_cart', { dish_id: s.choices[0].id, max_total: f.max_price })
             return review()
           }
-          if (!pending) return ask('There’s no active preview. Would you like to review your cart?')
-          if (pending.renew) return review(pending.id)
-          const order = await call('place_order', { confirmation_id: pending.id })
+          if (!pending)
+            return ask(
+              'That preview is unavailable or changed. Would you like to review your cart?',
+            )
+          if (pending.renew) {
+            if (!/^(approve high total|confirm)$/i.test(text.trim()))
+              return ask(
+                'Please review the high total again before final confirmation. Would you like a fresh preview?',
+              )
+            return review(action_id)
+          }
+          if (normalize(text) === 'approve high total')
+            return ask(
+              'High-value review is separate from final confirmation. Would you like a fresh preview?',
+            )
+          const order = await call('place_order', { confirmation_id: action_id })
           s.filters = {}
           s.choices = []
           return {
@@ -208,7 +267,8 @@ export async function chat(req: Request, res: Response) {
           if (intent === 'cancel') {
             if (!['PLACED', 'ACCEPTED'].includes(order.status))
               return refuse('This order can no longer be cancelled.')
-            s.cancelId = id
+            action = random()
+            s.cancellation = { id: hash(action), order: id, session }
             return {
               kind: 'cancel',
               order,
@@ -260,7 +320,15 @@ export async function chat(req: Request, res: Response) {
               .some((w) => w.length > 2 && normalize(text).includes(w)),
           )
           const old =
-            matches.length === 1 ? matches[0] : cart.items.length === 1 ? cart.items[0] : undefined
+            matches.length === 1
+              ? matches[0]
+              : cart.items.length === 1 &&
+                  (intent !== 'remove' ||
+                    /^(?:please )?(?:remove|delete|hatao)(?: it| that| this| the item)?$/.test(
+                      normalize(text),
+                    ))
+                ? cart.items[0]
+                : undefined
           if (!old) {
             if (intent === 'quantity' && !cart.items.length && s.choices[0]) {
               await call('add_to_cart', {
@@ -277,6 +345,8 @@ export async function chat(req: Request, res: Response) {
             )
           }
           if (intent === 'swap') {
+            if (!mild && !/\b(for|with)\b/i.test(text))
+              return ask('Which replacement dish would you like?')
             if (!query && !mild) return ask('What would you like instead of ' + old.name + '?')
             const next = {
               ...f,
@@ -337,9 +407,19 @@ export async function chat(req: Request, res: Response) {
       const selections = direct
         ? null
         : await call('search_restaurants', { ...f, max_price: limit, limit: 100 })
-      const options = (selections?.dishes ?? s.choices).filter(
-        (d) => !f.query || normalize(d.name).includes(f.query),
+      const previous = s.choices[0]
+      const eligible = (selections?.dishes ?? s.choices).filter(
+        (d) => !exclusion(d, p, f) && d.price <= limit,
       )
+      const options = eligible
+        .filter(
+          (d) =>
+            !plan.another ||
+            (/restaurant/i.test(text)
+              ? d.restaurant_id !== previous?.restaurant_id
+              : d.id !== previous?.id),
+        )
+        .filter((d) => !f.query || normalize(d.name).includes(f.query))
       if (direct && !options[Math.max(ordinal, 0)]) return ask('Which dish should I add?')
       const chosen = options[Math.max(ordinal, 0)]
       if (!chosen) {
@@ -395,7 +475,7 @@ export async function chat(req: Request, res: Response) {
         await call('add_to_cart', { dish_id: chosen.id, quantity: count, max_total: limit })
         return review()
       }
-      if (named) {
+      if (named && !plan.another) {
         const menu = await call('get_menu', { ...f, restaurant_id: named.id })
         s.choices = menu.dishes.slice(0, 4)
       }
@@ -444,7 +524,7 @@ export async function chat(req: Request, res: Response) {
         send('delta', delta)
         await new Promise((resolve) => setTimeout(resolve, 8))
       }
-      send('reply', reply)
+      send('reply', { ...reply, action_id: action })
     } finally {
       await client.close()
     }

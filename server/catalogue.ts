@@ -1,23 +1,7 @@
 import { all, one, user, log } from './db.ts'
 import { centers, fail, type Dish, type Filters, type Profile, type Restaurant } from './schema.ts'
-export function dietary(d: Dish, diet: Profile['diet']) {
-  return (
-    diet === 'nonveg' ||
-    (diet === 'jain'
-      ? d.jain_friendly && d.veg_type === 'veg'
-      : diet === 'veg'
-        ? d.veg_type === 'veg'
-        : d.veg_type !== 'nonveg')
-  )
-}
-export function exclusion(d: Dish, p: Profile, f: Filters = {}) {
-  if (!dietary(d, p.diet) || (f.diet && !dietary(d, f.diet)))
-    return 'This dish conflicts with your diet.'
-  const clash = d.allergens.find((a) => p.allergens.includes(a) || f.exclude_allergens?.includes(a))
-  if (clash) return 'This dish lists ' + clash.replace('_', ' ') + '.'
-  if (p.dislikes.some((t) => d.name.toLowerCase().includes(t.toLowerCase())))
-    return 'This dish matches a saved dislike.'
-}
+import { effective, exclusion } from './policy.ts'
+export { dietary, exclusion } from './policy.ts'
 export function distance(r: Restaurant, p: Profile) {
   const a = p.city === r.city ? p.addresses[0] : null
   const [lat, lng] = a ? [a.lat, a.lng] : centers[r.city]
@@ -93,7 +77,7 @@ export function memory(uid: number) {
   }
 }
 export function search(uid: number, f: Filters) {
-  const p = user(uid),
+  const p = effective(uid),
     m = memory(uid)
   const rs = f.restaurant_id
     ? [getRestaurant(f.restaurant_id)]
@@ -106,6 +90,7 @@ export function search(uid: number, f: Filters) {
   const excluded = new Set<string>()
   for (const r of rs) {
     if (
+      (f.city && f.city !== r.city) ||
       (!r.is_open && f.open_only !== false) ||
       r.rating < (f.min_rating ?? 0) ||
       (f.cuisine && !r.cuisine.toLowerCase().includes(f.cuisine.toLowerCase()))

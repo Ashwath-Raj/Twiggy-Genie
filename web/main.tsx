@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowUp,
@@ -121,7 +121,29 @@ function App() {
       notify(e)
     }
   }
-  const loadCart = () => api<Cart>('cart').then(setCart)
+  const loadCart = () =>
+    api<Cart>('cart').then((next) =>
+      setCart((old) => (old && old.version > next.version ? old : next)),
+    )
+  const [extra, setExtra] = useState<{ version: number; item: Item }>()
+  const [resetVersion, setResetVersion] = useState<number>()
+  useEffect(() => {
+    setExtra(undefined)
+    if (!cart?.items.length || cart.blocked || cart.total >= cart.limits.budget) return
+    let active = true
+    safe(async () => {
+      const { dishes } = await api<Output<'get_menu'>>('menu', {
+        restaurant_id: cart.items[0].restaurant_id,
+        open_only: true,
+        max_price: cart.limits.budget - cart.total,
+      })
+      const item = dishes.find((d) => !cart.items.some((i) => i.id === d.id))
+      if (active && item) setExtra({ version: cart.version, item })
+    })
+    return () => {
+      active = false
+    }
+  }, [cart])
   const getMenu = async (r: Restaurant, group = false) => {
     setMenu(await api<Output<'get_menu'>>('menu', { restaurant_id: r.id }))
     show(group ? 'group' : 'menu')
@@ -184,18 +206,30 @@ function App() {
     return () => {
       current = false
     }
-  }, [ready, profile, filters])
+  }, [ready, profile, filters, cart?.version])
   useEffect(() => {
     if (panel === 'orders') safe(() => api<Order[]>('orders').then(setOrders))
   }, [panel])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = end.current?.parentElement
     if (!container) return
+    if (!pending && turns.at(-1)?.reply.kind === 'preview') {
+      // The review link changes height when the versioned cart arrives.
+      const reveal = () => {
+        container.scrollTop = container.scrollHeight
+      }
+      reveal()
+      const observer = new ResizeObserver(reveal)
+      observer.observe(container)
+      const preview = container.querySelector('.answer .primary')
+      if (preview) observer.observe(preview)
+      return () => observer.disconnect()
+    }
     const last = container.children[turns.length - 1] as HTMLElement | undefined
     if (!pending && last && last.offsetHeight > container.clientHeight)
       last.scrollIntoView({ block: 'start' })
     else end.current?.scrollIntoView({ block: 'end' })
-  }, [chat, pending, turns, stream])
+  }, [chat, pending, turns, stream, cart?.version])
   function home() {
     show(null)
     setChat(false)
@@ -211,7 +245,7 @@ function App() {
   const edit = (d: Item, n: number) =>
     safe(async () => {
       const updated = await api<Cart>('cart/items', { dish_id: d.id, quantity: n, mode: 'set' })
-      setCart(updated)
+      setCart((old) => (old && old.version > updated.version ? old : updated))
       if (panel === 'detail') show(null)
       if (n > 0 && !qty(d)) notify(d.name + ' added to cart')
     })
@@ -226,7 +260,7 @@ function App() {
       saved={saved.some((i) => i.id === d.id)}
     />
   )
-  async function send(input: string) {
+  async function send(input: string, action_id = turns.at(-1)?.reply.action_id) {
     const text = input.trim()
     if (!text || pending || !ready) return
     show(null)
@@ -243,7 +277,7 @@ function App() {
         | { event: 'error'; value: { message: string } }
         | { event: 'intent'; value: string }
       let finished = false
-      await events<Message>(await request('chat', { text }), (m) => {
+      await events<Message>(await request('chat', { text, action_id }), (m) => {
         if (m.event === 'delta') setStream((s) => s + m.value)
         if (m.event === 'tool') setTrace((t) => [...t, m.value])
         if (m.event === 'error') throw Error(m.value.message)
@@ -341,13 +375,60 @@ function App() {
   const cancel = (id: string) => send('Cancel order ' + id)
   const liveOrder = (o: Order) =>
     o.status === 'CANCELLED' ? o : (orders.find((i) => i.order_id === o.order_id) ?? o)
-  const close = () => show(null)
+  const close = () => {
+    setResetVersion(undefined)
+    show(null)
+  }
   const tray = (
     <div className="stack">
+      {cart && (
+        <div className="limits">
+          <div className="between">
+            <strong>Budget · ₹{cart.limits.budget}</strong>
+            <span>Cart · ₹{cart.total}</span>
+          </div>
+          <small>
+            {cart.limits.diet === 'nonveg' ? 'All diets' : cart.limits.diet}
+            {cart.limits.allergens.length > 0
+              ? ' · Excludes ' + cart.limits.allergens.join(', ').replaceAll('_', ' ')
+              : ''}
+          </small>
+          {cart.limits.unresolved && (
+            <p role="alert">Ingredient information is insufficient. Ordering paused.</p>
+          )}
+          {cart.blocked && <p role="alert">{cart.blocked}</p>}
+          {!cart.items.length && (
+            <button
+              className="link"
+              onClick={() =>
+                safe(async () => {
+                  if (resetVersion !== cart.version) {
+                    setResetVersion(cart.version)
+                    return
+                  }
+                  await api('order-policy/reset', { confirm: true, version: cart.version })
+                  setResetVersion(undefined)
+                  setTurns([])
+                  await loadCart()
+                  notify('Temporary limits cleared. Saved preferences still apply.')
+                })
+              }
+            >
+              {resetVersion === cart.version
+                ? 'Confirm clearing temporary limits'
+                : 'End order and reset temporary limits'}
+            </button>
+          )}
+        </div>
+      )}
       {cart?.items.length ? (
         <>
           <Receipt cart={cart} edit={edit} />
-          <button className="primary" disabled={!!pending} onClick={() => send('Preview order')}>
+          <button
+            className="primary"
+            disabled={!!pending || !!cart.blocked}
+            onClick={() => send('Preview order')}
+          >
             Review order · ₹{cart.total}
           </button>
           <button
@@ -406,20 +487,15 @@ function App() {
               </div>
             </div>
           ))}
-          {all
-            .filter(
-              (i) =>
-                i.restaurant_id === cart.items[0].restaurant_id &&
-                !qty(i) &&
-                i.price + cart.total <= profile.budget,
-            )
-            .slice(0, 1)
-            .map((i) => (
-              <div className="stack" key={i.id}>
+          {extra &&
+            extra.version === cart.version &&
+            !cart.blocked &&
+            extra.item.price + cart.total <= cart.limits.budget && (
+              <div className="stack">
                 <h3>From the same kitchen</h3>
-                {card(i)}
+                {card(extra.item)}
               </div>
-            ))}
+            )}
         </>
       ) : (
         <div className="empty">
@@ -465,19 +541,20 @@ function App() {
         {last &&
           !pending &&
           r.kind === 'preview' &&
-          (r.cart?.version === cart?.version ? (
+          (r.action_id && r.cart?.version === cart?.version && !cart?.blocked ? (
             <button
               className="primary"
-              onClick={() => send(r.renew ? 'Approve high total' : 'Confirm order')}
+              key="confirm"
+              onClick={() => send(r.renew ? 'Approve high total' : 'Confirm order', r.action_id)}
             >
               {r.renew ? 'Approve high total' : 'Confirm order'} · ₹{r.cart?.total}
             </button>
           ) : (
             <button className="link" onClick={() => send('Preview order')}>
-              Cart changed. Review again
+              Review again for a fresh confirmation
             </button>
           ))}
-        {last && !pending && r.kind === 'cancel' && (
+        {last && !pending && r.kind === 'cancel' && r.action_id && (
           <button className="outline" onClick={() => send('Confirm cancellation')}>
             Confirm cancellation
           </button>
@@ -879,7 +956,12 @@ function App() {
               <p>
                 {item.km} km away · {item.eta} min estimated delivery
               </p>
-              <p>Listed allergens — {item.allergens.join(', ') || 'None listed'}</p>
+              <p>
+                Listed allergens —{' '}
+                {Array.isArray(item.allergens)
+                  ? item.allergens.join(', ') || 'None listed'
+                  : 'Information unavailable'}
+              </p>
               <small>Ingredient lists and cross-contact information are unavailable.</small>
               <div className="between">
                 <h2>₹{item.price}</h2>

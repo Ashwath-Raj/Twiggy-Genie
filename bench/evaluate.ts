@@ -15,14 +15,19 @@ export async function request(base: string, path: string, token = '', body?: unk
   if (!res.ok) throw Error(path + ' HTTP ' + res.status)
   return res
 }
+// Simulated client state only. Echo the action returned to this test session.
+const actions = new Map<string, string>()
 export async function say(base: string, token: string, text: string): Promise<Reply> {
-  const response = await request(base, 'chat', token, { text })
+  const action_id = actions.get(token)
+  actions.delete(token)
+  const response = await request(base, 'chat', token, { text, action_id })
   const events = (await response.text())
     .split('\n')
     .filter((s) => s.startsWith('data: '))
     .map((s) => JSON.parse(s.slice(6)))
   const reply = events.find((e) => e.event === 'reply')
   if (!reply) throw Error('Agent response missing')
+  if (reply.value.action_id) actions.set(token, reply.value.action_id)
   return reply.value
 }
 const category = (e: (typeof samples)[number]['expect']) =>
