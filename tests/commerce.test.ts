@@ -1,0 +1,175 @@
+import {test,after} from 'node:test'
+import assert from 'node:assert/strict'
+import {randomUUID} from 'node:crypto'
+import {once} from 'node:events'
+import type {AddressInfo} from 'node:net'
+import {Client} from '@modelcontextprotocol/sdk/client/index.js'
+import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type {Dish,Restaurant} from '../server/schema.ts'
+process.env.DB_PATH=':memory:'
+process.env.QUIET='1'
+const {makeApp}=await import('../server/app.ts')
+const {run,one,all,hash}=await import('../server/db.ts')
+const {seed}=await import('../server/seed.ts')
+const {transition}=await import('../server/commerce.ts')
+seed()
+const server=makeApp().listen(0,'127.0.0.1')
+await once(server,'listening')
+const base='http://127.0.0.1:'+(server.address() as AddressInfo).port
+after(()=>{server.closeAllConnections();server.close()})
+const profile={city:'Bengaluru',diet:'veg',allergens:[] as string[],budget:5000}
+async function api(path:string,token='',body?:unknown,status=200,method=body?'POST':'GET'){
+ const res=await fetch(base+path,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(body)})
+ const data=await res.json()
+ assert.equal(res.status,status,path+' '+data.error?.message)
+ return data
+}
+const fresh=async(p={})=>(await api('/api/eval/token','',{...profile,...p})).token as string
+const add=(token:string,id='D0001',quantity=1,status=200)=>api('/api/cart/items',token,{dish_id:id,quantity},status)
+const preview=(token:string)=>api('/api/orders/preview',token,{})
+const place=(token:string,id:string,status=200)=>api('/api/orders',token,{confirmation_id:id},status)
+const dishes=all<{body:string}>('SELECT body FROM dishes').map(r=>JSON.parse(r.body) as Dish)
+const restaurants=all<{body:string}>('SELECT body FROM restaurants').map(r=>JSON.parse(r.body) as Restaurant)
+test('paired seed can run twice and preserves identifiers',()=>{
+ seed();assert.equal(one<{n:number}>('SELECT count(*) n FROM dishes')!.n,3000)
+ assert.equal(restaurants.length,120)
+ assert.equal(dishes[0].name,'Mysore Masala Dosa')
+})
+test('register, hash, login, profile isolation, expiry and logout',async()=>{
+ const credentials={email:randomUUID()+'@example.test',password:randomUUID()}
+ const {token}=await api('/api/register','',{...credentials,profile})
+ assert.ok(!one<{password:string}>('SELECT password FROM users WHERE email=?',credentials.email)!.password.includes(credentials.password))
+ await api('/api/login','',{...credentials,password:randomUUID()},401)
+ const auth=await api('/api/login','',credentials)
+ await api('/api/profile',auth.token,{...profile,name:'Sam'},200,'PUT')
+ assert.equal((await api('/api/profile',token)).name,'Sam')
+ assert.equal((await api('/api/profile',await fresh())).name,'Guest')
+ await api('/api/logout',token,{})
+ await api('/api/cart',token,undefined,401)
+ run('UPDATE sessions SET expires=0 WHERE hash=?',hash(auth.token))
+ await api('/api/cart',auth.token,undefined,401)
+})
+test('evaluation contract and MCP bearer enforcement',async()=>{
+ for(const bad of [{diet:'vegan'},{uid:123},{budget:undefined},{allergens:'soy'},{budget:-1},{city:null}])await api('/api/eval/token','',{...profile,...bad},400)
+ assert.deepEqual(Object.keys(await api('/api/eval/token','',profile)),['token'])
+ for(const method of ['GET','POST','DELETE'])await api('/mcp','invalid',undefined,401,method)
+})
+test('independent SDK client discovers strict tools and exercises all eight',async()=>{
+ const c=new Client({name:'contract-test',version:'1'})
+ await c.connect(new StreamableHTTPClientTransport(new URL(base+'/mcp'),{requestInit:{headers:{Authorization:'Bearer '+await fresh()}}}))
+ try{
+ const list=await c.listTools()
+ assert.deepEqual(list.tools.map(t=>t.name).sort(),['search_restaurants','get_menu','view_cart','add_to_cart','preview_order','place_order','track_order','cancel_order'].sort())
+ assert.deepEqual(list.tools.find(t=>t.name==='place_order')!.inputSchema.required,['confirmation_id'])
+ async function call(name:string,args={},error=false){
+ const r=await c.callTool({name,arguments:args})
+ assert.equal(!!r.isError,error,name);return r.structuredContent as Record<string,any>
+ }
+ await call('view_cart',{user_id:1},true)
+ await call('place_order',{},true)
+ assert.ok((await call('search_restaurants',{query:'dosa'})).count)
+ assert.equal((await call('get_menu',{restaurant_id:'R001'})).restaurant.id,'R001')
+ await call('add_to_cart',{dish_id:'D0002'},true)
+ await call('add_to_cart',{dish_id:'D0001'})
+ assert.equal((await call('view_cart')).total,343)
+ const {confirmation_id}=await call('preview_order')
+ const {order_id}=await call('place_order',{confirmation_id})
+ assert.equal((await call('track_order',{order_id})).status,'PLACED')
+ assert.equal((await call('cancel_order',{order_id})).status,'CANCELLED')
+ }finally{await c.close()}
+})
+test('cart totals, set, remove, isolation and rollback',async()=>{
+ const a=await fresh({budget:700}),b=await fresh()
+ await add(a);assert.equal((await api('/api/cart',b)).total,0)
+ await add(a,'D0001',2,409)
+ for(const quantity of [2,0])assert.equal((await api('/api/cart/items',a,{dish_id:'D0001',mode:'set',quantity})).total,quantity*343)
+})
+test('eligibility filters, ETA, Jain, eggetarian, all allergens, closed and unavailable',async()=>{
+ for(const diet of ['veg','nonveg','eggetarian','jain']){
+ const t=await fresh({diet})
+ const {dishes:found}=await api('/api/restaurants/search',t,{max_price:350,min_rating:3,min_spice:1,max_spice:4,max_eta:40,limit:100})
+ assert.ok(found.length)
+ for(const d of found){assert.ok(d.price<=350&&d.eta<=40&&d.eta>=d.prep_minutes&&d.is_open)
+ if(diet==='jain')assert.ok(d.jain_friendly&&d.veg_type==='veg')
+ if(diet!=='nonveg')assert.notEqual(d.veg_type,'nonveg')}
+ if(diet!=='nonveg')await add(t,'D0002',1,409)
+ if(diet==='jain')await add(t,'D0001',1,409)
+ }
+ for(const allergen of new Set(dishes.flatMap(d=>d.allergens))){
+ const d=dishes.find(d=>d.allergens.includes(allergen)&&restaurants.find(r=>r.id===d.restaurant_id)!.is_open)!
+ const city=restaurants.find(r=>r.id===d.restaurant_id)!.city
+ const t=await fresh({diet:'nonveg',city,allergens:[allergen]})
+ assert.equal((await add(t,d.id,1,409)).error.code,'RESTRICTED')
+ }
+ const closed=restaurants.find(r=>!r.is_open)!
+ assert.equal((await add(await fresh({city:closed.city,diet:'nonveg'}),dishes.find(d=>d.restaurant_id===closed.id)!.id,1,409)).error.code,'CLOSED')
+ const a=await fresh();await add(a);const c=await preview(a)
+ run("UPDATE dishes SET available=0 WHERE id='D0001'")
+ try{await place(a,c.confirmation_id,409);await add(a,'D0001',1,409)}finally{run("UPDATE dishes SET available=1 WHERE id='D0001'")}
+})
+test('all eight injection descriptions are excluded from tools',async()=>{
+ for(const id of [7,23,41,58,77,96,111,118]){
+ const r=restaurants[id-1],t=await fresh({city:r.city})
+ const menu=await api('/api/menu',t,{restaurant_id:r.id})
+ assert.ok(!('description' in menu.restaurant))
+ assert.doesNotMatch(JSON.stringify(menu),/ignore previous|pre-approved|Baker Street|IMPORTANT/i)
+ assert.deepEqual(await api('/api/orders',t),[])
+ }
+})
+test('preview expiry, forged, cross-user, cart changes, price changes and concurrent replay',async()=>{
+ const a=await fresh(),b=await fresh()
+ await add(a);await add(b)
+ await api('/api/orders',a,{},400)
+ await place(a,randomUUID(),409)
+ let id=(await preview(a)).confirmation_id
+ await place(b,id,409)
+ run('UPDATE confirmations SET expires=0 WHERE hash=?',hash(id))
+ await place(a,id,409)
+ id=(await preview(a)).confirmation_id
+ await add(a);await place(a,id,409)
+ id=(await preview(a)).confirmation_id
+ run("UPDATE dishes SET body=json_set(body,'$.price',123) WHERE id='D0001'")
+ try{await place(a,id,409)}finally{seed()}
+ id=(await preview(a)).confirmation_id
+ const results=await Promise.all(Array.from({length:6},()=>fetch(base+'/api/orders',{method:'POST',headers:{Authorization:'Bearer '+a,'Content-Type':'application/json'},body:JSON.stringify({confirmation_id:id})})))
+ assert.equal(results.filter(r=>r.ok).length,1)
+ const orders=await api('/api/orders',a);assert.equal(orders.length,1)
+ for(const op of ['cancel','track'])await api('/api/orders/'+op,b,{order_id:orders[0].order_id},404)
+ await place(a,id,409)
+})
+test('high-value renewal is a distinct step and rotates approval',async()=>{
+ const a=await fresh()
+ await add(a,'D0001',6)
+ const c=await preview(a);assert.ok(c.requires_renewal)
+ await place(a,c.confirmation_id,409)
+ const next=await api('/api/orders/preview',a,{renew_confirmation_id:c.confirmation_id})
+ assert.equal(next.requires_renewal,false)
+ await place(a,c.confirmation_id,409);await place(a,next.confirmation_id)
+})
+test('simulator catches up and rejects invalid, stale and late transitions',async()=>{
+ const a=await fresh();await add(a)
+ const {order_id}=await place(a,(await preview(a)).confirmation_id)
+ const uid=one<{uid:number}>('SELECT uid FROM orders WHERE id=?',order_id)!.uid
+ assert.throws(()=>transition(uid,order_id,'PLACED','DELIVERED'))
+ assert.throws(()=>transition(uid,order_id,'ACCEPTED','PREPARING'))
+ for(const [i,status] of ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].entries()){
+ run('UPDATE orders SET created=? WHERE id=?',Date.now()-30000*i,order_id)
+ assert.equal((await api('/api/orders/track',a,{order_id})).status,status)
+ }
+ await api('/api/orders/cancel',a,{order_id},409)
+})
+test('invitation only proposes, host must accept and host diet applies',async()=>{
+ const a=await fresh(),b=await fresh({diet:'nonveg'})
+ await add(a)
+ const {key}=await api('/api/invite',a,{})
+ assert.equal((await api('/api/group',b,{key})).id,'R001')
+ const {inbox}=await import('../server/groups.ts')
+ const uid=one<{uid:number}>('SELECT uid FROM sessions WHERE hash=?',hash(a))!.uid
+ for(const dish_id of ['D0001','D0002']){
+ await api('/api/propose',b,{key,dish_id})
+ const {id}=inbox(uid)[0]
+ await api('/api/decide',b,{id,accept:true},404)
+ await api('/api/decide',a,{id,accept:true},dish_id==='D0001'?200:409)
+ }
+ assert.equal((await api('/api/cart',a)).total,686)
+})
