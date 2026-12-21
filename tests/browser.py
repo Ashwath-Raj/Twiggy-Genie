@@ -78,12 +78,43 @@ def membership(browser):
     expect(button(page,"dairy")).to_have_attribute("aria-pressed","true")
     page.close()
     print("PASS registration, preferences and returning user")
+def dashboard(browser):
+    page=browse(browser,1280)
+    button(page,"Genie Bench").click()
+    modal=page.get_by_role("dialog")
+    expect(modal).to_contain_text("40 passed")
+    page.get_by_label("Result",exact=True).select_option("0")
+    page.get_by_label("Search traces").fill("office")
+    expect(modal.locator("details")).to_have_count(1)
+    modal.locator("summary").first.click()
+    expect(modal.locator("pre")).to_contain_text("search_restaurants")
+    page.close()
+    print("PASS dashboard filter, full-text search and trace view")
+
+def group(browser):
+    host=browse(browser,1280)
+    host.locator(".dish .add").first.click()
+    button(host,"Cart, 1 items").click()
+    button(host,"Start group order").click()
+    invitation=host.locator("dialog input[readonly]").input_value()
+    guest=browser.new_page()
+    guest.goto(invitation)
+    button(guest,"Suggest").first.click()
+    expect(guest.get_by_role("status")).to_contain_text("Sent to host")
+    button(host,"Accept").click()
+    expect(host.locator("header .cartBtn b")).to_have_text("2")
+    guest.close()
+    host.close()
+    print("PASS two-session group proposal and host acceptance")
+
 with sync_playwright() as pw:
     browser=pw.chromium.launch()
     try:
         workflow(browser,1440)
         workflow(browser,390)
         membership(browser)
+        dashboard(browser)
+        group(browser)
         assert not errors,errors
     finally:
         browser.close()

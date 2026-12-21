@@ -1,0 +1,11 @@
+*
+!server/
+!tests/
+!bench/
+!web/
+!data/
+!package.json
+!package-lock.json
+!tsconfig.json
+!evidence/
+!evidence/official.json

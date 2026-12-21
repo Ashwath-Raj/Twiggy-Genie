@@ -1,0 +1,14 @@
+Cart before restart ₹343
+PASS session and persistent cart after restart ₹343
+search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order
+R001
+75
+343
+343
+PLACED
+CANCELLED
+PLACED
+SSE PLACED
+SSE ACCEPTED
+SSE OUT_FOR_DELIVERY
+SSE DELIVERED

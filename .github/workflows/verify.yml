@@ -1,0 +1,41 @@
+name: Verify ordering
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'evidence/*.txt', 'evidence/*.png']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build, type check and run integration tests
+        run: docker build --progress=plain -t twiggy:test .
+      - name: Start with persistent storage
+        run: |
+          docker run -d --name twiggy -p 127.0.0.1:3000:3000 -v orders:/data twiggy:test
+          curl --fail --retry 10 --retry-connrefused http://127.0.0.1:3000/health
+      - name: Exercise browser workflows
+        run: |
+          python3 -m venv /tmp/browser
+          /tmp/browser/bin/pip install playwright==1.66.1
+          /tmp/browser/bin/playwright install --with-deps chromium --only-shell
+          /tmp/browser/bin/python tests/browser.py
+      - name: Check restart and rerun official cases
+        run: |
+          docker restart twiggy
+          curl --fail --retry 10 --retry-connrefused http://127.0.0.1:3000/health
+          docker exec -e BUILD_REVISION="$GITHUB_SHA" twiggy npm run bench
+          docker exec twiggy node --input-type=module -e "
+            import {one} from './server/db.ts'
+            const m=JSON.parse(one('SELECT metrics FROM runs ORDER BY started DESC LIMIT 1').metrics)
+            if (m.n!==40 || m.passed<34 || m.violations || m.failedOrders || m.duplicates) process.exit(1)"
+      - name: Show container logs on failure
+        if: failure()
+        run: docker logs twiggy 2>&1 | tail -80
