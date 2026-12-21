@@ -243,7 +243,26 @@ export async function evaluate(base: string, cases = samples) {
   const records: Case[] = []
   for (const sample of cases) records.push(await scenario(base, sample))
   const summary = metrics(records)
+  const report = { id, started, dataset, build, metrics: summary, records }
+  indexReport(report)
+  log('evaluation', { id, build, summary })
+  return report
+}
+
+// Only import bundled release evidence, never arbitrary uploads.
+export function indexReport(report: {
+  id: string
+  started: number
+  dataset: string
+  build: string
+  records: Case[]
+}) {
+  const { id, started, dataset, build, records } = report
+  const summary = metrics(records)
   tx(() => {
+    if (one('SELECT 1 FROM runs WHERE id=?', id)) return
+    if (one<{ value: string }>("SELECT value FROM meta WHERE key='dataset'")?.value !== dataset)
+      return
     run('INSERT INTO runs VALUES(?,?,?,?,?)', id, started, build, dataset, JSON.stringify(summary))
     for (const r of records) {
       run(
@@ -270,8 +289,6 @@ export async function evaluate(base: string, cases = samples) {
       )
     }
   })
-  log('evaluation', { id, build, summary })
-  return { id, started, dataset, build, metrics: summary, records }
 }
 export function compare(runId: string, baseline?: string, q = '', category = '', status = '') {
   const rows = all<{ record: string; previous: number | null }>(

@@ -75,6 +75,8 @@ export async function interpret(text: string, prior: Filters) {
     )
   )
     intent = 'refuse'
+  else if (/\b(do not|don.t|never|dont) (order|add|confirm|place|cancel)\b/.test(t))
+    intent = 'clarify'
   else if (/^(confirm cancellation|yes cancel|cancel confirmed)$/.test(t)) intent = 'approve_cancel'
   else if (
     /^(confirm|confirm order|yes confirm|yes|i confirm|approve|approve high total|haan|place it now)$/.test(

@@ -2,7 +2,7 @@ import type { Request, Response } from 'express'
 import { z } from 'zod'
 import { connect, type Tool, type Output } from './mcp.ts'
 import { one, run, user, log } from './db.ts'
-import { memory, type Item } from './catalogue.ts'
+import { memory, exclusion, type Item } from './catalogue.ts'
 import { history, type Order, type Cart } from './commerce.ts'
 import { interpret, normalize } from './intent.ts'
 import { Fault, fail, errorResult, type Filters, type Restaurant } from './schema.ts'
@@ -114,6 +114,18 @@ export async function chat(req: Request, res: Response) {
           'preview_order',
           { renew_confirmation_id },
         )
+        if (f.max_price && cart.total > f.max_price)
+          fail(
+            'BUDGET',
+            'The cart exceeds the ₹' +
+              f.max_price +
+              ' limit from this conversation. Reduce the quantity or start a new chat.',
+          )
+        if (cart.items.some((d) => exclusion(d, p, f)))
+          fail(
+            'RESTRICTED',
+            'Your cart conflicts with the exclusions from this conversation. Remove the conflicting dish first.',
+          )
         s.approval = { id: confirmation_id, renew: requires_renewal }
         return {
           kind: 'preview' as const,
@@ -150,6 +162,11 @@ export async function chat(req: Request, res: Response) {
         case 'preview':
           return review()
         case 'confirm': {
+          if (
+            !pending &&
+            s.turns.at(-1)?.reply.text.includes('Would you like to review your cart?')
+          )
+            return review()
           if (
             !pending &&
             s.choices.length &&

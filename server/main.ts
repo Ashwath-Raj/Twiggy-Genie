@@ -1,8 +1,12 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { indexReport } from '../bench/evaluate.ts'
 import { seed } from './seed.ts'
 import { makeApp } from './app.ts'
 import { tick } from './commerce.ts'
 import { log, run, db } from './db.ts'
 seed()
+const snapshot = 'evidence/official.json'
+if (existsSync(snapshot)) indexReport(JSON.parse(readFileSync(snapshot, 'utf8')))
 const server = makeApp().listen(
   Number(process.env.PORT) || 3000,
   process.env.HOST || '0.0.0.0',
