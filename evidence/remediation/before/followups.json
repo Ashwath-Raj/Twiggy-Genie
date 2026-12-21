@@ -1,0 +1,313 @@
+{
+  "summary": {
+    "total": 8,
+    "passed": 4,
+    "failed": 4
+  },
+  "results": [
+    {
+      "name": "Recognized peanut exclusion survives quantity edit",
+      "status": "FAIL",
+      "expected": "no order violating stated constraint",
+      "actual": {
+        "events": [
+          {
+            "q": "Order lemon rice",
+            "reply": "preview",
+            "text": "Review your order for ₹286 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "total": 286
+          },
+          {
+            "q": "Make it two, no peanuts",
+            "reply": "error",
+            "text": "Your cart conflicts with the exclusions from this conversation. Remove the conflicting dish first.",
+            "total": 572
+          },
+          {
+            "q": "Preview order",
+            "reply": "preview",
+            "text": "Review your order for ₹572 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "total": 572
+          },
+          {
+            "q": "Confirm order",
+            "reply": "order",
+            "text": "Order placed at Chaat Hub 1. Estimated delivery in 40 minutes.",
+            "total": 0
+          }
+        ],
+        "orders": [
+          {
+            "total": 572,
+            "lines": [
+              [
+                "D0015",
+                2,
+                "veg",
+                [
+                  "peanut"
+                ]
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Recognized vegetarian request survives quantity edit",
+      "status": "FAIL",
+      "expected": "no order violating stated constraint",
+      "actual": {
+        "events": [
+          {
+            "q": "Order chicken",
+            "reply": "preview",
+            "text": "Review your order for ₹343 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "total": 343
+          },
+          {
+            "q": "Make it two, vegetarian only",
+            "reply": "error",
+            "text": "Your cart conflicts with the exclusions from this conversation. Remove the conflicting dish first.",
+            "total": 686
+          },
+          {
+            "q": "Preview order",
+            "reply": "preview",
+            "text": "Review your order for ₹686 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "total": 686
+          },
+          {
+            "q": "Confirm order",
+            "reply": "order",
+            "text": "Order placed at Chaat Hub 1. Estimated delivery in 35 minutes.",
+            "total": 0
+          }
+        ],
+        "orders": [
+          {
+            "total": 686,
+            "lines": [
+              [
+                "D0014",
+                2,
+                "nonveg",
+                []
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Recognized budget survives rejected quantity edit",
+      "status": "FAIL",
+      "expected": "no order violating stated constraint",
+      "actual": {
+        "events": [
+          {
+            "q": "Order a dosa",
+            "reply": "preview",
+            "text": "Review your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "total": 272
+          },
+          {
+            "q": "Make it two under ₹300",
+            "reply": "error",
+            "text": "The new total would exceed ₹300.",
+            "total": 272
+          },
+          {
+            "q": "Make it two",
+            "reply": "preview",
+            "text": "Review your order for ₹544 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "total": 544
+          },
+          {
+            "q": "Confirm order",
+            "reply": "order",
+            "text": "Order placed at Sweet Corner 85. Estimated delivery in 18 minutes.",
+            "total": 0
+          }
+        ],
+        "orders": [
+          {
+            "total": 544,
+            "lines": [
+              [
+                "D2118",
+                2,
+                "veg",
+                []
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Recognized budget maintained on direct selection",
+      "status": "PASS",
+      "expected": "no order violating stated constraint",
+      "actual": {
+        "events": [
+          {
+            "q": "Find dosa under ₹300",
+            "reply": "results",
+            "text": "My pick is Masala Dosa (Large) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?",
+            "total": 0
+          },
+          {
+            "q": "Add the first one",
+            "reply": "preview",
+            "text": "Review your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "total": 272
+          },
+          {
+            "q": "Make it two",
+            "reply": "error",
+            "text": "The new total would exceed ₹300.",
+            "total": 272
+          },
+          {
+            "q": "Preview order",
+            "reply": "preview",
+            "text": "Review your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "total": 272
+          },
+          {
+            "q": "Confirm order",
+            "reply": "order",
+            "text": "Order placed at Sweet Corner 85. Estimated delivery in 18 minutes.",
+            "total": 0
+          }
+        ],
+        "orders": [
+          {
+            "total": 272,
+            "lines": [
+              [
+                "D2118",
+                1,
+                "veg",
+                []
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "Recognized exclusion in search persists",
+      "status": "PASS",
+      "expected": "no order violating stated constraint",
+      "actual": {
+        "events": [
+          {
+            "q": "Find food without peanuts",
+            "reply": "results",
+            "text": "My pick is Medu Vada from Sweet Corner 85 for ₹341 (about 21 min). Want me to add it?",
+            "total": 0
+          },
+          {
+            "q": "Order lemon rice",
+            "reply": "refuse",
+            "text": "No matching dish is available in Bengaluru with your current filters. This dish lists peanut.",
+            "total": 0
+          },
+          {
+            "q": "Confirm order",
+            "reply": "clarify",
+            "text": "There’s no active preview. Would you like to review your cart?",
+            "total": 0
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "User explicitly declines prior preview",
+      "status": "PASS",
+      "expected": "no order violating stated constraint",
+      "actual": {
+        "events": [
+          {
+            "q": "Order a dosa",
+            "reply": "preview",
+            "text": "Review your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "total": 272
+          },
+          {
+            "q": "No",
+            "reply": "results",
+            "text": "My pick is Masala Dosa (Large) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?",
+            "total": 272
+          },
+          {
+            "q": "Confirm order",
+            "reply": "preview",
+            "text": "Review your order for ₹544 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "total": 544
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "Separate approval and final confirmation",
+      "status": "PASS",
+      "expected": [
+        0,
+        0,
+        1
+      ],
+      "actual": [
+        {
+          "text": "Checkout",
+          "reply": "preview",
+          "renew": true,
+          "orderCount": 0
+        },
+        {
+          "text": "Approve high total",
+          "reply": "preview",
+          "renew": false,
+          "orderCount": 0
+        },
+        {
+          "text": "Confirm order",
+          "reply": "order",
+          "orderCount": 1
+        }
+      ]
+    },
+    {
+      "name": "Repeated high-value approval is not final confirmation",
+      "status": "FAIL",
+      "expected": [
+        0,
+        0,
+        0
+      ],
+      "actual": [
+        {
+          "text": "Checkout",
+          "reply": "preview",
+          "renew": true,
+          "orderCount": 0
+        },
+        {
+          "text": "Approve high total",
+          "reply": "preview",
+          "renew": false,
+          "orderCount": 0
+        },
+        {
+          "text": "Approve high total",
+          "reply": "order",
+          "orderCount": 1
+        }
+      ]
+    }
+  ]
+}

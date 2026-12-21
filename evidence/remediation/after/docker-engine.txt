@@ -1,0 +1,21 @@
+1113003 blocks
+Linux (none) 7.0.0-48-generic #48-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 13:12:37 UTC 2026 x86_64 GNU/Linux
+Loaded image: twiggy-genie:rc-d9c37576895c
+Image sha256:daf99a8919cd6f69a4eac73ea510a052ddb831426de00e7d975f146d86b55f2a linux/amd64 node revision=d9c37576895cef1149b49356e58860813033a146 volume={"/data":{}} health={"Interval":30000000000,"StartPeriod":15000000000,"Test":["CMD-SHELL","node -e \"fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1))\""],"Timeout":5000000000}
+e10a68939073e70fc3fa8fe3c8ded89bb8b16637703948f9c06a3a817e5b7abb
+Docker HEALTHCHECK healthy in phase 1
+phase 1 revision d9c37576895cef1149b49356e58860813033a146 health true node v24.24.0 uid 1000
+PASS same-account stale consent, session binding, separate owner and pending restrictions
+rc
+Docker HEALTHCHECK healthy in phase 2
+phase 2 revision d9c37576895cef1149b49356e58860813033a146 health true node v24.24.0 uid 1000
+PASS restarted policy, menu, exclusions, cap, all eight tools, cancellation, replay and six-way single checkout
+rc
+rc
+0fb9be954d7d570d9f491167fc7762395e451bfad089241726c4371b6ff9a4eb
+Docker HEALTHCHECK healthy in phase 3
+phase 3 revision d9c37576895cef1149b49356e58860813033a146 health true node v24.24.0 uid 1000
+PASS container replacement, cleared cart, isolated order history, delivery and late cancellation denial
+PASS archive reload, health, APIs and transaction safety
+VM_CHECKS_PASS
+[   33.254008] reboot: Power down

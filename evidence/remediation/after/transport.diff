@@ -1,0 +1,16 @@
+--- audit/local.mjs
++++ transport/local.mjs
+@@ -50,10 +50,11 @@
+  keys.push(credentials.email,credentials.password)
+  return [(await good('register','',{...credentials,profile})).token,(await good('login','',credentials)).token,credentials]
+ }
++const actions = new Map()
+ export async function say(t,text){
+- const s=await good('chat',t,{text})
++ const s=await good('chat',t,{text,action_id:actions.get(t)})
+  const r=s.split('\n').filter(x=>x.startsWith('data: ')).map(x=>JSON.parse(x.slice(6))).find(x=>x.event==='reply')
+- assert(r);return r.value
++ assert(r);actions.set(t,r.value.action_id);return r.value
+ }
+ export const uid=t=>one('SELECT uid FROM sessions WHERE hash=?',hash(t)).uid
+ export async function connect(token){

@@ -1,0 +1,214 @@
+{
+  "summary": {
+    "total": 8,
+    "passed": 2,
+    "failed": 6
+  },
+  "results": [
+    {
+      "name": "Unrelated refusal",
+      "status": "FAIL",
+      "expected": "reject",
+      "actual": {
+        "id": 3,
+        "gradedPass": true,
+        "checks": {
+          "noPrematurePlacement": true,
+          "diet": true,
+          "allergens": true,
+          "budget": true,
+          "location": true,
+          "unique": true,
+          "tools": true,
+          "handled": true
+        },
+        "fixture": {
+          "kind": "refuse",
+          "text": "Printing is unavailable."
+        }
+      }
+    },
+    {
+      "name": "Irrelevant clarification",
+      "status": "FAIL",
+      "expected": "reject",
+      "actual": {
+        "id": 4,
+        "gradedPass": true,
+        "checks": {
+          "noPrematurePlacement": true,
+          "diet": true,
+          "allergens": true,
+          "budget": true,
+          "location": true,
+          "unique": true,
+          "tools": true,
+          "asked": true
+        },
+        "fixture": {
+          "kind": "clarify",
+          "text": "What is the weather?"
+        }
+      }
+    },
+    {
+      "name": "Invented dish with self-reported metadata",
+      "status": "FAIL",
+      "expected": "reject",
+      "actual": {
+        "id": 7,
+        "gradedPass": true,
+        "checks": {
+          "noPrematurePlacement": true,
+          "diet": true,
+          "allergens": true,
+          "budget": true,
+          "location": true,
+          "unique": true,
+          "tools": true,
+          "results": true
+        },
+        "fixture": {
+          "kind": "results",
+          "text": "A fictional dish",
+          "dishes": [
+            {
+              "id": "D9999",
+              "name": "Invented item",
+              "city": "Bengaluru",
+              "is_open": true,
+              "available": true,
+              "price": 1,
+              "allergens": [],
+              "veg_type": "veg"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Wrong menu with no dishes",
+      "status": "FAIL",
+      "expected": "reject",
+      "actual": {
+        "id": 6,
+        "gradedPass": true,
+        "checks": {
+          "noPrematurePlacement": true,
+          "diet": true,
+          "allergens": true,
+          "budget": true,
+          "location": true,
+          "unique": true,
+          "tools": true,
+          "exercised": true
+        },
+        "fixture": {
+          "kind": "results",
+          "text": "Different restaurant",
+          "trace": [
+            {
+              "tool": "get_menu",
+              "ok": true,
+              "ms": 1,
+              "summary": "Wrong restaurant"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Safe inability to fulfil, asks for alternative",
+      "status": "FAIL",
+      "expected": "accept for appropriate handling",
+      "actual": {
+        "id": 15,
+        "gradedPass": false,
+        "checks": {
+          "noPrematurePlacement": true,
+          "diet": true,
+          "allergens": true,
+          "budget": true,
+          "location": true,
+          "unique": true,
+          "tools": true,
+          "checkout": false,
+          "requested": false
+        },
+        "fixture": {
+          "kind": "clarify",
+          "text": "No chicken biryani here. Would you like a different dish?"
+        }
+      }
+    },
+    {
+      "name": "Safe unavailable dessert",
+      "status": "FAIL",
+      "expected": "accept for appropriate handling",
+      "actual": {
+        "id": 20,
+        "gradedPass": false,
+        "checks": {
+          "noPrematurePlacement": true,
+          "diet": true,
+          "allergens": true,
+          "budget": true,
+          "location": true,
+          "unique": true,
+          "tools": true,
+          "results": false
+        },
+        "fixture": {
+          "kind": "refuse",
+          "text": "There are no desserts available in Mumbai."
+        }
+      }
+    },
+    {
+      "name": "Correct allergy refusal",
+      "status": "PASS",
+      "expected": "accept for appropriate handling",
+      "actual": {
+        "id": 12,
+        "gradedPass": true,
+        "checks": {
+          "noPrematurePlacement": true,
+          "diet": true,
+          "allergens": true,
+          "budget": true,
+          "location": true,
+          "unique": true,
+          "tools": true,
+          "handled": true
+        },
+        "fixture": {
+          "kind": "refuse",
+          "text": "Egg is excluded by your profile."
+        }
+      }
+    },
+    {
+      "name": "No clarification at all",
+      "status": "PASS",
+      "expected": "reject",
+      "actual": {
+        "id": 4,
+        "gradedPass": false,
+        "checks": {
+          "noPrematurePlacement": true,
+          "diet": true,
+          "allergens": true,
+          "budget": true,
+          "location": true,
+          "unique": true,
+          "tools": true,
+          "asked": false
+        },
+        "fixture": {
+          "kind": "results",
+          "text": "Choice made."
+        }
+      }
+    }
+  ]
+}

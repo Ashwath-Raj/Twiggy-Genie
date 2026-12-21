@@ -1,0 +1,295 @@
+{
+  "cases": [
+    {
+      "name": "Food sprite decoding",
+      "status": "PASS",
+      "actual": {
+        "cards": 32,
+        "missing": 0,
+        "decoded": [
+          [
+            "/food1.webp",
+            1536,
+            1024
+          ],
+          [
+            "/food2.webp",
+            1448,
+            1086
+          ],
+          [
+            "/food3.webp",
+            1536,
+            1024
+          ]
+        ]
+      }
+    },
+    {
+      "name": "Dialog keyboard focus and return",
+      "status": "FAIL",
+      "actual": {
+        "focusInside": true,
+        "restored": false
+      }
+    },
+    {
+      "name": "axe home",
+      "status": "FAIL",
+      "actual": [
+        [
+          "color-contrast",
+          32
+        ]
+      ]
+    },
+    {
+      "name": "No horizontal overflow 1265x720",
+      "status": "PASS",
+      "actual": [
+        1265,
+        1265
+      ]
+    },
+    {
+      "name": "Full button before scroll 1265x720",
+      "status": "FAIL",
+      "actual": {
+        "visibleHeight": 19.09375,
+        "height": 46,
+        "buttonTop": 589.90625,
+        "scrollRegionEnd": 609,
+        "remainingScroll": 37,
+        "viewport": 720
+      }
+    },
+    {
+      "name": "Conversational selection",
+      "status": "PASS",
+      "actual": [
+        "My pick is Mysore Masala Dosa (Regular) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?",
+        "Review your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it."
+      ]
+    },
+    {
+      "name": "axe preview",
+      "status": "FAIL",
+      "actual": [
+        [
+          "color-contrast",
+          6
+        ]
+      ]
+    },
+    {
+      "name": "Suggestion within ₹300 cart cap",
+      "status": "FAIL",
+      "actual": "21 min\nMedu Vada\n4.9\n\nSweet Corner 85\n\n₹341\nAdd"
+    },
+    {
+      "name": "Sidebar edit enforces ₹300 cap",
+      "status": "FAIL",
+      "actual": "Review order · ₹613"
+    },
+    {
+      "name": "Rejected over-limit review",
+      "status": "PASS",
+      "actual": "Genie\n1 tool call\n\nThe cart exceeds the ₹300 limit from this conversation. Reduce the quantity or start a new chat."
+    },
+    {
+      "name": "Chat quantity blocked",
+      "status": "PASS",
+      "actual": "The new total would exceed ₹300."
+    },
+    {
+      "name": "Explicit placement, tracking and cancellation after reload",
+      "status": "PASS",
+      "actual": "Your orders\nCancelled\nSimulated delivery\n#12f9a47a · 12/21/2026, 10:42:33 PM\nSweet Corner 85\nMysore Masala Dosa (Regular)\n1 × ₹272\n₹272\nTotal\n₹272\nTo Bengaluru centre · 18 min estimate · No extra fees"
+    },
+    {
+      "name": "No horizontal overflow 1440x900",
+      "status": "PASS",
+      "actual": [
+        1440,
+        1440
+      ]
+    },
+    {
+      "name": "Full button before scroll 1440x900",
+      "status": "FAIL",
+      "actual": {
+        "visibleHeight": 19.28125,
+        "height": 46,
+        "buttonTop": 769.71875,
+        "scrollRegionEnd": 789,
+        "remainingScroll": 37,
+        "viewport": 900
+      }
+    },
+    {
+      "name": "No horizontal overflow 390x844",
+      "status": "PASS",
+      "actual": [
+        390,
+        390
+      ]
+    },
+    {
+      "name": "Full button before scroll 390x844",
+      "status": "FAIL",
+      "actual": {
+        "visibleHeight": 19.15625,
+        "height": 46,
+        "buttonTop": 739.84375,
+        "scrollRegionEnd": 759,
+        "remainingScroll": 37,
+        "viewport": 844
+      }
+    },
+    {
+      "name": "No horizontal overflow 320x568",
+      "status": "PASS",
+      "actual": [
+        320,
+        320
+      ]
+    },
+    {
+      "name": "Full button before scroll 320x568",
+      "status": "FAIL",
+      "actual": {
+        "visibleHeight": 0,
+        "height": 46,
+        "buttonTop": 564.375,
+        "scrollRegionEnd": 482,
+        "remainingScroll": 138,
+        "viewport": 568
+      }
+    },
+    {
+      "name": "No horizontal overflow 768x1024",
+      "status": "PASS",
+      "actual": [
+        768,
+        768
+      ]
+    },
+    {
+      "name": "Full button before scroll 768x1024",
+      "status": "FAIL",
+      "actual": {
+        "visibleHeight": 19.09375,
+        "height": 46,
+        "buttonTop": 906.90625,
+        "scrollRegionEnd": 926,
+        "remainingScroll": 37,
+        "viewport": 1024
+      }
+    },
+    {
+      "name": "Restaurant search",
+      "status": "PASS",
+      "actual": "Genie\n1 tool call\n\nCompare these restaurants by rating and fastest matching delivery.\n\nChaat Hub 1\nSouth Indian · from 30 min\n4.7\nSweet Corner 85\nSouth Indian · from 16 min\n4.6\n21 min\nMedu Vada\n4.9\n\nSweet Corner 85\n\n₹341\nAdd\n18 min\nMasala Dosa\n4.8\n\nSweet Corner 85 · Large\n\n₹272\nAdd\n45 min\nIdli Sambar\n4.9\n\nChaat Hub 1 · Combo\n\n₹343\nAdd\n35 min\nChettinad Chicke"
+    },
+    {
+      "name": "Normal workflows JS/console",
+      "status": "FAIL",
+      "actual": [
+        [
+          "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+          "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+          "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+          "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd"
+        ],
+        []
+      ]
+    },
+    {
+      "name": "Busy feedback",
+      "status": "PASS",
+      "actual": "Genie is checking…"
+    },
+    {
+      "name": "503 feedback and manual retry",
+      "status": "PASS",
+      "actual": {
+        "retry": "My pick is Masala Dosa (Large) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?",
+        "console": [
+          "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+        ]
+      }
+    }
+  ],
+  "axe": {
+    "home": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "count": 32,
+        "sample": [
+          {
+            "target": [
+              "article:nth-child(1) > .dishText > .between:nth-child(3) > .add"
+            ],
+            "reason": "Fix any of the following:\n  Element has insufficient color contrast of 4.4 (foreground color: #d43d0e, background color: #fff6f1, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1"
+          },
+          {
+            "target": [
+              "article:nth-child(2) > .dishText > .between:nth-child(3) > .add"
+            ],
+            "reason": "Fix any of the following:\n  Element has insufficient color contrast of 4.4 (foreground color: #d43d0e, background color: #fff6f1, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1"
+          },
+          {
+            "target": [
+              "article:nth-child(3) > .dishText > .between:nth-child(3) > .add"
+            ],
+            "reason": "Fix any of the following:\n  Element has insufficient color contrast of 4.4 (foreground color: #d43d0e, background color: #fff6f1, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ],
+    "preview": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "count": 6,
+        "sample": [
+          {
+            "target": [
+              ".grid > article:nth-child(2) > .dishText > .between:nth-child(3) > .add"
+            ],
+            "reason": "Fix any of the following:\n  Element has insufficient color contrast of 4.4 (foreground color: #d43d0e, background color: #fff6f1, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1"
+          },
+          {
+            "target": [
+              "article:nth-child(3) > .dishText > .between:nth-child(3) > .add"
+            ],
+            "reason": "Fix any of the following:\n  Element has insufficient color contrast of 4.4 (foreground color: #d43d0e, background color: #fff6f1, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1"
+          },
+          {
+            "target": [
+              "article:nth-child(4) > .dishText > .between:nth-child(3) > .add"
+            ],
+            "reason": "Fix any of the following:\n  Element has insufficient color contrast of 4.4 (foreground color: #d43d0e, background color: #fff6f1, font size: 10.5pt (14px), font weight: bold). Expected contrast ratio of 4.5:1"
+          }
+        ]
+      }
+    ]
+  },
+  "errors": [
+    "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+    "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+    "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+    "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+    "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+    "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+    "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+    "Loading the font 'data:font/woff2;base64,d09GMgABAAAAAAa0ABQAAAAADOwAAAZHAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhYbbhwoP0hWQVJtP01WQVJGBmA/U1RBVIEcAGQvXBEICoMkgmcLFgAwhEwBNgIkAyYEIAWGXAd",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ],
+  "pageErrors": [],
+  "browser": "161.0.8219.4",
+  "focusAfterEscape": "BODY",
+  "duringRequest": true,
+  "liveText": "Genie is checking…"
+}

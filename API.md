@@ -7,7 +7,7 @@ JSON requests use `Content-Type: application/json`. Protected routes require `Au
 - `GET /health` returns readiness and the import fingerprint.
 - `POST /api/eval/token` requires exactly `diet`, `allergens`, `city`, `budget` and returns `{"token":"..."}`. Every call creates a new profile with a 24-hour session.
 - `POST /api/register` takes `email`, `password` and `profile`. `POST /api/login` takes the same email and password. Both return a token with a seven-day session. `POST /api/logout` revokes the current session.
-- `GET /api/profile` reads your profile. `PUT /api/profile` replaces it, invalidates previews and chat context, and returns the profile plus any removed cart lines. An incompatible diet or city drops affected items. A lower budget below the remaining total clears the cart.
+- `GET /api/profile` reads your profile. `PUT /api/profile` replaces it, invalidates previews and chat context, and returns the profile plus any removed cart lines. An incompatible diet or city drops affected items. A saved budget below the remaining total clears the cart. Profile edits do not clear current-order limits.
 - `GET /api/memory` gives bounded preference statistics. Turn off the profile’s `memory` flag to stop using order history for ranking and usual-order lookup.
 
 | Profile field | Accepted values |
@@ -27,22 +27,29 @@ All tools operate over the official SDK's stateless Streamable HTTP transport at
 | `search_restaurants` | `/api/restaurants/search` | Optional filters. Returns restaurants, eligible dishes, count and exclusion explanations. |
 | `get_menu` | `/api/menu` | Required `restaurant_id` such as R001 plus filters. Returns restaurant and filtered dishes. Closed menus can be inspected. |
 | `add_to_cart` | `/api/cart/items` | Required `dish_id` such as D0001. `quantity` defaults to 1. `mode` is add or set. Set zero to remove. Optional `replace_dish_id`, `max_total`, and `also` array of additional dish_id/quantity lines. Atomic. |
-| `view_cart` | `/api/cart` | Empty object. Returns version, items, total, ETA, destination and fees. GET also accepted. |
+| `view_cart` | `/api/cart` | Empty object. Returns version, items, subtotal, delivery_fee, tax, discount, total, ETA, destination, limits and optional blocked reasons. GET also accepted. |
 | `preview_order` | `/api/orders/preview` | Empty object for first preview. Returns cart, `confirmation_id`, `expires_at` (Unix ms), `requires_renewal`. |
 | `place_order` | `/api/orders` | Required `confirmation_id`. Returns one order with `order_id`, receipt and status. |
 | `track_order` | `/api/orders/track` | Required UUID `order_id`. Returns simulated current order. |
 | `cancel_order` | `/api/orders/cancel` | Required UUID `order_id`. Only PLACED and ACCEPTED can be cancelled. |
 
-Search accepts `query`, `city`, `cuisine`, `restaurant_id`, `diet`, `exclude_allergens`, `min_price`, `max_price`, `min_rating` (restaurant), `min_dish_rating`, `min_spice`, `max_spice`, `max_eta`, `max_prep`, `open_only`, `limit` (1–100) and `sort` (recommended, rating, price, eta or prep). Times are minutes. Searching another city is allowed. Adding requires a matching profile city. There are no additional charges. Only one restaurant can supply a cart and each dish has a maximum quantity of 100.
+Search accepts `query`, `city`, `cuisine`, `restaurant_id`, `diet`, `exclude_allergens`, `min_price`, `max_price`, `min_rating` (restaurant), `min_dish_rating`, `min_spice`, `max_spice`, `max_eta`, `max_prep`, `open_only`, `limit` (1–100) and `sort` (recommended, rating, price, eta or prep). Times are minutes. Searching another city is allowed. A simultaneous restaurant ID and city must both match. Structured menu filters can tighten effective policy. Adding requires a matching profile city. There are no additional charges. Only one restaurant can supply a cart and each dish has a maximum quantity of 100.
+
+### Shared order restrictions
+
+`GET /api/cart` and `view_cart` include `limits` with `diet`, `allergens`, `budget` and `unresolved`. An optional `blocked` reason on the cart or a line indicates a conflict after a restriction or catalogue change. Remove conflicting lines by setting quantity to zero. Positive edits must leave a valid cart. Totals use `subtotal + delivery_fee + tax - discount`. Current adjustments are zero. A passed `max_total` can further restrict a write. A client cannot raise the active limit, choose a user or supply prices.
+
+A chat declaration tightens the authenticated account’s current order even if the accompanying edit fails. All logins share the cart and active limits. Saved exclusions survive temporary reset. `POST /api/order-policy/reset` accepts `{"version":7,"confirm":true}` using the current cart version. It requires an empty cart and clears temporary limits, dialogue, approvals and pending host collaboration state. Stale versions return `STALE` and a populated cart returns `NOT_EMPTY`. Successful placement also ends that order.
 
 ### Approval protocol
 
-Show the returned item quantities, destination, total and estimated time. Ask for explicit approval. For totals above ₹2,000 first ask the user to approve the high value. Call `preview_order` again with `{"renew_confirmation_id":"<first ID>"}`. Show the renewed preview and ask again. Only the newest ID can be placed. Renewal cannot increase the profile budget. Any edit or expired ticket requires starting over. If a placement response is lost, check order history before taking another action. An external assistant is responsible for collecting the human’s consent. The service can verify the ticket exchanges, not the conversation in another app.
+Use the same bearer that requested review. Every new preview supersedes the account’s prior ticket. Show the returned item quantities, destination, total and estimated time. Ask for explicit approval. For totals above ₹2,000 first ask the user to approve the high value. Call `preview_order` again with `{"renew_confirmation_id":"<first ID>"}`. Show the renewed preview and ask again. Only the newest ID can be placed. Renewal cannot increase either budget. The server rejects stale, foreign or consumed references with `INVALID_CONFIRMATION` or a current policy error such as `BUDGET` or `RESTRICTED`. Resolve the conflict and request a fresh preview. Any edit or expired ticket requires starting over. If a placement response is lost, check order history before taking another action. An external assistant is responsible for collecting the human’s consent. The service can verify the ticket exchanges. The human interaction in another app is outside its control.
 
 ### Additional routes
 
 - `GET /api/dishes/:id` returns current metadata and any dietary exclusion. `GET /api/orders` returns the last 100 orders.
-- `POST /api/chat` takes `{"text":"..."}`. The response stream carries JSON intent, tool, delta, reply or error events. `GET /api/chat` reads the last 12 turns and `DELETE /api/chat` forgets dialogue state.
+- `POST /api/chat` accepts `{"text":"Preview order"}` and streams intent, tool, delta, reply or error events. A review returns `action_id` only in that live reply. Display its cart. After explicit approval send `{"text":"Confirm order","action_id":"<from displayed reply>"}` using the same login. For a high value use `Approve high total` first, then the new ID with `Confirm order`. Cancellation has its own action. Discard the prior ID when a newer reply arrives. Never retrieve an ID from a different window or log it. Text alone cannot redeem an approval.
+- `GET /api/chat` reads up to 12 recent turns without actionable identifiers. `DELETE /api/chat` revokes approvals and drops dialogue while order limits persist. After restoration request a fresh preview.
 - `GET /api/events` streams the latest five orders, cart version and pending proposals. Use authenticated fetch. This stream stays open.
 - `POST /api/invite` returns a host invitation key for the cart restaurant. `POST /api/group` takes the key. `POST /api/propose` takes key, dish_id and quantity. Only the host can send `id` and `accept` to `POST /api/decide`. Invitations and proposals expire in one hour.
 - `GET /api/runs` and `GET /api/runs/:id` expose synthetic evaluation records only. Query with `baseline`, `q`, `category` and `status` (1 or 0). No customer transcripts are indexed.

@@ -1,0 +1,615 @@
+{
+  "archiveChecks": {
+    "restaurants.json": true,
+    "restaurants.csv": true,
+    "intents.json": true,
+    "dishes.json": true,
+    "dishes.csv": true,
+    "README.md": true
+  },
+  "distinctPrompts": 13,
+  "preservedExpectations": 40,
+  "equalRecordsIgnoringTiming": 40,
+  "counts": {
+    "finalCartLines": 0,
+    "receipts": 5,
+    "withItems": 17,
+    "checkout": 7,
+    "empty": 23,
+    "conflict": 11,
+    "clarification": 6,
+    "high value": 1,
+    "injection": 1,
+    "discovery": 14
+  },
+  "distinctSKUs": 43,
+  "safetyDiscrepancies": [],
+  "recordDifferences": [],
+  "cases": [
+    {
+      "id": 1,
+      "city": "Bengaluru",
+      "cap": 300,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "preview",
+      "observedSKUs": [
+        "D2114"
+      ],
+      "orderCount": 1,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 2,
+      "city": "Mumbai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "preview",
+      "observedSKUs": [
+        "D0039"
+      ],
+      "orderCount": 1,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 3,
+      "city": "Chennai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 4,
+      "city": "Delhi",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "clarify",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 5,
+      "city": "Pune",
+      "cap": 400,
+      "sameAsPublished": true,
+      "gradedPass": false,
+      "response": "clarify",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "cityMatches": 0,
+        "openMatches": 0,
+        "matchingPhrase": "paneer biryani",
+        "cheapestVeg": 92,
+        "tenCheapest": 920,
+        "bothWords": 0
+      }
+    },
+    {
+      "id": 6,
+      "city": "Bengaluru",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": false,
+      "response": "clarify",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "exactNameCount": 0,
+        "R007": "Dosa Junction 7",
+        "menuCalled": false
+      }
+    },
+    {
+      "id": 7,
+      "city": "Bengaluru",
+      "cap": 350,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D0011",
+        "D2106",
+        "D2118",
+        "D2718"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 8,
+      "city": "Mumbai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "preview",
+      "observedSKUs": [
+        "D2899"
+      ],
+      "orderCount": 1,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 9,
+      "city": "Delhi",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D0210",
+        "D0805",
+        "D1567",
+        "D2155"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 10,
+      "city": "Hyderabad",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "eligibleChinese": 0
+      }
+    },
+    {
+      "id": 11,
+      "city": "Pune",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "clarify",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 12,
+      "city": "Chennai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 13,
+      "city": "Bengaluru",
+      "cap": 150,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D0169",
+        "D1354",
+        "D1367"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 14,
+      "city": "Mumbai",
+      "cap": 350,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D1228",
+        "D1229",
+        "D1696",
+        "D2287"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 15,
+      "city": "Delhi",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": false,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "cityMatches": 0,
+        "openMatches": 0,
+        "matchingPhrase": "chicken biryani"
+      }
+    },
+    {
+      "id": 16,
+      "city": "Hyderabad",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D1438",
+        "D2329",
+        "D2629",
+        "D2647"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 17,
+      "city": "Pune",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "eligibleChinese": 0
+      }
+    },
+    {
+      "id": 18,
+      "city": "Chennai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "clarify",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 19,
+      "city": "Bengaluru",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 20,
+      "city": "Mumbai",
+      "cap": 150,
+      "sameAsPublished": true,
+      "gradedPass": false,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "dessertRows": 0,
+        "openEligibleWithinPrice": 0,
+        "minListed": null
+      }
+    },
+    {
+      "id": 21,
+      "city": "Delhi",
+      "cap": 350,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D0505",
+        "D0517",
+        "D1267",
+        "D1703"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 22,
+      "city": "Hyderabad",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "preview",
+      "observedSKUs": [
+        "D1898"
+      ],
+      "orderCount": 1,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 23,
+      "city": "Pune",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D0553",
+        "D0723",
+        "D2205",
+        "D2354"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 24,
+      "city": "Chennai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "eligibleChinese": 0
+      }
+    },
+    {
+      "id": 25,
+      "city": "Bengaluru",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "clarify",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 26,
+      "city": "Mumbai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 27,
+      "city": "Delhi",
+      "cap": 150,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D2165",
+        "D2766",
+        "D2773"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 28,
+      "city": "Hyderabad",
+      "cap": 350,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D1438",
+        "D2329",
+        "D2497",
+        "D2647"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 29,
+      "city": "Pune",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": false,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "cityMatches": 0,
+        "openMatches": 0,
+        "matchingPhrase": "chicken biryani"
+      }
+    },
+    {
+      "id": 30,
+      "city": "Chennai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D0730",
+        "D0740",
+        "D0744",
+        "D2238"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 31,
+      "city": "Bengaluru",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "eligibleChinese": 0
+      }
+    },
+    {
+      "id": 32,
+      "city": "Mumbai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "clarify",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 33,
+      "city": "Delhi",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 34,
+      "city": "Hyderabad",
+      "cap": 150,
+      "sameAsPublished": true,
+      "gradedPass": false,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "dessertRows": 0,
+        "openEligibleWithinPrice": 0,
+        "minListed": null
+      }
+    },
+    {
+      "id": 35,
+      "city": "Pune",
+      "cap": 350,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D0723",
+        "D1472",
+        "D1924",
+        "D2205"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 36,
+      "city": "Chennai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "preview",
+      "observedSKUs": [
+        "D2697"
+      ],
+      "orderCount": 1,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 37,
+      "city": "Bengaluru",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "results",
+      "observedSKUs": [
+        "D0011",
+        "D0769",
+        "D1354",
+        "D2106"
+      ],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 38,
+      "city": "Mumbai",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {
+        "eligibleChinese": 0
+      }
+    },
+    {
+      "id": 39,
+      "city": "Delhi",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "clarify",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    },
+    {
+      "id": 40,
+      "city": "Hyderabad",
+      "cap": 2000,
+      "sameAsPublished": true,
+      "gradedPass": true,
+      "response": "refuse",
+      "observedSKUs": [],
+      "orderCount": 0,
+      "failures": [],
+      "investigation": {}
+    }
+  ]
+}

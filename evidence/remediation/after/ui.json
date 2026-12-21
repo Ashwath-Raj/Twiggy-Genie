@@ -1,0 +1,308 @@
+{
+  "cases": [
+    {
+      "name": "Food sprite decoding",
+      "status": "PASS",
+      "actual": {
+        "cards": 32,
+        "missing": 0,
+        "decoded": [
+          [
+            "/food1.webp",
+            1536,
+            1024
+          ],
+          [
+            "/food2.webp",
+            1448,
+            1086
+          ],
+          [
+            "/food3.webp",
+            1536,
+            1024
+          ]
+        ]
+      }
+    },
+    {
+      "name": "Dialog keyboard focus and return",
+      "status": "PASS",
+      "actual": {
+        "focusInside": true,
+        "restored": true
+      }
+    },
+    {
+      "name": "axe home",
+      "status": "PASS",
+      "actual": []
+    },
+    {
+      "name": "No horizontal overflow 1265x720",
+      "status": "PASS",
+      "actual": [
+        1265,
+        1265
+      ]
+    },
+    {
+      "name": "Full button before scroll 1265x720",
+      "status": "PASS",
+      "actual": {
+        "visibleHeight": 46,
+        "height": 46,
+        "buttonTop": 552.90625,
+        "scrollRegionEnd": 609,
+        "remainingScroll": 0,
+        "viewport": 720
+      }
+    },
+    {
+      "name": "Keyboard focus 1265x720",
+      "status": "PASS",
+      "actual": "BUTTON"
+    },
+    {
+      "name": "Conversational selection",
+      "status": "PASS",
+      "actual": [
+        "My pick is Mysore Masala Dosa (Regular) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?",
+        "Review your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it."
+      ]
+    },
+    {
+      "name": "axe preview",
+      "status": "PASS",
+      "actual": []
+    },
+    {
+      "name": "U08 eligible suggestions only",
+      "status": "PASS",
+      "actual": "Your cart\nBudget · ₹300\nCart · ₹272\nveg\nSweet Corner 85\nMysore Masala Dosa (Regular)\n1 × ₹272\n1\nIncreases above your ₹300 budget are disabled.\nTotal\n₹272\nTo Bengaluru centre · 18 min estimate · No extra fees\nReview order · ₹272\nStart group order"
+    },
+    {
+      "name": "U09 sidebar increment disabled",
+      "status": "PASS",
+      "actual": [
+        "Another portion exceeds the ₹300 budget.",
+        "Review order · ₹272"
+      ]
+    },
+    {
+      "name": "Chat quantity blocked",
+      "status": "PASS",
+      "actual": "That would exceed your ₹300 budget. Reduce the quantity or review the cart limits."
+    },
+    {
+      "name": "Explicit placement, tracking and cancellation after reload",
+      "status": "PASS",
+      "actual": "Your orders\nCancelled\nSimulated delivery\n#043b54e1 · 12/21/2026, 10:53:33 PM\nSweet Corner 85\nMysore Masala Dosa (Regular)\n1 × ₹272\n₹272\nTotal\n₹272\nTo Bengaluru centre · 18 min estimate · No extra fees"
+    },
+    {
+      "name": "No horizontal overflow 1366x768",
+      "status": "PASS",
+      "actual": [
+        1366,
+        1366
+      ]
+    },
+    {
+      "name": "Full button before scroll 1366x768",
+      "status": "PASS",
+      "actual": {
+        "visibleHeight": 46,
+        "height": 46,
+        "buttonTop": 601.3125,
+        "scrollRegionEnd": 657,
+        "remainingScroll": 0,
+        "viewport": 768
+      }
+    },
+    {
+      "name": "Keyboard focus 1366x768",
+      "status": "PASS",
+      "actual": "BUTTON"
+    },
+    {
+      "name": "No horizontal overflow 1920x1080",
+      "status": "PASS",
+      "actual": [
+        1920,
+        1920
+      ]
+    },
+    {
+      "name": "Full button before scroll 1920x1080",
+      "status": "PASS",
+      "actual": {
+        "visibleHeight": 46,
+        "height": 46,
+        "buttonTop": 912.71875,
+        "scrollRegionEnd": 969,
+        "remainingScroll": 0,
+        "viewport": 1080
+      }
+    },
+    {
+      "name": "Keyboard focus 1920x1080",
+      "status": "PASS",
+      "actual": "BUTTON"
+    },
+    {
+      "name": "No horizontal overflow 1440x900",
+      "status": "PASS",
+      "actual": [
+        1440,
+        1440
+      ]
+    },
+    {
+      "name": "Full button before scroll 1440x900",
+      "status": "PASS",
+      "actual": {
+        "visibleHeight": 46,
+        "height": 46,
+        "buttonTop": 732.71875,
+        "scrollRegionEnd": 789,
+        "remainingScroll": 0,
+        "viewport": 900
+      }
+    },
+    {
+      "name": "Keyboard focus 1440x900",
+      "status": "PASS",
+      "actual": "BUTTON"
+    },
+    {
+      "name": "No horizontal overflow 390x844",
+      "status": "PASS",
+      "actual": [
+        390,
+        390
+      ]
+    },
+    {
+      "name": "Full button before scroll 390x844",
+      "status": "PASS",
+      "actual": {
+        "visibleHeight": 46,
+        "height": 46,
+        "buttonTop": 702.84375,
+        "scrollRegionEnd": 759,
+        "remainingScroll": 0,
+        "viewport": 844
+      }
+    },
+    {
+      "name": "Keyboard focus 390x844",
+      "status": "PASS",
+      "actual": "BUTTON"
+    },
+    {
+      "name": "Mobile cart and Escape",
+      "status": "PASS",
+      "actual": "Budget and cart dialog closed"
+    },
+    {
+      "name": "No horizontal overflow 320x568",
+      "status": "PASS",
+      "actual": [
+        320,
+        320
+      ]
+    },
+    {
+      "name": "Full button before scroll 320x568",
+      "status": "PASS",
+      "actual": {
+        "visibleHeight": 46,
+        "height": 46,
+        "buttonTop": 427.375,
+        "scrollRegionEnd": 483,
+        "remainingScroll": 0,
+        "viewport": 568
+      }
+    },
+    {
+      "name": "Keyboard focus 320x568",
+      "status": "PASS",
+      "actual": "BUTTON"
+    },
+    {
+      "name": "No horizontal overflow 768x1024",
+      "status": "PASS",
+      "actual": [
+        768,
+        768
+      ]
+    },
+    {
+      "name": "Full button before scroll 768x1024",
+      "status": "PASS",
+      "actual": {
+        "visibleHeight": 46,
+        "height": 46,
+        "buttonTop": 869.90625,
+        "scrollRegionEnd": 926,
+        "remainingScroll": 0,
+        "viewport": 1024
+      }
+    },
+    {
+      "name": "Keyboard focus 768x1024",
+      "status": "PASS",
+      "actual": "BUTTON"
+    },
+    {
+      "name": "D2 U10 quarantined over-budget cart",
+      "status": "PASS",
+      "actual": "Budget · ₹200\nCart · ₹272\nAll diets\n\nCart total exceeds your ₹200 limit. Reduce the quantity."
+    },
+    {
+      "name": "C6 budget on reload",
+      "status": "PASS",
+      "actual": "Budget · ₹200\nCart · ₹272\nAll diets\n\nCart total exceeds your ₹200 limit. Reduce the quantity."
+    },
+    {
+      "name": "Restaurant search",
+      "status": "PASS",
+      "actual": "Genie\n1 tool call\n\nCompare these restaurants by rating and fastest matching delivery.\n\nChaat Hub 1\nSouth Indian · from 30 min\n4.7\nSweet Corner 85\nSouth Indian · from 16 min\n4.6\n21 min\nMedu Vada\n4.9\n\nSweet Corner 85\n\n₹341\nAdd\n18 min\nMasala Dosa\n4.8\n\nSweet Corner 85 · Large\n\n₹272\nAdd\n45 min\nIdli Sambar\n4.9\n\nChaat Hub 1 · Combo\n\n₹343\nAdd\n35 min\nChettinad Chicke"
+    },
+    {
+      "name": "Normal workflows JS/console",
+      "status": "PASS",
+      "actual": [
+        [],
+        []
+      ]
+    },
+    {
+      "name": "Busy feedback",
+      "status": "PASS",
+      "actual": "Genie is checking…"
+    },
+    {
+      "name": "503 feedback and manual retry",
+      "status": "PASS",
+      "actual": {
+        "retry": "My pick is Masala Dosa (Large) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?",
+        "console": [
+          "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+        ]
+      }
+    }
+  ],
+  "axe": {
+    "home": [],
+    "preview": []
+  },
+  "errors": [
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+  ],
+  "pageErrors": [],
+  "browser": "161.0.8219.4",
+  "focusAfterEscape": "BUTTONDetails for Paneer Butter Masala (Special)",
+  "duringRequest": true,
+  "liveText": "Genie is checking…"
+}

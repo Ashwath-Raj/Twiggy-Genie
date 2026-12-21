@@ -1,0 +1,401 @@
+[
+  {
+    "name": "search_restaurants",
+    "description": "Find matching restaurants and eligible dishes in the delivery city. Prices in INR, times in minutes. Use open_only false to include closed restaurants.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "city": {
+          "type": "string",
+          "enum": [
+            "Bengaluru",
+            "Mumbai",
+            "Pune",
+            "Delhi",
+            "Chennai",
+            "Hyderabad"
+          ]
+        },
+        "cuisine": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "diet": {
+          "type": "string",
+          "enum": [
+            "nonveg",
+            "veg",
+            "jain",
+            "eggetarian"
+          ]
+        },
+        "exclude_allergens": {
+          "maxItems": 7,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "dairy",
+              "egg",
+              "peanut",
+              "tree_nut",
+              "soy",
+              "shellfish",
+              "gluten"
+            ]
+          }
+        },
+        "min_price": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_price": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "min_rating": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "min_dish_rating": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "min_spice": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "max_spice": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "max_eta": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_prep": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "open_only": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "price",
+            "rating",
+            "eta",
+            "prep",
+            "recommended"
+          ]
+        },
+        "restaurant_id": {
+          "type": "string",
+          "pattern": "^R\\d{3}$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "get_menu",
+    "description": "Get restaurant details and dishes with dietary and budget filters.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "city": {
+          "type": "string",
+          "enum": [
+            "Bengaluru",
+            "Mumbai",
+            "Pune",
+            "Delhi",
+            "Chennai",
+            "Hyderabad"
+          ]
+        },
+        "cuisine": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "diet": {
+          "type": "string",
+          "enum": [
+            "nonveg",
+            "veg",
+            "jain",
+            "eggetarian"
+          ]
+        },
+        "exclude_allergens": {
+          "maxItems": 7,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "dairy",
+              "egg",
+              "peanut",
+              "tree_nut",
+              "soy",
+              "shellfish",
+              "gluten"
+            ]
+          }
+        },
+        "min_price": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_price": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "min_rating": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "min_dish_rating": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "min_spice": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "max_spice": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "max_eta": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_prep": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "open_only": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "price",
+            "rating",
+            "eta",
+            "prep",
+            "recommended"
+          ]
+        },
+        "restaurant_id": {
+          "type": "string",
+          "pattern": "^R\\d{3}$"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "restaurant_id"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "add_to_cart",
+    "description": "Add units, set an absolute quantity with mode set (zero removes), or atomically substitute using replace_dish_id. Optional also lines are added in the same transaction.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "dish_id": {
+          "type": "string",
+          "pattern": "^D\\d{4}$"
+        },
+        "quantity": {
+          "default": 1,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "mode": {
+          "default": "add",
+          "type": "string",
+          "enum": [
+            "add",
+            "set"
+          ]
+        },
+        "replace_dish_id": {
+          "type": "string",
+          "pattern": "^D\\d{4}$"
+        },
+        "max_total": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "also": {
+          "maxItems": 24,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "dish_id": {
+                "type": "string",
+                "pattern": "^D\\d{4}$"
+              },
+              "quantity": {
+                "default": 1,
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              }
+            },
+            "required": [
+              "dish_id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "dish_id"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "view_cart",
+    "description": "Read the current cart with server totals and ETA.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "preview_order",
+    "description": "Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "renew_confirmation_id": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 100
+        }
+      },
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "place_order",
+    "description": "Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "confirmation_id": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "confirmation_id"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "track_order",
+    "description": "Read the current simulated status of your order.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "required": [
+        "order_id"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "cancel_order",
+    "description": "Cancel your PLACED or ACCEPTED order after explicit approval.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "required": [
+        "order_id"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  }
+]

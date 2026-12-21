@@ -1,0 +1,6 @@
+PLACED 97 2058
+ACCEPTED 30097 2058
+PREPARING 60105 2058
+OUT_FOR_DELIVERY 90116 2058
+DELIVERED 120125 2058
+PASS high-value renewal, explicit placement, default SSE and persisted history

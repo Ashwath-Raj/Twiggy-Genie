@@ -1,0 +1,77 @@
+Food sprite decoding True {'cards': 32, 'missing': 0, 'decoded': [['/food1.webp', 1536, 1024], ['/food2.webp', 1448, 1086], ['/food3.webp', 1536, 1024]]}
+Dialog keyboard focus and return True {'focusInside': True, 'restored': True}
+axe home True []
+No horizontal overflow 1265x720 True [1265, 1265]
+Full button before scroll 1265x720 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 552.90625, 'scrollRegionEnd': 609, 'remainingScroll': 0, 'viewport': 720}
+Keyboard focus 1265x720 True BUTTON
+Conversational selection True ['My pick is Mysore Masala Dosa (Regular) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?', 'Review your order for ₹272 to Bengaluru centre. Confirm this preview w
+axe preview True []
+U08 eligible suggestions only True Your cart
+Budget · ₹300
+Cart · ₹272
+veg
+Sweet Corner 85
+Mysore Masala Dosa (Regular)
+1 × ₹272
+1
+Increases above your ₹300 budget are disabled.
+Total
+₹272
+To Bengaluru centre · 18 m
+U09 sidebar increment disabled True ['Another portion exceeds the ₹300 budget.', 'Review order · ₹272']
+Chat quantity blocked True That would exceed your ₹300 budget. Reduce the quantity or review the cart limits.
+Explicit placement, tracking and cancellation after reload True Your orders
+Cancelled
+Simulated delivery
+#043b54e1 · 12/21/2026, 10:53:33 PM
+Sweet Corner 85
+Mysore Masala Dosa (Regular)
+1 × ₹272
+₹272
+Total
+₹272
+To Bengaluru centre · 18 min esti
+No horizontal overflow 1366x768 True [1366, 1366]
+Full button before scroll 1366x768 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 601.3125, 'scrollRegionEnd': 657, 'remainingScroll': 0, 'viewport': 768}
+Keyboard focus 1366x768 True BUTTON
+No horizontal overflow 1920x1080 True [1920, 1920]
+Full button before scroll 1920x1080 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 912.71875, 'scrollRegionEnd': 969, 'remainingScroll': 0, 'viewport': 1080}
+Keyboard focus 1920x1080 True BUTTON
+No horizontal overflow 1440x900 True [1440, 1440]
+Full button before scroll 1440x900 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 732.71875, 'scrollRegionEnd': 789, 'remainingScroll': 0, 'viewport': 900}
+Keyboard focus 1440x900 True BUTTON
+No horizontal overflow 390x844 True [390, 390]
+Full button before scroll 390x844 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 702.84375, 'scrollRegionEnd': 759, 'remainingScroll': 0, 'viewport': 844}
+Keyboard focus 390x844 True BUTTON
+Mobile cart and Escape True Budget and cart dialog closed
+No horizontal overflow 320x568 True [320, 320]
+Full button before scroll 320x568 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 427.375, 'scrollRegionEnd': 483, 'remainingScroll': 0, 'viewport': 568}
+Keyboard focus 320x568 True BUTTON
+No horizontal overflow 768x1024 True [768, 768]
+Full button before scroll 768x1024 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 869.90625, 'scrollRegionEnd': 926, 'remainingScroll': 0, 'viewport': 1024}
+Keyboard focus 768x1024 True BUTTON
+D2 U10 quarantined over-budget cart True Budget · ₹200
+Cart · ₹272
+All diets
+
+Cart total exceeds your ₹200 limit. Reduce the quantity.
+C6 budget on reload True Budget · ₹200
+Cart · ₹272
+All diets
+
+Cart total exceeds your ₹200 limit. Reduce the quantity.
+Restaurant search True Genie
+1 tool call
+
+Compare these restaurants by rating and fastest matching delivery.
+
+Chaat Hub 1
+South Indian · from 30 min
+4.7
+Sweet Corner 85
+South Indian · from 16 min
+4.6
+21
+Normal workflows JS/console True [[], []]
+Busy feedback True Genie is checking…
+503 feedback and manual retry True {'retry': 'My pick is Masala Dosa (Large) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?', 'console': ['Failed to load resource: the server responded with a statu

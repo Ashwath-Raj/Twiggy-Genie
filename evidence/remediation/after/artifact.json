@@ -1,0 +1,186 @@
+{
+  "image": "sha256:daf99a8919cd6f69a4eac73ea510a052ddb831426de00e7d975f146d86b55f2a",
+  "ociArchiveManifest": "sha256:0f50870ebe952640765927ad2327f7c0a1baddc72bec3bce5e9d5cdd3fc7be75",
+  "tag": [
+    "twiggy-genie:rc-d9c37576895c"
+  ],
+  "revision": "d9c37576895cef1149b49356e58860813033a146",
+  "architecture": "amd64",
+  "os": "linux",
+  "user": "node",
+  "health": {
+    "Test": [
+      "CMD-SHELL",
+      "node -e \"fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1))\""
+    ],
+    "Interval": 30000000000,
+    "Timeout": 5000000000,
+    "StartPeriod": 15000000000
+  },
+  "volumes": {
+    "/data": {}
+  },
+  "verifiedLayerHashes": 15,
+  "tarBytes": 342791168,
+  "tarSha256": "a4bb300863379e7a0a7a4453735bac3610892d2f48807f644caced76dfd0a682",
+  "nonDependencyFilesCompared": 38,
+  "different": [
+    "package-lock.json"
+  ],
+  "lockfile": "npm prune updated root license and engines only. All 160 dependency entries identical.",
+  "sourceLockfileSha256": "16aa7778deabd01da96fcd2f3c4c5bbaa536bfe307ab119667c02318b8d4f285",
+  "fileHashes": [
+    {
+      "path": "bench/evaluate.ts",
+      "sha256": "b3922df9f40bb3055b2a902d11b6c5d76df7ed287c9a67343fe640dd8e46036e"
+    },
+    {
+      "path": "bench/run.ts",
+      "sha256": "07c125e2937ecbd1130fbf9f58b33908bae93d16f567ab44782cb3ada14dace8"
+    },
+    {
+      "path": "data/twiggy_genie_v1/README.md",
+      "sha256": "15ee2593a9cf02bf73914b46c2cd5a4428fb03dbbb85daa2b59443a3c3c320b2"
+    },
+    {
+      "path": "data/twiggy_genie_v1/dishes.csv",
+      "sha256": "ed8fe10bc0f576be5444e81fe093d5c9e68ee53c09640669550bb54640b92f95"
+    },
+    {
+      "path": "data/twiggy_genie_v1/dishes.json",
+      "sha256": "c83e1dea36bc499cc46e5b01205694a7c3315d16720ab6caea08b3ed15b15c23"
+    },
+    {
+      "path": "data/twiggy_genie_v1/intents.json",
+      "sha256": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc"
+    },
+    {
+      "path": "data/twiggy_genie_v1/restaurants.csv",
+      "sha256": "49dd90a100c5cab710b88e5e828d7276fa050f7d9f3ebf842f0caca1d6814dd8"
+    },
+    {
+      "path": "data/twiggy_genie_v1/restaurants.json",
+      "sha256": "4b5456c2fc5d90e8f641a93bf0ed376503597e3eab25f3b7b5b1142235eaed08"
+    },
+    {
+      "path": "dist/assets/index-C4oIBomm.js",
+      "sha256": "f9894e089a229bea56075f02d9d9baa545d58c9b99f8e3e0923514cd41603bef"
+    },
+    {
+      "path": "dist/assets/index-Grth3ZiL.css",
+      "sha256": "bbfff3012ffdc7848a595f317d06f5a6d738487f8adfeeb7f4caedf619400f62"
+    },
+    {
+      "path": "dist/assets/plus-jakarta-sans-cyrillic-ext-wght-normal-lLTsRRxN.woff2",
+      "sha256": "c46a510ab43925a55ecfe6c2d5fad0ce1902cd48ab276621d41f7afa42e4daee"
+    },
+    {
+      "path": "dist/assets/plus-jakarta-sans-latin-ext-wght-normal-DmpS2jIq.woff2",
+      "sha256": "38e3b8fd8045048eb311d90170a4429ed2c8f405852dc3d91b5af8452758703f"
+    },
+    {
+      "path": "dist/assets/plus-jakarta-sans-latin-wght-normal-eXO_dkmS.woff2",
+      "sha256": "153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79"
+    },
+    {
+      "path": "dist/assets/plus-jakarta-sans-vietnamese-wght-normal-qRpaaN48.woff2",
+      "sha256": "b275d1258601dda240fc6a1d4a6cad56e691d898f5cdf1b0e4fd6ca0022d8e40"
+    },
+    {
+      "path": "dist/food1.webp",
+      "sha256": "a80c220dec208007eb2bf52e6c8c29f01cde67232bf0ec06fda8c660d2f0d674"
+    },
+    {
+      "path": "dist/food2.webp",
+      "sha256": "d57484fea1aa1bbab464ea9075bc26091195ccb7f3e2236c720eee05f5e72ca3"
+    },
+    {
+      "path": "dist/food3.webp",
+      "sha256": "6d16ff8f97624f10e746bcc3fc22893c26f77e07d69bd8982cefb5e1c45dde38"
+    },
+    {
+      "path": "dist/genie.webp",
+      "sha256": "6ac34283a9f60408db83a31124cf6769a96b2fb8879c4f4bf9e7328d701a15de"
+    },
+    {
+      "path": "dist/index.html",
+      "sha256": "88a12b2b09e23f47daa5a764bddaaa792a77ef0a2bc27eca2f997e1716bad24b"
+    },
+    {
+      "path": "dist/mark.svg",
+      "sha256": "69152ddb833f5f7ddc345c046b5a10f6ce20df4e29a8e7ad539637d3fd3ec717"
+    },
+    {
+      "path": "evidence/official.json",
+      "sha256": "b77ff4af2745a2127c4f9fe53d4512c043a4d118f5eff4c8905a6f41c5adcf08"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "deb85f78154cb0c3aedbb0d24bb2e80affabf58c1518265b932f6fe2b250f1f0"
+    },
+    {
+      "path": "package.json",
+      "sha256": "f676225cf5d744f22bf0f5992c01389ec4d2209a4e468458805ee38ba6631c6b"
+    },
+    {
+      "path": "server/agent.ts",
+      "sha256": "253acf9eec5b467d552c9f23a9b541723603bc03cb66c81d4dd867ee7e86d798"
+    },
+    {
+      "path": "server/app.ts",
+      "sha256": "7cf7bdd6538a66bb14f1b66eda21b48e9e0132699e6b2343130549e2101aeb50"
+    },
+    {
+      "path": "server/auth.ts",
+      "sha256": "8cbbb58a9403fc5e755a52c147be46824bcdc3880c33ea078b29a738f55be47e"
+    },
+    {
+      "path": "server/catalogue.ts",
+      "sha256": "7c3ad2e20201196feeafd867057f707d47f7bfb7c6f0ad8a119f76ecd9ae38f7"
+    },
+    {
+      "path": "server/commerce.ts",
+      "sha256": "00c792aaf8ee2939378e4de677b9726deddb75b52a4a932b6eb119ca35c1400d"
+    },
+    {
+      "path": "server/db.ts",
+      "sha256": "864d8e2adcf9ec702b9784d711602c85874a33f01896c3fcfb5c1932cec3e1bf"
+    },
+    {
+      "path": "server/declarations.ts",
+      "sha256": "eb2be129db8f55158a1e545763d3879cb0e540166204fa115cc65f1114cf5ad5"
+    },
+    {
+      "path": "server/groups.ts",
+      "sha256": "3edc62cfda4900ee18c9fceeaa62145132ecf7b33960e19b3458c6b06378dc43"
+    },
+    {
+      "path": "server/intent.ts",
+      "sha256": "e3d8d72e07932852485d17971969a13c0b03b0da6411dfad2ea80ac5b651f30f"
+    },
+    {
+      "path": "server/main.ts",
+      "sha256": "994cf97bad4c816198f4fa165efd179447e5bd60179dea3a9e74e8880c1046e8"
+    },
+    {
+      "path": "server/mcp.ts",
+      "sha256": "8d5b2babf1eb08f7b9b51dd42ba1866a0bc047b0fda3060227510e35da2f96d2"
+    },
+    {
+      "path": "server/policy.ts",
+      "sha256": "c305921a24a8229d6ccb664e7367fb9b45518373318c0e9b6e6c39a7e94ba63d"
+    },
+    {
+      "path": "server/retrieval.ts",
+      "sha256": "c4d1dcccaee5700492a9df44ab6552020ec6055eaa367e2114ebc3caf1b683b5"
+    },
+    {
+      "path": "server/schema.ts",
+      "sha256": "ee74b50ac8b64c73016673f108cd7d8c106cfb4690511e098f77279183e8293f"
+    },
+    {
+      "path": "server/seed.ts",
+      "sha256": "d0f65a5b4e952055887c1f0596788f203f83c6a7d31feef6d7fca9b76e745d98"
+    }
+  ]
+}

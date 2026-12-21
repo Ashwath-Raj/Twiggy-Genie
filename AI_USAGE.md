@@ -13,6 +13,10 @@ Work on 21 December 2026 was AI-assisted. Codex (GPT-6) implemented the code and
 | Codex, packaging | Multi-stage Dockerfile, local AMD64 image, CI and release documentation | Validated the archive, booted its extracted filesystem, restarted with the same DB, exercised all eight tools with MCP Inspector and tested the UI in isolated browser contexts. The first CI health request hit a TCP reset. The readiness loop was corrected to handle startup resets. [GitHub Actions run 50838518709](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/50838518709) then passed the Docker build, browser checks, restart and evaluation. |
 | Optional runtime OpenAI SDK | A structured search hint provider behind a server environment variable | No provider key was used. The hosted model path is unverified. All published reference metrics use the offline path. |
 
+## Remediation on 21 December 2026
+
+Codex reproduced the independent audit cases, implemented the order-policy migration and approval binding, updated the browser and wrote the regression harness. The hosted CI entry above is historical. Candidate verification used isolated loopback servers and local Docker Engine in an offline guest. The agent ran without a provider key. The independent suite was also rerun with a documented client transport change. [The regression report](SAFETY_REGRESSION_REPORT.md) preserves the unmodified results and the revised client results. [The candidate report](RELEASE_CANDIDATE_REPORT.md) records packaging issues, measurements and limitations. Independent human review is still pending.
+
 ## Walkthrough
 
 1. Inspect the import fingerprint at `/health` and the original injected R007 description. Compare that with the returned menu.

@@ -1,0 +1,30 @@
+
+> twiggy-genie@1.0.0 test
+> node --test --test-concurrency=1 tests/*.test.ts
+
+✔ paired seed can run twice and preserves identifiers (75.761307ms)
+✔ register, hash, login, profile isolation, expiry and logout (1249.427702ms)
+✔ evaluation contract and MCP bearer enforcement (18.540467ms)
+✔ independent SDK client discovers strict tools and exercises all eight (122.838651ms)
+✔ cart totals, set, remove, isolation and rollback (23.766457ms)
+✔ eligibility filters, ETA, Jain, eggetarian, all allergens, closed and unavailable (74.766703ms)
+✔ all eight injection descriptions are excluded from tools (56.10989ms)
+✔ preview expiry, forged, cross-user, cart changes, price changes and concurrent replay (181.432711ms)
+✔ high-value renewal is a distinct step and rotates approval (11.895917ms)
+✔ simulator catches up and rejects invalid, stale and late transitions (15.482038ms)
+✔ invitation only proposes, host must accept and host diet applies (22.179005ms)
+✔ multi-turn MCP chat preserves constraints, edits, swaps and requires explicit approval (1661.205973ms)
+✔ agent does not accept approvals embedded in a selection and needs two high-value turns (526.046883ms)
+✔ evaluation records compare and index actual official scenarios (887.058286ms)
+✔ retrieval recognizes full dishes, aliases and spelling variants without expanding permissions (426.477485ms)
+✔ multi-line cart updates roll back as a unit, including dietary failures (4.38101ms)
+✔ transient exclusions and budget also gate checkout of a manually edited cart (456.056223ms)
+✔ profile changes revoke existing approvals and enforce newly declared restrictions (7.729098ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6388.592758

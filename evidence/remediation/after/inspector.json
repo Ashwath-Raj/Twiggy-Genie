@@ -1,0 +1,63 @@
+[
+  {
+    "method": "tools/list",
+    "names": [
+      "search_restaurants",
+      "get_menu",
+      "add_to_cart",
+      "view_cart",
+      "preview_order",
+      "place_order",
+      "track_order",
+      "cancel_order"
+    ]
+  },
+  {
+    "tool": "search_restaurants",
+    "status": "ok",
+    "total": null,
+    "count": 50
+  },
+  {
+    "tool": "get_menu",
+    "status": "ok",
+    "total": null,
+    "count": 22
+  },
+  {
+    "tool": "add_to_cart",
+    "status": "ok",
+    "total": 343,
+    "count": 0
+  },
+  {
+    "tool": "view_cart",
+    "status": "ok",
+    "total": 343,
+    "count": 0
+  },
+  {
+    "tool": "preview_order",
+    "status": "ok",
+    "total": 343,
+    "count": 0
+  },
+  {
+    "tool": "place_order",
+    "status": "PLACED",
+    "total": 343,
+    "count": 0
+  },
+  {
+    "tool": "track_order",
+    "status": "PLACED",
+    "total": 343,
+    "count": 0
+  },
+  {
+    "tool": "cancel_order",
+    "status": "CANCELLED",
+    "total": 343,
+    "count": 0
+  }
+]

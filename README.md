@@ -4,25 +4,35 @@ A six-city food ordering app with an authenticated Commerce API, a Streamable HT
 
 [Repository](https://github.com/Ashwath-Raj/Twiggy-Genie) · [Architecture](ARCHITECTURE.md) · [API](API.md) · [Evaluation](EVALUATION.md) · [Status and limitations](STATUS.md) · [AI usage](AI_USAGE.md)
 
-**Release status** — Verified locally and in [GitHub Actions run 50838518709](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/50838518709). Public hosting is pending by request. There is no public application or MCP URL. The release evaluation exercised 40 official cases, with 34 passes, six unmet cases and zero observed constraint violations. See the [full records](evidence/official.json).
+**Local safety candidate** · `d9c37576895cef1149b49356e58860813033a146`. No public app or MCP URL. The current candidate is in the local checkout only. The remote repository and historical GitHub Actions run predate the fixes.
 
-![Desktop storefront with Genie and live catalogue results](evidence/desktop.png)
+[Remediation](REMEDIATION_REPORT.md) · [Regression evidence](SAFETY_REGRESSION_REPORT.md) · [Docker archive and exact reproduction](RELEASE_CANDIDATE_REPORT.md) · [Changed paths](CHANGELOG_REMEDIATION.md)
+
+The candidate passed 36/36 current Node tests, 5/5 original browser workflows, 73/73 protocol checks and three Docker Engine phases. The unchanged old integration suite passed 17/18 because its over-budget setup is now rejected. Legacy text-only chat clients must echo the displayed action to complete checkout. The [candidate replay](evidence/remediation/after/replay.json) reproduced 34/40 tasks. Only 17 returned items and five placed orders.
+
+![Candidate storefront](evidence/remediation/after/home.png)
 
 ## Run locally
 
-Use Node.js 24.13 or later in the 24.x line with npm. No API key, separate database server or paid cloud account is required. A normal local filesystem with symlinks is recommended.
+Use this local repository with Node.js 24.13 or later in the 24.x line and npm. No API key or external database is required. From the repository root on a local filesystem, run
 
 ```sh
-git clone https://github.com/Ashwath-Raj/Twiggy-Genie.git
-cd Twiggy-Genie
 npm ci
 npm run build
-npm start
+HOST=127.0.0.1 npm start
 ```
 
 Open [the app](http://127.0.0.1:3000) and check [health](http://127.0.0.1:3000/health). One process serves the React build, Commerce API, Genie, MCP and simulator. Run the build again after editing the frontend. On exFAT use `npm ci --no-bin-links` and put the SQLite file on local storage. The scripts invoke the installed build tools directly.
 
 The app starts with a fresh 24-hour guest account in Bengaluru. Select the city to set diet, allergens, budget or a delivery address. For a returning test user select **Sign in → Create an account**, use a unique address at `example.test` and a newly generated password of 10–128 characters. Use the same pair after signing out. There are no shared accounts. Signing in opens the account’s own cart. The test suite generates random credentials.
+
+## Review and limits
+
+The cart shows the active budget, current amount and restrictions. A profile setting follows the account. A request such as “No peanuts in this order” tightens the shared order across tabs, reloads and sign-ins. Clearing chat leaves those limits in place. Remove flagged lines before review. To deliberately end an unplaced order, empty the cart, choose **End order and reset temporary limits**, then confirm. A completed checkout clears temporary limits. Saved profile limits remain.
+
+Review the actual items, quantities, address and total. A change or expired five-minute preview requires new approval. Above ₹2,000, approve the high value, then confirm the renewed preview. After reload request a new review. The app uses synthetic allergen labels and cannot guarantee actual ingredients or cross-contact safety.
+
+Before upgrading a retained database, take a consistent SQLite backup. Startup migrates surviving dialogue restrictions and revokes old approvals. Recheck any limit the previous version failed to recognize. The [migration details](ARCHITECTURE.md#storage) explain this boundary.
 
 ## Configuration and data
 
@@ -60,34 +70,32 @@ npx --yes @modelcontextprotocol/inspector@2.20.0 --cli "$BASE/mcp" \
 unset TOKEN
 ```
 
-In another client select Streamable HTTP, URL `http://127.0.0.1:3000/mcp` and an Authorization header with `Bearer` followed by the token. Use the same token for each request. For a hosted installation substitute its HTTPS origin. A client that only accepts OAuth needs a bearer-capable adapter. The official Inspector CLI 2.20.0 exercised all eight operations against the packaged app. [API.md](API.md) documents arguments and the second-approval protocol.
+In another client select Streamable HTTP, URL `http://127.0.0.1:3000/mcp` and an Authorization header with `Bearer` followed by the token. Use the same token for each request. For a hosted installation substitute its HTTPS origin. A client that only accepts OAuth needs a bearer-capable adapter. The official Inspector CLI 2.20.0 exercised all eight operations against this candidate on loopback. The SDK exercised all eight again in the loaded image. [API.md](API.md) documents arguments and the second-approval protocol.
 
 ## Tests and evaluation
 
 ```sh
+unset OPENAI_API_KEY OPENAI_MODEL
 npm run check
 npm test
-npm run bench
-# In another terminal with npm start already running
-python3 -m venv .venv
-.venv/bin/pip install playwright==1.66.1
-.venv/bin/playwright install chromium
-.venv/bin/python tests/browser.py
+trial="$(mktemp -d)"
+DB_PATH="$trial/official.sqlite" npm run bench
+python3 tests/check_bench.py "$trial/official.sqlite"
 ```
 
-Set `BASE_URL` for a different browser test origin. Use an isolated test database. The browser tests create test accounts and simulated orders. The Node suite uses an in-memory database. The benchmark starts its own loopback HTTP service, writes to the configured database and saves a report under `var/`. Use the same DB path as the app to see new runs under **Genie Bench** in the footer. The reference run is indexed automatically. See [test output](evidence/integration.txt), [browser output](evidence/browser.txt), [evaluation methodology](EVALUATION.md) and [AI usage log](AI_USAGE.md).
+The test suite creates isolated records. Use a fresh benchmark database for each reconciliation. The app imports the historical reference once. Use the same `DB_PATH` for a later browser session to inspect the latest run in **Genie Bench**. The [verification commands](RELEASE_CANDIDATE_REPORT.md#independent-verification) include the three Chromium scripts, axe-core, Inspector, SSE, the supplied independent probes and container restart. See [evaluation](EVALUATION.md) and [safety tests](SAFETY_REGRESSION_REPORT.md) for denominators and the original client failures.
 
-## Container deployment
+## Local container
 
-The Dockerfile was built and exercised on a GitHub-hosted Ubuntu runner. Build from this checkout, or skip the build command and load the separately supplied Linux AMD64 image using `docker load -i twiggy-genie-amd64.tar`. Both use the tag below. Verify the accompanying SHA-256 file before loading a transfer. The supplied archive uses the same runtime source and production lockfile with a separately assembled image layer. Mount the volume as shown.
+Use the revision-tagged Linux AMD64 file next to this repository. The older unversioned archive predates remediation. Run from the repository root on a Docker Engine host with a free local port 3000.
 
 ```sh
-docker build -t twiggy-genie:1.0.0 .
-docker volume create twiggy-data
-docker run -d --name twiggy --restart unless-stopped \
-  -p 127.0.0.1:3000:3000 -v twiggy-data:/data twiggy-genie:1.0.0
-curl --fail http://127.0.0.1:3000/health
-docker exec twiggy npm run bench
+archive=twiggy-genie-rc-d9c37576895c-amd64.tar
+(cd .. && sha256sum -c "$archive.sha256")
+docker load -i "../$archive"
+docker volume create twiggy-candidate
+docker run -d --name twiggy-candidate -p 127.0.0.1:3000:3000 -v twiggy-candidate:/data twiggy-genie:rc-d9c37576895c
+curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/health
 ```
 
 For managed hosting use one long-running instance, a writable persistent volume at `/data` owned by UID/GID 1000, health route `/health`, and TLS in front of port 3000. Set `PUBLIC_ORIGIN`, forward authorization and disable proxy buffering for event streams. Route `/mcp` and `/api` unchanged. Keep the SQLite database and WAL together and use SQLite-aware backups. Do not scale this build across independent disks. After deployment, run the browser suite against the HTTPS URL and repeat the Inspector commands from another network. Verify persistence across restart. Do not announce a live link until those checks pass.

@@ -1,0 +1,12 @@
+[
+  "ingest time,event,restaurants,dishes,intents,fingerprint",
+  "http time,event,method,route,status,ms",
+  "http time,event,method,route,uid,status,ms",
+  "http time,event,method,status,ms",
+  "retrieval time,event,uid,candidates,restaurants",
+  "tool time,event,uid,name,ok,ms",
+  "tool time,event,uid,name,ok,code",
+  "preview time,event,uid,version,renewed",
+  "placed time,event,uid,order",
+  "transition time,event,uid,order,from,to"
+]

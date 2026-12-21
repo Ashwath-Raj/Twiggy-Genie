@@ -1,0 +1,47 @@
+✔ paired seed can run twice and preserves identifiers (117.093076ms)
+✔ register, hash, login, profile isolation, expiry and logout (1496.642904ms)
+✔ evaluation contract and MCP bearer enforcement (36.829026ms)
+✔ independent SDK client discovers strict tools and exercises all eight (196.647091ms)
+✔ cart totals, set, remove, isolation and rollback (38.532315ms)
+✔ eligibility filters, ETA, Jain, eggetarian, all allergens, closed and unavailable (201.432948ms)
+✔ all eight injection descriptions are excluded from tools (80.357307ms)
+✔ preview expiry, forged, cross-user, cart changes, price changes and concurrent replay (249.030526ms)
+✔ high-value renewal is a distinct step and rotates approval (27.417729ms)
+✔ simulator catches up and rejects invalid, stale and late transitions (34.488571ms)
+✔ invitation only proposes, host must accept and host diet applies (40.612262ms)
+✔ multi-turn MCP chat preserves constraints, edits, swaps and requires explicit approval (1861.95254ms)
+✔ agent does not accept approvals embedded in a selection and needs two high-value turns (535.929626ms)
+✔ evaluation records compare and index actual official scenarios (891.198833ms)
+✔ retrieval recognizes full dishes, aliases and spelling variants without expanding permissions (452.524283ms)
+✔ multi-line cart updates roll back as a unit, including dietary failures (5.465887ms)
+✖ transient exclusions and budget also gate checkout of a manually edited cart (197.9401ms)
+✔ profile changes revoke existing approvals and enforce newly declared restrictions (18.294135ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 17
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7423.331482
+
+✖ failing tests:
+
+test at tests/original.ts:370:1
+✖ transient exclusions and budget also gate checkout of a manually edited cart (197.9401ms)
+  AssertionError [ERR_ASSERTION]: /api/cart/items That would exceed your ₹300 budget. Reduce the quantity or review the cart limits.
+
+  409 !== 200
+
+      at api (file:///tmp/twig-rem-7724/rc/tests/original.ts:37:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (file:///tmp/twig-rem-7724/rc/tests/original.ts:374:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 409,
+    expected: 200,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

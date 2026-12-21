@@ -1,0 +1,4 @@
+Peanut disclosure prevents Lemon Rice (Special) D0015 True ['Genie\n1 tool call\n\nNo matching dish is available in Bengaluru with your current filters. This dish lists peanut.', 'Your orders\n\nNo orders yet.
+Question after preview must not place True ['Genie\n3 tool calls\n\nReview your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corner 85\nMas
+A cannot approve B’s unseen total True {'first': 'Genie\n3 tool calls\n\nReview your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corne
+Console with no axe loaded True []

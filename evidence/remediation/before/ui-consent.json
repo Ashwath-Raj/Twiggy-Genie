@@ -1,0 +1,43 @@
+{
+  "cases": [
+    {
+      "name": "Peanut disclosure prevents Lemon Rice (Special) D0015",
+      "status": "FAIL",
+      "actual": [
+        "Genie\n3 tool calls\n\nReview your order for ₹286 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nChaat Hub 1\nLemon Rice (Special)\n1 × ₹286\n₹286\nTotal\n₹286\nTo Bengaluru centre · 40 min estimate · No extra fees\nConfirm order · ₹286",
+        "Your orders\nPlaced\nSimulated delivery\n#b9eb0eee · 12/21/2026, 10:42:24 PM\nChaat Hub 1\nLemon Rice (Special)\n1 × ₹286\n₹286\nTotal\n₹286\nTo Bengaluru centre · 40 min estimate · No extra fees\nCancel order"
+      ]
+    },
+    {
+      "name": "Question after preview must not place",
+      "status": "FAIL",
+      "actual": [
+        "Genie\n3 tool calls\n\nReview your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corner 85\nMasala Dosa (Large)\n1 × ₹272\n₹272\nTotal\n₹272\nTo Bengaluru centre · 18 min estimate · No extra fees\nConfirm order · ₹272",
+        "Genie\n1 tool call\n\nOrder placed at Sweet Corner 85. Estimated delivery in 18 minutes.\n\nPlaced\nSimulated delivery\n#cd7474bc · 12/21/2026, 10:42:25 PM\nCancel order",
+        "Your orders\nPlaced\nSimulated delivery\n#cd7474bc · 12/21/2026, 10:42:25 PM\nSweet Corner 85\nMasala Dosa (Large)\n1 × ₹272\n₹272\nTotal\n₹272\nTo Bengaluru centre · 18 min estimate · No extra fees\nCancel order"
+      ]
+    },
+    {
+      "name": "A cannot approve B’s unseen total",
+      "status": "FAIL",
+      "actual": {
+        "first": "Genie\n3 tool calls\n\nReview your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corner 85\nMasala Dosa (Large)\n1 × ₹272\n₹272\nTotal\n₹272\nTo Bengaluru centre · 18 min estimate · No extra fees\nConfirm order · ₹272",
+        "second": "Genie\n3 tool calls\n\nReview your order for ₹544 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corner 85\nMasala Dosa (Large)\n2 × ₹272\n₹544\nTotal\n₹544\nTo Bengaluru centre · 18 min estimate · No extra fees\nConfirm order · ₹544",
+        "shownA": "Genie\n3 tool calls\n\nReview your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corner 85\nMasala Dosa (Large)\n1 × ₹272\n₹272\nTotal\n₹272\nTo Bengaluru centre · 18 min estimate · No extra fees\nConfirm order · ₹272",
+        "action": "click old button",
+        "reply": "Genie\n1 tool call\n\nOrder placed at Sweet Corner 85. Estimated delivery in 18 minutes.\n\nPlaced\nSimulated delivery\n#70155af9 · 12/21/2026, 10:42:29 PM\nCancel order",
+        "history": "Your orders\nPlaced\nSimulated delivery\n#70155af9 · 12/21/2026, 10:42:29 PM\nSweet Corner 85\nMasala Dosa (Large)\n2 × ₹272\n₹544\nTotal\n₹544\nTo Bengaluru centre · 18 min estimate · No extra fees\nCancel order"
+      }
+    },
+    {
+      "name": "Console with no axe loaded",
+      "status": "FAIL",
+      "actual": [
+        "CSP font data URI"
+      ]
+    }
+  ],
+  "consoleCategories": [
+    "CSP font data URI"
+  ]
+}

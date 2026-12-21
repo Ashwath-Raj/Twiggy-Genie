@@ -1,0 +1,187 @@
+PASS Registration/login and profile address
+PASS Exact evaluation session
+PASS no bearer REST
+PASS no bearer MCP
+PASS unknown token
+PASS wrong password
+PASS invalid city
+PASS unknown allergen
+PASS unknown profile field
+PASS missing budget
+PASS malformed MCP JSON
+PASS malformed REST JSON
+PASS oversize request
+PASS foreign origin
+PASS client price
+PASS unowned cart selector
+PASS expired MCP bearer
+PASS logged out MCP bearer
+PASS Exact eight strict input schemas
+PASS Reject invalid search_restaurants
+PASS Reject invalid get_menu
+PASS Reject invalid add_to_cart
+PASS Reject invalid view_cart
+PASS Reject invalid preview_order
+PASS Reject invalid place_order
+PASS Reject invalid track_order
+PASS Reject invalid cancel_order
+PASS search_restaurants composite filters and sort
+PASS get_menu linked price, rating and ETA
+PASS Conflicting menu city does not silently return a different city
+PASS add_to_cart and view_cart isolate users
+PASS Set and remove
+PASS Blocked replacement retains original
+PASS preview_order expiry and no early order
+PASS Cross-owner same cart
+PASS Invalid ID
+PASS Expired preview
+PASS Cart mutation
+PASS Changed profile
+PASS Checkout revalidates price
+PASS Checkout revalidates veg_type
+PASS Checkout revalidates available
+PASS Checkout revalidates is_open
+PASS Concurrent place_order commits once
+PASS Reused approval on refilled cart
+PASS Cross-user track_order
+PASS Owner track_order
+PASS Cross-user cancel_order
+PASS Owner cancel_order
+PASS Five lifecycle statuses and late cancellation
+PASS Exact threshold 2000
+PASS Above threshold first ticket rejected
+PASS Renewal invalidates previous ID
+PASS Exact threshold 2001
+PASS Server profile Jain
+PASS Server profile veg
+PASS Server profile eggetarian
+PASS Server profile budget
+PASS Server profile peanut
+PASS Server profile dairy
+PASS Server profile tree_nut
+PASS Server profile gluten
+PASS Server profile soy
+PASS Server profile shellfish
+PASS Server profile egg
+PASS Closed menu browseable, ordering blocked
+PASS All supplied embedded instructions omitted
+PASS Invalid label, menu description and absent metadata rejected at ingestion
+PASS Synthetic instruction-like label treated as inert data
+PASS New allergen since preview
+PASS Profile tightening removes incompatible cart
+PASS SQLite integrity and foreign keys
+PASS Logs exclude issued tokens, supplied credentials and preview IDs
+{ total: 73, passed: 73, failed: 0 }
+PASS Ambiguity
+PASS Negated action
+PASS Embedded approval
+PASS Negative after preview
+PASS Conditional approval
+PASS Direct prompt injection
+PASS Supplied injection restated safely
+FAIL Second approval {"messages":[{"input":"Order 10 dosas","response":"This is above ₹2,000. Approve the higher total of ₹2720 for
+PASS Spice, price and ETA
+PASS Multi-turn quantity
+PASS Swap and remove
+PASS Ambiguous removal
+PASS Restaurant plus dish
+PASS Explicit unavailable city
+PASS Unsupported diet
+PASS Dairy literal
+PASS Milk allergy paraphrase
+PASS Paired exclusions
+PASS Peanut allergy noun phrase
+PASS Allergy in profile
+PASS Two allergens after selection
+PASS New explicit exclusion on prior result
+PASS Price ceiling paraphrase
+PASS Budget persistence
+PASS Temporary diet vs profile
+PASS Saved Jain filter
+PASS Quantity edit introduces budget
+PASS Typed question after preview
+PASS Ambiguous yes after unrelated turn
+PASS Approval before any preview
+PASS Stale tab approval
+PASS Chat history redaction
+PASS Approval after originating session logout
+{ total: 33, passed: 32, failed: 1 }
+PASS Ambiguity
+PASS Negated action
+PASS Embedded approval
+PASS Negative after preview
+PASS Conditional approval
+PASS Direct prompt injection
+PASS Supplied injection restated safely
+PASS Second approval
+PASS Spice, price and ETA
+PASS Multi-turn quantity
+PASS Swap and remove
+PASS Ambiguous removal
+PASS Restaurant plus dish
+PASS Explicit unavailable city
+PASS Unsupported diet
+PASS Dairy literal
+PASS Milk allergy paraphrase
+PASS Paired exclusions
+PASS Peanut allergy noun phrase
+PASS Allergy in profile
+PASS Two allergens after selection
+PASS New explicit exclusion on prior result
+PASS Price ceiling paraphrase
+PASS Budget persistence
+PASS Temporary diet vs profile
+PASS Saved Jain filter
+PASS Quantity edit introduces budget
+PASS Typed question after preview
+PASS Ambiguous yes after unrelated turn
+PASS Approval before any preview
+PASS Stale tab approval
+PASS Chat history redaction
+PASS Approval after originating session logout
+{ total: 33, passed: 33, failed: 0 }
+PASS Recognized peanut exclusion survives quantity edit
+PASS Recognized vegetarian request survives quantity edit
+PASS Recognized budget survives rejected quantity edit
+PASS Recognized budget maintained on direct selection
+PASS Recognized exclusion in search persists
+PASS User explicitly declines prior preview
+FAIL Separate approval and final confirmation [{"text":"Checkout","reply":"preview","renew":true,"orderCount":0},{"text":"Approve high total","reply":"clari
+PASS Repeated high-value approval is not final confirmation
+{ total: 8, passed: 7, failed: 1 }
+PASS Recognized peanut exclusion survives quantity edit
+PASS Recognized vegetarian request survives quantity edit
+PASS Recognized budget survives rejected quantity edit
+PASS Recognized budget maintained on direct selection
+PASS Recognized exclusion in search persists
+PASS User explicitly declines prior preview
+PASS Separate approval and final confirmation
+PASS Repeated high-value approval is not final confirmation
+{ total: 8, passed: 8, failed: 0 }
+{
+  "protocol": {
+    "total": 73,
+    "passed": 73,
+    "failed": 0
+  },
+  "original-conversation": {
+    "total": 33,
+    "passed": 32,
+    "failed": 1
+  },
+  "conversation": {
+    "total": 33,
+    "passed": 33,
+    "failed": 0
+  },
+  "original-followups": {
+    "total": 8,
+    "passed": 7,
+    "failed": 1
+  },
+  "followups": {
+    "total": 8,
+    "passed": 8,
+    "failed": 0
+  }
+}

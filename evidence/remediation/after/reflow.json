@@ -1,0 +1,29 @@
+[
+  {
+    "scale": 1.25,
+    "w": 1012,
+    "h": 576,
+    "visibleHeight": 46,
+    "height": 46,
+    "scrollWidth": 1012,
+    "hit": true
+  },
+  {
+    "scale": 1.5,
+    "w": 843,
+    "h": 480,
+    "visibleHeight": 46,
+    "height": 46,
+    "scrollWidth": 843,
+    "hit": true
+  },
+  {
+    "scale": 2,
+    "w": 632,
+    "h": 360,
+    "visibleHeight": 46,
+    "height": 46,
+    "scrollWidth": 632,
+    "hit": true
+  }
+]

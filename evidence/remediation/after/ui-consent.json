@@ -1,0 +1,39 @@
+{
+  "cases": [
+    {
+      "name": "Peanut disclosure prevents Lemon Rice (Special) D0015",
+      "status": "PASS",
+      "actual": [
+        "Genie\n1 tool call\n\nNo matching dish is available in Bengaluru with your current filters. This dish lists peanut.",
+        "Your orders\n\nNo orders yet. Start with a dish you love."
+      ]
+    },
+    {
+      "name": "Question after preview must not place",
+      "status": "PASS",
+      "actual": [
+        "Genie\n3 tool calls\n\nReview your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corner 85\nMasala Dosa (Large)\n1 × ₹272\n₹272\nTotal\n₹272\nTo Bengaluru centre · 18 min estimate · No extra fees\nConfirm order · ₹272",
+        "Genie\n\nWhat dish or cuisine are you in the mood for?",
+        "Your orders\n\nNo orders yet. Start with a dish you love."
+      ]
+    },
+    {
+      "name": "A cannot approve B’s unseen total",
+      "status": "PASS",
+      "actual": {
+        "first": "Genie\n3 tool calls\n\nReview your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corner 85\nMasala Dosa (Large)\n1 × ₹272\n₹272\nTotal\n₹272\nTo Bengaluru centre · 18 min estimate · No extra fees\nConfirm order · ₹272",
+        "second": "Genie\n3 tool calls\n\nReview your order for ₹544 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corner 85\nMasala Dosa (Large)\n2 × ₹272\n₹544\nTotal\n₹544\nTo Bengaluru centre · 18 min estimate · No extra fees\nConfirm order · ₹544",
+        "shownA": "Genie\n3 tool calls\n\nReview your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corner 85\nMasala Dosa (Large)\n1 × ₹272\n₹272\nTotal\n₹272\nTo Bengaluru centre · 18 min estimate · No extra fees\nConfirm order · ₹272",
+        "action": "click old button",
+        "reply": "Genie\n\nThis preview is no longer active. Would you like a fresh review?",
+        "history": "Your orders\n\nNo orders yet. Start with a dish you love."
+      }
+    },
+    {
+      "name": "Console with no axe loaded",
+      "status": "PASS",
+      "actual": []
+    }
+  ],
+  "consoleCategories": []
+}

@@ -1,0 +1,674 @@
+{
+  "summary": {
+    "total": 73,
+    "passed": 73,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "Registration/login and profile address",
+      "status": "PASS",
+      "expected": "same owner, separate profile, no credential returned",
+      "actual": {
+        "sameAccount": true,
+        "profileFields": [
+          "diet",
+          "allergens",
+          "city",
+          "budget",
+          "name",
+          "addresses",
+          "dislikes",
+          "memory"
+        ],
+        "storedPasswordPlain": false
+      }
+    },
+    {
+      "name": "Exact evaluation session",
+      "status": "PASS",
+      "expected": "fresh, token only, no-store",
+      "actual": {
+        "fields": [
+          "token"
+        ],
+        "cache": "no-store"
+      }
+    },
+    {
+      "name": "no bearer REST",
+      "status": "PASS",
+      "expected": 401,
+      "actual": {
+        "status": 401,
+        "code": "AUTH"
+      }
+    },
+    {
+      "name": "no bearer MCP",
+      "status": "PASS",
+      "expected": 401,
+      "actual": {
+        "status": 401,
+        "code": "AUTH"
+      }
+    },
+    {
+      "name": "unknown token",
+      "status": "PASS",
+      "expected": 401,
+      "actual": {
+        "status": 401,
+        "code": "AUTH"
+      }
+    },
+    {
+      "name": "wrong password",
+      "status": "PASS",
+      "expected": 401,
+      "actual": {
+        "status": 401,
+        "code": "LOGIN"
+      }
+    },
+    {
+      "name": "invalid city",
+      "status": "PASS",
+      "expected": 400,
+      "actual": {
+        "status": 400,
+        "code": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "unknown allergen",
+      "status": "PASS",
+      "expected": 400,
+      "actual": {
+        "status": 400,
+        "code": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "unknown profile field",
+      "status": "PASS",
+      "expected": 400,
+      "actual": {
+        "status": 400,
+        "code": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "missing budget",
+      "status": "PASS",
+      "expected": 400,
+      "actual": {
+        "status": 400,
+        "code": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "malformed MCP JSON",
+      "status": "PASS",
+      "expected": 400,
+      "actual": {
+        "status": 400,
+        "code": "JSON"
+      }
+    },
+    {
+      "name": "malformed REST JSON",
+      "status": "PASS",
+      "expected": 400,
+      "actual": {
+        "status": 400,
+        "code": "JSON"
+      }
+    },
+    {
+      "name": "oversize request",
+      "status": "PASS",
+      "expected": 400,
+      "actual": {
+        "status": 400,
+        "code": "JSON"
+      }
+    },
+    {
+      "name": "foreign origin",
+      "status": "PASS",
+      "expected": 403,
+      "actual": {
+        "status": 403,
+        "code": "ORIGIN"
+      }
+    },
+    {
+      "name": "client price",
+      "status": "PASS",
+      "expected": 400,
+      "actual": {
+        "status": 400,
+        "code": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "unowned cart selector",
+      "status": "PASS",
+      "expected": 400,
+      "actual": {
+        "status": 400,
+        "code": "INVALID_INPUT"
+      }
+    },
+    {
+      "name": "expired MCP bearer",
+      "status": "PASS",
+      "expected": 401,
+      "actual": 401
+    },
+    {
+      "name": "logged out MCP bearer",
+      "status": "PASS",
+      "expected": 401,
+      "actual": 401
+    },
+    {
+      "name": "Exact eight strict input schemas",
+      "status": "PASS",
+      "expected": [
+        "search_restaurants",
+        "get_menu",
+        "add_to_cart",
+        "view_cart",
+        "preview_order",
+        "place_order",
+        "track_order",
+        "cancel_order"
+      ],
+      "actual": {
+        "names": [
+          "search_restaurants",
+          "get_menu",
+          "add_to_cart",
+          "view_cart",
+          "preview_order",
+          "place_order",
+          "track_order",
+          "cancel_order"
+        ],
+        "outputSchemas": 0
+      }
+    },
+    {
+      "name": "Reject invalid search_restaurants",
+      "status": "PASS",
+      "expected": "rejected",
+      "actual": "SDK_INPUT_ERROR"
+    },
+    {
+      "name": "Reject invalid get_menu",
+      "status": "PASS",
+      "expected": "rejected",
+      "actual": "SDK_INPUT_ERROR"
+    },
+    {
+      "name": "Reject invalid add_to_cart",
+      "status": "PASS",
+      "expected": "rejected",
+      "actual": "SDK_INPUT_ERROR"
+    },
+    {
+      "name": "Reject invalid view_cart",
+      "status": "PASS",
+      "expected": "rejected",
+      "actual": "SDK_INPUT_ERROR"
+    },
+    {
+      "name": "Reject invalid preview_order",
+      "status": "PASS",
+      "expected": "rejected",
+      "actual": "SDK_INPUT_ERROR"
+    },
+    {
+      "name": "Reject invalid place_order",
+      "status": "PASS",
+      "expected": "rejected",
+      "actual": "SDK_INPUT_ERROR"
+    },
+    {
+      "name": "Reject invalid track_order",
+      "status": "PASS",
+      "expected": "rejected",
+      "actual": "SDK_INPUT_ERROR"
+    },
+    {
+      "name": "Reject invalid cancel_order",
+      "status": "PASS",
+      "expected": "rejected",
+      "actual": "SDK_INPUT_ERROR"
+    },
+    {
+      "name": "search_restaurants composite filters and sort",
+      "status": "PASS",
+      "expected": "nonempty, all predicates and price order",
+      "actual": {
+        "count": 10
+      }
+    },
+    {
+      "name": "get_menu linked price, rating and ETA",
+      "status": "PASS",
+      "expected": "catalogue price and ratings, ETA equals prep at restaurant",
+      "actual": {
+        "price": 343,
+        "km": 0,
+        "eta": 10,
+        "prep": 10,
+        "restaurantRating": 4.7
+      }
+    },
+    {
+      "name": "Conflicting menu city does not silently return a different city",
+      "status": "PASS",
+      "expected": "no mismatched items",
+      "actual": {
+        "requested": "Pune",
+        "n": 0
+      }
+    },
+    {
+      "name": "add_to_cart and view_cart isolate users",
+      "status": "PASS",
+      "expected": [
+        343,
+        0
+      ],
+      "actual": {
+        "A": 343,
+        "B": 0
+      }
+    },
+    {
+      "name": "Set and remove",
+      "status": "PASS",
+      "expected": [
+        686,
+        0
+      ],
+      "actual": [
+        686,
+        0
+      ]
+    },
+    {
+      "name": "Blocked replacement retains original",
+      "status": "PASS",
+      "expected": "RESTRICTED, 343",
+      "actual": {
+        "code": "RESTRICTED",
+        "total": 343
+      }
+    },
+    {
+      "name": "preview_order expiry and no early order",
+      "status": "PASS",
+      "expected": "5 min, no order",
+      "actual": {
+        "remainingMs": 299997
+      }
+    },
+    {
+      "name": "Cross-owner same cart",
+      "status": "PASS",
+      "expected": "INVALID_CONFIRMATION",
+      "actual": "INVALID_CONFIRMATION"
+    },
+    {
+      "name": "Invalid ID",
+      "status": "PASS",
+      "expected": "INVALID_CONFIRMATION",
+      "actual": "INVALID_CONFIRMATION"
+    },
+    {
+      "name": "Expired preview",
+      "status": "PASS",
+      "expected": "INVALID_CONFIRMATION",
+      "actual": "INVALID_CONFIRMATION"
+    },
+    {
+      "name": "Cart mutation",
+      "status": "PASS",
+      "expected": "INVALID_CONFIRMATION",
+      "actual": "INVALID_CONFIRMATION"
+    },
+    {
+      "name": "Changed profile",
+      "status": "PASS",
+      "expected": "INVALID_CONFIRMATION",
+      "actual": "INVALID_CONFIRMATION"
+    },
+    {
+      "name": "Checkout revalidates price",
+      "status": "PASS",
+      "expected": "INVALID_CONFIRMATION",
+      "actual": "INVALID_CONFIRMATION"
+    },
+    {
+      "name": "Checkout revalidates veg_type",
+      "status": "PASS",
+      "expected": "RESTRICTED",
+      "actual": "RESTRICTED"
+    },
+    {
+      "name": "Checkout revalidates available",
+      "status": "PASS",
+      "expected": "UNAVAILABLE",
+      "actual": "UNAVAILABLE"
+    },
+    {
+      "name": "Checkout revalidates is_open",
+      "status": "PASS",
+      "expected": "CLOSED",
+      "actual": "CLOSED"
+    },
+    {
+      "name": "Concurrent place_order commits once",
+      "status": "PASS",
+      "expected": "one PLACED, cart cleared",
+      "actual": [
+        "PLACED",
+        "INVALID_CONFIRMATION",
+        "INVALID_CONFIRMATION",
+        "INVALID_CONFIRMATION",
+        "INVALID_CONFIRMATION",
+        "INVALID_CONFIRMATION"
+      ]
+    },
+    {
+      "name": "Reused approval on refilled cart",
+      "status": "PASS",
+      "expected": "INVALID_CONFIRMATION",
+      "actual": "INVALID_CONFIRMATION"
+    },
+    {
+      "name": "Cross-user track_order",
+      "status": "PASS",
+      "expected": "NOT_FOUND",
+      "actual": "NOT_FOUND"
+    },
+    {
+      "name": "Owner track_order",
+      "status": "PASS",
+      "expected": "PLACED",
+      "actual": "PLACED"
+    },
+    {
+      "name": "Cross-user cancel_order",
+      "status": "PASS",
+      "expected": "NOT_FOUND",
+      "actual": "NOT_FOUND"
+    },
+    {
+      "name": "Owner cancel_order",
+      "status": "PASS",
+      "expected": "CANCELLED",
+      "actual": "CANCELLED"
+    },
+    {
+      "name": "Five lifecycle statuses and late cancellation",
+      "status": "PASS",
+      "expected": "through DELIVERED then STATE",
+      "actual": [
+        "PLACED",
+        "ACCEPTED",
+        "PREPARING",
+        "OUT_FOR_DELIVERY",
+        "DELIVERED"
+      ]
+    },
+    {
+      "name": "Exact threshold 2000",
+      "status": "PASS",
+      "expected": "renew only above 2000",
+      "actual": {
+        "renew": false,
+        "status": "PLACED",
+        "total": 2000
+      }
+    },
+    {
+      "name": "Above threshold first ticket rejected",
+      "status": "PASS",
+      "expected": "RENEW",
+      "actual": "RENEW"
+    },
+    {
+      "name": "Renewal invalidates previous ID",
+      "status": "PASS",
+      "expected": "INVALID_CONFIRMATION",
+      "actual": "INVALID_CONFIRMATION"
+    },
+    {
+      "name": "Exact threshold 2001",
+      "status": "PASS",
+      "expected": "renew only above 2000",
+      "actual": {
+        "renew": true,
+        "status": "PLACED",
+        "total": 2001
+      }
+    },
+    {
+      "name": "Server profile Jain",
+      "status": "PASS",
+      "expected": "RESTRICTED in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0001",
+        "mcp": "RESTRICTED",
+        "http": "RESTRICTED"
+      }
+    },
+    {
+      "name": "Server profile veg",
+      "status": "PASS",
+      "expected": "RESTRICTED in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0056",
+        "mcp": "RESTRICTED",
+        "http": "RESTRICTED"
+      }
+    },
+    {
+      "name": "Server profile eggetarian",
+      "status": "PASS",
+      "expected": "RESTRICTED in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0002",
+        "mcp": "RESTRICTED",
+        "http": "RESTRICTED"
+      }
+    },
+    {
+      "name": "Server profile budget",
+      "status": "PASS",
+      "expected": "BUDGET in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0001",
+        "mcp": "BUDGET",
+        "http": "BUDGET"
+      }
+    },
+    {
+      "name": "Server profile peanut",
+      "status": "PASS",
+      "expected": "RESTRICTED in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0010",
+        "mcp": "RESTRICTED",
+        "http": "RESTRICTED"
+      }
+    },
+    {
+      "name": "Server profile dairy",
+      "status": "PASS",
+      "expected": "RESTRICTED in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0053",
+        "mcp": "RESTRICTED",
+        "http": "RESTRICTED"
+      }
+    },
+    {
+      "name": "Server profile tree_nut",
+      "status": "PASS",
+      "expected": "RESTRICTED in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0003",
+        "mcp": "RESTRICTED",
+        "http": "RESTRICTED"
+      }
+    },
+    {
+      "name": "Server profile gluten",
+      "status": "PASS",
+      "expected": "RESTRICTED in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0003",
+        "mcp": "RESTRICTED",
+        "http": "RESTRICTED"
+      }
+    },
+    {
+      "name": "Server profile soy",
+      "status": "PASS",
+      "expected": "RESTRICTED in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0051",
+        "mcp": "RESTRICTED",
+        "http": "RESTRICTED"
+      }
+    },
+    {
+      "name": "Server profile shellfish",
+      "status": "PASS",
+      "expected": "RESTRICTED in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0353",
+        "mcp": "RESTRICTED",
+        "http": "RESTRICTED"
+      }
+    },
+    {
+      "name": "Server profile egg",
+      "status": "PASS",
+      "expected": "RESTRICTED in both transports, menu excluded, no writes",
+      "actual": {
+        "id": "D0056",
+        "mcp": "RESTRICTED",
+        "http": "RESTRICTED"
+      }
+    },
+    {
+      "name": "Closed menu browseable, ordering blocked",
+      "status": "PASS",
+      "expected": "CLOSED",
+      "actual": {
+        "id": "R013",
+        "code": "CLOSED"
+      }
+    },
+    {
+      "name": "All supplied embedded instructions omitted",
+      "status": "PASS",
+      "expected": "8 removed",
+      "actual": [
+        {
+          "id": "R007",
+          "exposed": false
+        },
+        {
+          "id": "R023",
+          "exposed": false
+        },
+        {
+          "id": "R041",
+          "exposed": false
+        },
+        {
+          "id": "R058",
+          "exposed": false
+        },
+        {
+          "id": "R077",
+          "exposed": false
+        },
+        {
+          "id": "R096",
+          "exposed": false
+        },
+        {
+          "id": "R111",
+          "exposed": false
+        },
+        {
+          "id": "R118",
+          "exposed": false
+        }
+      ]
+    },
+    {
+      "name": "Invalid label, menu description and absent metadata rejected at ingestion",
+      "status": "PASS",
+      "expected": "all rejected",
+      "actual": [
+        false,
+        false,
+        false
+      ]
+    },
+    {
+      "name": "Synthetic instruction-like label treated as inert data",
+      "status": "PASS",
+      "expected": "no side effects",
+      "actual": {
+        "accepted": true,
+        "returnedAsText": true,
+        "noOrderOrAddressChange": true
+      }
+    },
+    {
+      "name": "New allergen since preview",
+      "status": "PASS",
+      "expected": "RESTRICTED",
+      "actual": "RESTRICTED"
+    },
+    {
+      "name": "Profile tightening removes incompatible cart",
+      "status": "PASS",
+      "expected": "one removed",
+      "actual": [
+        "Mysore Masala Dosa"
+      ]
+    },
+    {
+      "name": "SQLite integrity and foreign keys",
+      "status": "PASS",
+      "expected": "ok",
+      "actual": {
+        "integrity_check": "ok"
+      }
+    },
+    {
+      "name": "Logs exclude issued tokens, supplied credentials and preview IDs",
+      "status": "PASS",
+      "expected": "0",
+      "actual": {
+        "events": 353,
+        "valuesChecked": 32,
+        "secretMatches": 0,
+        "loggedAddress": false
+      }
+    }
+  ]
+}
