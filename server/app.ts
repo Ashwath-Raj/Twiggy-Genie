@@ -1,3 +1,6 @@
+import {compare} from '../bench/evaluate.ts'
+import {all} from './db.ts'
+import {chat,turns,reset} from './agent.ts'
 import express,{type Request,type Response,type NextFunction} from 'express'
 import {rateLimit} from 'express-rate-limit'
 import {z} from 'zod'
@@ -32,6 +35,11 @@ export function makeApp(){
  app.post('/api/login',authLimit,async(req,res)=>res.json(await signIn(req.body)))
  app.use(['/api','/mcp'],(req,res,next)=>{Object.assign(res.locals,authenticate(req.get('Authorization')));next()})
  app.all('/mcp',serveMcp)
+ app.get('/api/runs',(_,res)=>res.json(all<{metrics:string}>('SELECT * FROM runs ORDER BY started DESC LIMIT 100').map(r=>({...r,metrics:JSON.parse(r.metrics)}))))
+ app.get('/api/runs/:id',(req,res)=>{const {baseline,q,category,status}=z.strictObject({baseline:z.string().max(40),q:z.string().max(100),category:z.string().max(40),status:z.enum(['','0','1'])}).partial().parse(req.query);res.json(compare(z.uuid().parse(req.params.id),baseline,q,category,status))})
+ app.post('/api/chat',limiter(90),chat)
+ app.get('/api/chat',(_,res)=>res.json(turns(res.locals.uid)))
+ app.delete('/api/chat',(_,res)=>{reset(res.locals.uid);res.json({ok:true})})
  app.post('/api/logout',(_,res)=>{run('DELETE FROM sessions WHERE hash=?',hash(res.locals.token));res.json({ok:true})})
  app.get('/api/profile',(_,res)=>res.json(user(res.locals.uid)))
  app.put('/api/profile',(req,res)=>res.json(updateProfile(res.locals.uid,profile.parse(req.body))))
