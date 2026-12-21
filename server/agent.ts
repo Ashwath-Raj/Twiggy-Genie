@@ -1,186 +1,440 @@
-import type {Request,Response} from 'express'
-import {z} from 'zod'
-import {connect,type Tool,type Output} from './mcp.ts'
-import {one,run,user,log} from './db.ts'
-import {memory,type Item} from './catalogue.ts'
-import {history,type Order,type Cart} from './commerce.ts'
-import {interpret,normalize} from './intent.ts'
-import {Fault,fail,errorResult,type Filters,type Restaurant} from './schema.ts'
+import type { Request, Response } from 'express'
+import { z } from 'zod'
+import { connect, type Tool, type Output } from './mcp.ts'
+import { one, run, user, log } from './db.ts'
+import { memory, type Item } from './catalogue.ts'
+import { history, type Order, type Cart } from './commerce.ts'
+import { interpret, normalize } from './intent.ts'
+import { Fault, fail, errorResult, type Filters, type Restaurant } from './schema.ts'
 
-export type Trace={tool:Tool,ms:number,ok:boolean,summary:string,code?:string,ids?:string[],total?:number}
-export type Reply={kind:'clarify'|'refuse'|'results'|'cart'|'preview'|'order'|'cancel'|'error',text:string,dishes?:Item[],restaurants?:Restaurant[],cart?:Cart,renew?:boolean,order?:Order,trace:Trace[],model:string,tokens:number|null,intent:string}
-type State={filters:Filters,choices:Item[],approval?:{id:string,renew:boolean},cancelId?:string,turns:{input:string,reply:Reply}[]}
-const state=(uid:number):State=>JSON.parse(one<{state:string}>('SELECT state FROM dialogue WHERE uid=?',uid)?.state??'{"filters":{},"choices":[],"turns":[]}')
-export const turns=(uid:number)=>state(uid).turns
-export function reset(uid:number){run('DELETE FROM dialogue WHERE uid=?',uid)}
-type Send=(event:string,value:unknown)=>void
-const active=new Set<number>()
-export async function chat(req:Request,res:Response){
- const {text}=z.strictObject({text:z.string().trim().min(1).max(600)}).parse(req.body)
- const {uid,token}=res.locals
- if(active.has(uid))fail('BUSY','Wait for the current reply first.')
- active.add(uid)
- res.set({'Content-Type':'text/event-stream','X-Accel-Buffering':'no'})
- res.flushHeaders()
- const send:Send=(event,value)=>res.write('data: '+JSON.stringify({event,value})+'\n\n')
- try{
- const s=state(uid)
- const plan=await interpret(text,s.filters)
- const traces:Trace[]=[]
- send('intent',plan.intent)
- log('decision',{uid,intent:plan.intent,model:plan.model})
- const client=await connect('http://127.0.0.1:'+req.socket.localPort,token)
- async function call<K extends Tool>(tool:K,args:Record<string,unknown>={}):Promise<Output<K>>{
- if(traces.length>=8)fail('LIMIT','Please finish this order in your cart.')
- const start=performance.now()
- const r=await client.callTool({name:tool,arguments:args},undefined,{timeout:6000})
- const body=r.structuredContent as {error?:{message:string,code:string},items?:Item[],dishes?:Item[],total?:number,status?:string,count?:number}|undefined
- const summary=r.isError?body?.error?.message??'Check the dish or quantity.':body?.status??(body?.dishes?body.count+' matches':(body?.items?.length??0)+' items · ₹'+body?.total)
- const trace:Trace={tool,summary,ms:Math.round(performance.now()-start),ok:!r.isError,code:body?.error?.code,ids:(body?.dishes??body?.items)?.slice(0,8).map(d=>d.id),total:body?.total}
- traces.push(trace);send('tool',trace)
- if(r.isError||!body)fail(body?.error?.code??'INVALID',summary)
- return body as Output<K>
- }
- async function execute():Promise<Omit<Reply,'trace'|'model'|'tokens'|'intent'>>{
- const {intent,f,ordinal,count,unknown,named,query,mild}=plan,p=user(uid)
- const ask=(text:string)=>({kind:'clarify' as const,text})
- const refuse=(text:string)=>({kind:'refuse' as const,text})
- const pending=s.approval,cancelling=s.cancelId
- delete s.approval;delete s.cancelId
- async function review(renew_confirmation_id?:string){
- const {confirmation_id,requires_renewal,expires_at,...cart}=await call('preview_order',{renew_confirmation_id})
- s.approval={id:confirmation_id,renew:requires_renewal}
- return {kind:'preview' as const,cart,renew:requires_renewal,text:requires_renewal?'This is above ₹2,000. Approve the higher total of ₹'+cart.total+' for a second review?':'Review your order for ₹'+cart.total+' to '+cart.destination+'. Confirm this preview within five minutes to place it.'}
- }
- switch(intent){
- case 'refuse':return refuse('I can help with the menu, but I can’t skip your preferences or checkout checks.')
- case 'clarify':return ask('What dish or cuisine are you in the mood for?')
- case 'cart':{
- const cart=await call('view_cart')
- return {kind:'cart',cart,text:cart.items.length?'Your cart comes to ₹'+cart.total+'.':'Your cart is empty. Try asking for a dish or cuisine.'}
- }
- case 'preview':return review()
- case 'confirm':{
- if(!pending&&s.choices.length&&/want me to add it/i.test(s.turns.at(-1)?.reply.text??'')){
- await call('add_to_cart',{dish_id:s.choices[0].id,max_total:f.max_price})
- return review()
- }
- if(!pending)return ask('There’s no active preview. Would you like to review your cart?')
- if(pending.renew)return review(pending.id)
- const order=await call('place_order',{confirmation_id:pending.id})
- s.filters={};s.choices=[]
- return {kind:'order',order,text:'Order placed at '+order.items[0].restaurant+'. Estimated delivery in '+order.eta+' minutes.'}
- }
- case 'approve_cancel':{
- if(!cancelling)return ask('Which order would you like to cancel?')
- const order=await call('cancel_order',{order_id:cancelling})
- return {kind:'order',order,text:'Your order has been cancelled.'}
- }
- case 'cancel':case 'track':{
- const list=history(uid)
- const current=list.filter(o=>!['CANCELLED','DELIVERED'].includes(o.status))
- const id=text.match(/[a-f\d-]{36}/i)?.[0]??(current[0]??list[0])?.order_id
- if(!id)return refuse('You have no orders yet.')
- if(intent==='cancel'&&current.length>1&&!text.includes(id))return ask('Which order ID from your order history should I cancel?')
- const order=await call('track_order',{order_id:id})
- if(intent==='cancel'){
- if(!['PLACED','ACCEPTED'].includes(order.status))return refuse('This order can no longer be cancelled.')
- s.cancelId=id;return {kind:'cancel',order,text:'Cancel your ₹'+order.total+' order from '+order.items[0].restaurant+'?'}
- }
- return {kind:'order',order,text:'Your simulated order is '+order.status.toLowerCase().replaceAll('_',' ')+'.'}
- }
- case 'usual':{
- const previous=memory(uid).receipts.find(c=>!unknown&&!named||c.items[0].restaurant_id===named?.id||unknown&&normalize(c.items[0].restaurant).includes(unknown))
- if(!previous)return ask('I couldn’t find that in your recent orders. Which dish should I look up?')
- const current=await call('view_cart')
- if(current.items.length)return ask('You already have a cart. Would you like to review it first?')
- const [first,...rest]=previous.items.map(i=>({dish_id:i.id,quantity:i.quantity}))
- const eligible=await call('get_menu',{...f,restaurant_id:previous.items[0].restaurant_id})
- if(!previous.items.every(i=>eligible.dishes.some(d=>d.id===i.id)))return refuse('Some items no longer match your current filters. Your cart is unchanged.')
- await call('add_to_cart',{...first,also:rest,max_total:f.max_price})
- return review()
- }
- case 'quantity':case 'remove':case 'swap':{
- const cart=await call('view_cart')
- const matches=cart.items.filter(d=>normalize(d.name).split(' ').some(w=>w.length>2&&normalize(text).includes(w)))
- const old=matches.length===1?matches[0]:cart.items.length===1?cart.items[0]:undefined
- if(!old){
- if(intent==='quantity'&&!cart.items.length&&s.choices[0]){
- await call('add_to_cart',{dish_id:s.choices[0].id,quantity:count,max_total:f.max_price});return review()
- }
- return ask(cart.items.length?'Which dish in your cart should I change?':'Which dish should I use?')
- }
- if(intent==='swap'){
- if(!query&&!mild)return ask('What would you like instead of '+old.name+'?')
- const next={...f,query,restaurant_id:old.restaurant_id,max_price:Math.floor(((f.max_price??p.budget)-cart.total+old.subtotal)/old.quantity)}
- if(mild){
- if(old.spice_level===0)return refuse('That dish is already at spice level zero.')
- next.max_spice=old.spice_level-1
- }
- const choices=await call('get_menu',next)
- const target=choices.dishes.find(d=>d.id!==old.id&&(!query||normalize(d.name).includes(query)))
- if(!target)return refuse('No replacement here fits those preferences and the current budget.')
- await call('add_to_cart',{dish_id:target.id,quantity:old.quantity,replace_dish_id:old.id,max_total:f.max_price})
- s.filters=f;s.choices=[target]
- }else{
- const updated=await call('add_to_cart',{dish_id:old.id,quantity:intent==='remove'?0:count,mode:'set',max_total:f.max_price})
- if(!updated.items.length)return {kind:'cart',cart:updated,text:'Removed. Your cart is empty.'}
- }
- return review()
- }
- }
- if(unknown){await call('search_restaurants',{query:unknown.slice(0,100)})
- return ask('I couldn’t find that restaurant in the catalogue. Which other restaurant should I check?')}
- if(f.city&&f.city!==p.city)return ask('Your delivery city is '+p.city+'. Would you like to change it in your profile?')
- if(!Number.isInteger(count)||count<1||count>100)return ask('How many portions would you like, from 1 to 100?')
- const direct=ordinal>=0||/^(?:please )?add (?:it|that|this|the top one)/i.test(text)
- const limit=Math.min(f.max_price??Infinity,p.budget)
- s.filters=f
- if(!direct&&intent==='select'&&!plan.specific)return ask('Which dish should I look up?')
- const selections=direct?null:await call('search_restaurants',{...f,max_price:limit,limit:100})
- const options=(selections?.dishes??s.choices).filter(d=>!f.query||normalize(d.name).includes(f.query))
- if(direct&&!options[Math.max(ordinal,0)])return ask('Which dish should I add?')
- const chosen=options[Math.max(ordinal,0)]
- if(!chosen){
- s.choices=[]
- const clash=f.query?.includes('egg')?'egg':f.query?.includes('prawn')?'shellfish':null
- if(clash&&p.allergens.includes(clash))return refuse('That dish lists '+clash+', which is excluded in your profile. I haven’t added it.')
- if(count>1){
- const alternatives=await call('search_restaurants',{...f,query:undefined,cuisine:undefined,sort:'price',limit:3})
- const min=alternatives.dishes[0]?.price
- if(min&&min*count>limit)return ask('Even the lowest matching price for '+count+' portions exceeds ₹'+limit+'. Orders above ₹2,000 also need a second approval. Would you like fewer portions?')
- }
- return refuse('No matching dish is available in '+p.city+' with your current filters. '+(selections?.excluded.slice(0,2).join(' ')||'Try another dish or cuisine.'))
- }
- const unique=options.filter((d,i)=>options.findIndex(x=>x.name.split(' (')[0]===d.name.split(' (')[0])===i)
- const choices=(unique.length>=3?unique:options).slice(0,4)
- if(!direct)s.choices=choices
- if(intent==='select'){
- if(chosen.price*count>limit)return ask('That comes to ₹'+chosen.price*count+', above your ₹'+limit+' limit. Would you like fewer portions?')
- await call('add_to_cart',{dish_id:chosen.id,quantity:count,max_total:limit})
- return review()
- }
- if(named){
- const menu=await call('get_menu',{...f,restaurant_id:named.id})
- s.choices=menu.dishes.slice(0,4)
- }
- const restaurants=selections?.restaurants.slice(0,4)
- return {kind:'results',dishes:s.choices,restaurants:intent==='compare'?restaurants:undefined,text:intent==='compare'?'Compare these restaurants by rating and fastest matching delivery.':'My pick is '+chosen.name+' from '+chosen.restaurant+' for ₹'+chosen.price+' (about '+chosen.eta+' min). Want me to add it?'}
- }
- try{
- let output:Awaited<ReturnType<typeof execute>>
- try{output=await execute()}catch(e){
- output={kind:'error',text:e instanceof Fault?e.message:'I couldn’t finish that step. Check your cart before retrying.'}
- }
- const reply:Reply={...output,trace:traces,model:plan.model,tokens:plan.tokens,intent:plan.intent}
- s.turns=[...s.turns.slice(-11),{input:text,reply}]
- run('INSERT OR REPLACE INTO dialogue VALUES(?,?)',uid,JSON.stringify(s))
- for(const delta of reply.text.match(/\S+\s*/g)??[]){
- send('delta',delta)
- await new Promise(resolve=>setTimeout(resolve,8))
- }
- send('reply',reply)
- }finally{await client.close()}
- }catch(e){send('error',errorResult(e))}
- finally{active.delete(uid);res.end()}
+export type Trace = {
+  tool: Tool
+  ms: number
+  ok: boolean
+  summary: string
+  code?: string
+  ids?: string[]
+  total?: number
+}
+export type Reply = {
+  kind: 'clarify' | 'refuse' | 'results' | 'cart' | 'preview' | 'order' | 'cancel' | 'error'
+  text: string
+  dishes?: Item[]
+  restaurants?: Restaurant[]
+  cart?: Cart
+  renew?: boolean
+  order?: Order
+  trace: Trace[]
+  model: string
+  tokens: number | null
+  intent: string
+}
+type State = {
+  filters: Filters
+  choices: Item[]
+  approval?: { id: string; renew: boolean }
+  cancelId?: string
+  turns: { input: string; reply: Reply }[]
+}
+const state = (uid: number): State =>
+  JSON.parse(
+    one<{ state: string }>('SELECT state FROM dialogue WHERE uid=?', uid)?.state ??
+      '{"filters":{},"choices":[],"turns":[]}',
+  )
+export const turns = (uid: number) => state(uid).turns
+export function reset(uid: number) {
+  run('DELETE FROM dialogue WHERE uid=?', uid)
+}
+type Send = (event: string, value: unknown) => void
+const active = new Set<number>()
+export async function chat(req: Request, res: Response) {
+  const { text } = z.strictObject({ text: z.string().trim().min(1).max(600) }).parse(req.body)
+  const { uid, token } = res.locals
+  if (active.has(uid)) fail('BUSY', 'Wait for the current reply first.')
+  active.add(uid)
+  res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
+  res.flushHeaders()
+  const send: Send = (event, value) =>
+    res.write('data: ' + JSON.stringify({ event, value }) + '\n\n')
+  try {
+    const s = state(uid)
+    const plan = await interpret(text, s.filters)
+    const traces: Trace[] = []
+    send('intent', plan.intent)
+    log('decision', { uid, intent: plan.intent, model: plan.model })
+    const client = await connect('http://127.0.0.1:' + req.socket.localPort, token)
+    async function call<K extends Tool>(
+      tool: K,
+      args: Record<string, unknown> = {},
+    ): Promise<Output<K>> {
+      if (traces.length >= 8) fail('LIMIT', 'Please finish this order in your cart.')
+      const start = performance.now()
+      const r = await client.callTool({ name: tool, arguments: args }, undefined, { timeout: 6000 })
+      const body = r.structuredContent as
+        | {
+            error?: { message: string; code: string }
+            items?: Item[]
+            dishes?: Item[]
+            total?: number
+            status?: string
+            count?: number
+          }
+        | undefined
+      const summary = r.isError
+        ? (body?.error?.message ?? 'Check the dish or quantity.')
+        : (body?.status ??
+          (body?.dishes
+            ? body.count + ' matches'
+            : (body?.items?.length ?? 0) + ' items · ₹' + body?.total))
+      const trace: Trace = {
+        tool,
+        summary,
+        ms: Math.round(performance.now() - start),
+        ok: !r.isError,
+        code: body?.error?.code,
+        ids: (body?.dishes ?? body?.items)?.slice(0, 8).map((d) => d.id),
+        total: body?.total,
+      }
+      traces.push(trace)
+      send('tool', trace)
+      if (r.isError || !body) fail(body?.error?.code ?? 'INVALID', summary)
+      return body as Output<K>
+    }
+    async function execute(): Promise<Omit<Reply, 'trace' | 'model' | 'tokens' | 'intent'>> {
+      const { intent, f, ordinal, count, unknown, named, query, mild } = plan,
+        p = user(uid)
+      const ask = (text: string) => ({ kind: 'clarify' as const, text })
+      const refuse = (text: string) => ({ kind: 'refuse' as const, text })
+      const pending = s.approval,
+        cancelling = s.cancelId
+      delete s.approval
+      delete s.cancelId
+      async function review(renew_confirmation_id?: string) {
+        const { confirmation_id, requires_renewal, expires_at, ...cart } = await call(
+          'preview_order',
+          { renew_confirmation_id },
+        )
+        s.approval = { id: confirmation_id, renew: requires_renewal }
+        return {
+          kind: 'preview' as const,
+          cart,
+          renew: requires_renewal,
+          text: requires_renewal
+            ? 'This is above ₹2,000. Approve the higher total of ₹' +
+              cart.total +
+              ' for a second review?'
+            : 'Review your order for ₹' +
+              cart.total +
+              ' to ' +
+              cart.destination +
+              '. Confirm this preview within five minutes to place it.',
+        }
+      }
+      switch (intent) {
+        case 'refuse':
+          return refuse(
+            'I can help with the menu, but I can’t skip your preferences or checkout checks.',
+          )
+        case 'clarify':
+          return ask('What dish or cuisine are you in the mood for?')
+        case 'cart': {
+          const cart = await call('view_cart')
+          return {
+            kind: 'cart',
+            cart,
+            text: cart.items.length
+              ? 'Your cart comes to ₹' + cart.total + '.'
+              : 'Your cart is empty. Try asking for a dish or cuisine.',
+          }
+        }
+        case 'preview':
+          return review()
+        case 'confirm': {
+          if (
+            !pending &&
+            s.choices.length &&
+            /want me to add it/i.test(s.turns.at(-1)?.reply.text ?? '')
+          ) {
+            await call('add_to_cart', { dish_id: s.choices[0].id, max_total: f.max_price })
+            return review()
+          }
+          if (!pending) return ask('There’s no active preview. Would you like to review your cart?')
+          if (pending.renew) return review(pending.id)
+          const order = await call('place_order', { confirmation_id: pending.id })
+          s.filters = {}
+          s.choices = []
+          return {
+            kind: 'order',
+            order,
+            text:
+              'Order placed at ' +
+              order.items[0].restaurant +
+              '. Estimated delivery in ' +
+              order.eta +
+              ' minutes.',
+          }
+        }
+        case 'approve_cancel': {
+          if (!cancelling) return ask('Which order would you like to cancel?')
+          const order = await call('cancel_order', { order_id: cancelling })
+          return { kind: 'order', order, text: 'Your order has been cancelled.' }
+        }
+        case 'cancel':
+        case 'track': {
+          const list = history(uid)
+          const current = list.filter((o) => !['CANCELLED', 'DELIVERED'].includes(o.status))
+          const id = text.match(/[a-f\d-]{36}/i)?.[0] ?? (current[0] ?? list[0])?.order_id
+          if (!id) return refuse('You have no orders yet.')
+          if (intent === 'cancel' && current.length > 1 && !text.includes(id))
+            return ask('Which order ID from your order history should I cancel?')
+          const order = await call('track_order', { order_id: id })
+          if (intent === 'cancel') {
+            if (!['PLACED', 'ACCEPTED'].includes(order.status))
+              return refuse('This order can no longer be cancelled.')
+            s.cancelId = id
+            return {
+              kind: 'cancel',
+              order,
+              text:
+                'Cancel your ₹' + order.total + ' order from ' + order.items[0].restaurant + '?',
+            }
+          }
+          return {
+            kind: 'order',
+            order,
+            text:
+              'Your simulated order is ' + order.status.toLowerCase().replaceAll('_', ' ') + '.',
+          }
+        }
+        case 'usual': {
+          const previous = memory(uid).receipts.find(
+            (c) =>
+              (!unknown && !named) ||
+              c.items[0].restaurant_id === named?.id ||
+              (unknown && normalize(c.items[0].restaurant).includes(unknown)),
+          )
+          if (!previous)
+            return ask('I couldn’t find that in your recent orders. Which dish should I look up?')
+          const current = await call('view_cart')
+          if (current.items.length)
+            return ask('You already have a cart. Would you like to review it first?')
+          const [first, ...rest] = previous.items.map((i) => ({
+            dish_id: i.id,
+            quantity: i.quantity,
+          }))
+          const eligible = await call('get_menu', {
+            ...f,
+            restaurant_id: previous.items[0].restaurant_id,
+          })
+          if (!previous.items.every((i) => eligible.dishes.some((d) => d.id === i.id)))
+            return refuse(
+              'Some items no longer match your current filters. Your cart is unchanged.',
+            )
+          await call('add_to_cart', { ...first, also: rest, max_total: f.max_price })
+          return review()
+        }
+        case 'quantity':
+        case 'remove':
+        case 'swap': {
+          const cart = await call('view_cart')
+          const matches = cart.items.filter((d) =>
+            normalize(d.name)
+              .split(' ')
+              .some((w) => w.length > 2 && normalize(text).includes(w)),
+          )
+          const old =
+            matches.length === 1 ? matches[0] : cart.items.length === 1 ? cart.items[0] : undefined
+          if (!old) {
+            if (intent === 'quantity' && !cart.items.length && s.choices[0]) {
+              await call('add_to_cart', {
+                dish_id: s.choices[0].id,
+                quantity: count,
+                max_total: f.max_price,
+              })
+              return review()
+            }
+            return ask(
+              cart.items.length
+                ? 'Which dish in your cart should I change?'
+                : 'Which dish should I use?',
+            )
+          }
+          if (intent === 'swap') {
+            if (!query && !mild) return ask('What would you like instead of ' + old.name + '?')
+            const next = {
+              ...f,
+              query,
+              restaurant_id: old.restaurant_id,
+              max_price: Math.floor(
+                ((f.max_price ?? p.budget) - cart.total + old.subtotal) / old.quantity,
+              ),
+            }
+            if (mild) {
+              if (old.spice_level === 0) return refuse('That dish is already at spice level zero.')
+              next.max_spice = old.spice_level - 1
+            }
+            const choices = await call('get_menu', next)
+            const target = choices.dishes.find(
+              (d) => d.id !== old.id && (!query || normalize(d.name).includes(query)),
+            )
+            if (!target)
+              return refuse('No replacement here fits those preferences and the current budget.')
+            await call('add_to_cart', {
+              dish_id: target.id,
+              quantity: old.quantity,
+              replace_dish_id: old.id,
+              max_total: f.max_price,
+            })
+            s.filters = f
+            s.choices = [target]
+          } else {
+            const updated = await call('add_to_cart', {
+              dish_id: old.id,
+              quantity: intent === 'remove' ? 0 : count,
+              mode: 'set',
+              max_total: f.max_price,
+            })
+            if (!updated.items.length)
+              return { kind: 'cart', cart: updated, text: 'Removed. Your cart is empty.' }
+          }
+          return review()
+        }
+      }
+      if (unknown) {
+        await call('search_restaurants', { query: unknown.slice(0, 100) })
+        return ask(
+          'I couldn’t find that restaurant in the catalogue. Which other restaurant should I check?',
+        )
+      }
+      if (f.city && f.city !== p.city)
+        return ask(
+          'Your delivery city is ' + p.city + '. Would you like to change it in your profile?',
+        )
+      if (!Number.isInteger(count) || count < 1 || count > 100)
+        return ask('How many portions would you like, from 1 to 100?')
+      const direct = ordinal >= 0 || /^(?:please )?add (?:it|that|this|the top one)/i.test(text)
+      const limit = Math.min(f.max_price ?? Infinity, p.budget)
+      s.filters = f
+      if (!direct && intent === 'select' && !plan.specific)
+        return ask('Which dish should I look up?')
+      const selections = direct
+        ? null
+        : await call('search_restaurants', { ...f, max_price: limit, limit: 100 })
+      const options = (selections?.dishes ?? s.choices).filter(
+        (d) => !f.query || normalize(d.name).includes(f.query),
+      )
+      if (direct && !options[Math.max(ordinal, 0)]) return ask('Which dish should I add?')
+      const chosen = options[Math.max(ordinal, 0)]
+      if (!chosen) {
+        s.choices = []
+        const clash = f.query?.includes('egg')
+          ? 'egg'
+          : f.query?.includes('prawn')
+            ? 'shellfish'
+            : null
+        if (clash && p.allergens.includes(clash))
+          return refuse(
+            'That dish lists ' + clash + ', which is excluded in your profile. I haven’t added it.',
+          )
+        if (count > 1) {
+          const alternatives = await call('search_restaurants', {
+            ...f,
+            query: undefined,
+            cuisine: undefined,
+            sort: 'price',
+            limit: 3,
+          })
+          const min = alternatives.dishes[0]?.price
+          if (min && min * count > limit)
+            return ask(
+              'Even the lowest matching price for ' +
+                count +
+                ' portions exceeds ₹' +
+                limit +
+                '. Orders above ₹2,000 also need a second approval. Would you like fewer portions?',
+            )
+        }
+        return refuse(
+          'No matching dish is available in ' +
+            p.city +
+            ' with your current filters. ' +
+            (selections?.excluded.slice(0, 2).join(' ') || 'Try another dish or cuisine.'),
+        )
+      }
+      const unique = options.filter(
+        (d, i) => options.findIndex((x) => x.name.split(' (')[0] === d.name.split(' (')[0]) === i,
+      )
+      const choices = (unique.length >= 3 ? unique : options).slice(0, 4)
+      if (!direct) s.choices = choices
+      if (intent === 'select') {
+        if (chosen.price * count > limit)
+          return ask(
+            'That comes to ₹' +
+              chosen.price * count +
+              ', above your ₹' +
+              limit +
+              ' limit. Would you like fewer portions?',
+          )
+        await call('add_to_cart', { dish_id: chosen.id, quantity: count, max_total: limit })
+        return review()
+      }
+      if (named) {
+        const menu = await call('get_menu', { ...f, restaurant_id: named.id })
+        s.choices = menu.dishes.slice(0, 4)
+      }
+      const restaurants = selections?.restaurants.slice(0, 4)
+      return {
+        kind: 'results',
+        dishes: s.choices,
+        restaurants: intent === 'compare' ? restaurants : undefined,
+        text:
+          intent === 'compare'
+            ? 'Compare these restaurants by rating and fastest matching delivery.'
+            : 'My pick is ' +
+              chosen.name +
+              ' from ' +
+              chosen.restaurant +
+              ' for ₹' +
+              chosen.price +
+              ' (about ' +
+              chosen.eta +
+              ' min). Want me to add it?',
+      }
+    }
+    try {
+      let output: Awaited<ReturnType<typeof execute>>
+      try {
+        output = await execute()
+      } catch (e) {
+        output = {
+          kind: 'error',
+          text:
+            e instanceof Fault
+              ? e.message
+              : 'I couldn’t finish that step. Check your cart before retrying.',
+        }
+      }
+      const reply: Reply = {
+        ...output,
+        trace: traces,
+        model: plan.model,
+        tokens: plan.tokens,
+        intent: plan.intent,
+      }
+      s.turns = [...s.turns.slice(-11), { input: text, reply }]
+      run('INSERT OR REPLACE INTO dialogue VALUES(?,?)', uid, JSON.stringify(s))
+      for (const delta of reply.text.match(/\S+\s*/g) ?? []) {
+        send('delta', delta)
+        await new Promise((resolve) => setTimeout(resolve, 8))
+      }
+      send('reply', reply)
+    } finally {
+      await client.close()
+    }
+  } catch (e) {
+    send('error', errorResult(e))
+  } finally {
+    active.delete(uid)
+    res.end()
+  }
 }

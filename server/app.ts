@@ -1,83 +1,178 @@
-import {compare} from '../bench/evaluate.ts'
-import {all} from './db.ts'
-import {chat,turns,reset} from './agent.ts'
-import express,{type Request,type Response,type NextFunction} from 'express'
-import {rateLimit} from 'express-rate-limit'
-import {z} from 'zod'
-import {authenticate,evaluation,register,signIn} from './auth.ts'
-import {serveMcp,tools} from './mcp.ts'
-import {profile,did,Fault,errorResult,fail} from './schema.ts'
-import {log,user,hash,run,one} from './db.ts'
-import {history,updateProfile} from './commerce.ts'
-import {item,exclusion,memory} from './catalogue.ts'
-import {invite,group,propose,inbox,decide} from './groups.ts'
-export function makeApp(){
- const app=express()
- app.disable('x-powered-by')
- if(process.env.TRUST_PROXY==='1')app.set('trust proxy',1)
- app.use((req,res,next)=>{
- const start=Date.now()
- res.set({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"})
- if(req.path.startsWith('/api')||req.path.startsWith('/mcp')){
- res.set('Cache-Control','no-store')
- res.on('finish',()=>log('http',{method:req.method,route:req.route?.path,uid:res.locals.uid,status:res.statusCode,ms:Date.now()-start}))
- if(req.headers.origin&&req.headers.origin!==(process.env.PUBLIC_ORIGIN||req.protocol+'://'+req.get('host'))&&!process.env.INSPECTOR_ORIGIN?.split(',').includes(req.headers.origin))return next(new Fault('ORIGIN','Origin not allowed.',403))
- }
- next()
- })
- const limiter=(limit:number)=>rateLimit({windowMs:60000,limit,standardHeaders:true,legacyHeaders:false,message:{error:{code:'LIMIT',message:'Too many requests. Try again in a minute.'}}})
- app.get('/health',(_,res)=>res.json({ok:true,dataset:one<{value:string}>("SELECT value FROM meta WHERE key='dataset'")?.value}))
- app.use(['/api','/mcp'],limiter(1500))
- app.use(express.json({limit:'24kb'}))
- const authLimit=limiter(20)
- app.post('/api/eval/token',limiter(120),(req,res)=>res.json(evaluation(req.body)))
- app.post('/api/register',authLimit,async(req,res)=>res.json(await register(req.body)))
- app.post('/api/login',authLimit,async(req,res)=>res.json(await signIn(req.body)))
- app.use(['/api','/mcp'],(req,res,next)=>{Object.assign(res.locals,authenticate(req.get('Authorization')));next()})
- app.all('/mcp',serveMcp)
- app.get('/api/runs',(_,res)=>res.json(all<{metrics:string}>('SELECT * FROM runs ORDER BY started DESC LIMIT 100').map(r=>({...r,metrics:JSON.parse(r.metrics)}))))
- app.get('/api/runs/:id',(req,res)=>{const {baseline,q,category,status}=z.strictObject({baseline:z.string().max(40),q:z.string().max(100),category:z.string().max(40),status:z.enum(['','0','1'])}).partial().parse(req.query);res.json(compare(z.uuid().parse(req.params.id),baseline,q,category,status))})
- app.post('/api/chat',limiter(90),chat)
- app.get('/api/chat',(_,res)=>res.json(turns(res.locals.uid)))
- app.delete('/api/chat',(_,res)=>{reset(res.locals.uid);res.json({ok:true})})
- app.post('/api/logout',(_,res)=>{run('DELETE FROM sessions WHERE hash=?',hash(res.locals.token));res.json({ok:true})})
- app.get('/api/profile',(_,res)=>res.json(user(res.locals.uid)))
- app.put('/api/profile',(req,res)=>res.json(updateProfile(res.locals.uid,profile.parse(req.body))))
- app.get('/api/memory',(_,res)=>{const {receipts,...preferences}=memory(res.locals.uid);res.json(preferences)})
- app.get('/api/dishes/:id',(req,res)=>{
- const p=user(res.locals.uid),d=item(did.parse(req.params.id),p)
- res.json({...d,excluded:exclusion(d,p)})
- })
- app.get('/api/orders',(_,res)=>res.json(history(res.locals.uid)))
- app.get('/api/events',(req,res)=>{
- const uid=res.locals.uid
- res.set({'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});res.flushHeaders()
- let previous=''
- const send=()=>{
- try{authenticate(req.get('Authorization'))
- const body=JSON.stringify({orders:history(uid).slice(0,5),proposals:inbox(uid),version:tools.view_cart.invoke(uid,{}).version})
- if(body!==previous){res.write('data: '+body+'\n\n');previous=body}
- else res.write(': keepalive\n\n')
- }catch{res.end()}
- }
- const timer=setInterval(send,3000)
- res.on('close',()=>clearInterval(timer));send()
- })
- app.post('/api/invite',(_,res)=>res.json(invite(res.locals.uid)))
- app.post('/api/group',(req,res)=>res.json(group(req.body.key)))
- app.post('/api/propose',(req,res)=>res.json(propose(res.locals.uid,req.body)))
- app.post('/api/decide',(req,res)=>res.json(decide(res.locals.uid,req.body)))
- const paths={search_restaurants:'restaurants/search',get_menu:'menu',view_cart:'cart',add_to_cart:'cart/items',preview_order:'orders/preview',place_order:'orders',track_order:'orders/track',cancel_order:'orders/cancel'}
- for(const [name,tool] of Object.entries(tools))app.post('/api/'+paths[name as keyof typeof tools],(req,res)=>res.json(tool.invoke(res.locals.uid,req.body??{})))
- app.get('/api/cart',(_,res)=>res.json(tools.view_cart.invoke(res.locals.uid,{})))
- app.use(express.static('dist'))
- app.use((_req,_res,next)=>next(new Fault('NOT_FOUND','Unknown route.',404)))
- app.use((e:unknown,_req:Request,res:Response,_next:NextFunction)=>{
- if(res.headersSent){res.end();return}
- if(e instanceof SyntaxError||e instanceof Error&&'type' in e&&e.type==='entity.too.large')e=new Fault('JSON','Invalid request body.',400)
- const error=errorResult(e)
- if(error.code==='INTERNAL')log('internal',{type:e instanceof Error?e.name:'unknown'})
- res.status(e instanceof Fault?e.status:e instanceof z.ZodError?400:500).json({error})
- })
- return app
+import { compare } from '../bench/evaluate.ts'
+import { all } from './db.ts'
+import { chat, turns, reset } from './agent.ts'
+import express, { type Request, type Response, type NextFunction } from 'express'
+import { rateLimit } from 'express-rate-limit'
+import { z } from 'zod'
+import { authenticate, evaluation, register, signIn } from './auth.ts'
+import { serveMcp, tools } from './mcp.ts'
+import { profile, did, Fault, errorResult, fail } from './schema.ts'
+import { log, user, hash, run, one } from './db.ts'
+import { history, updateProfile } from './commerce.ts'
+import { item, exclusion, memory } from './catalogue.ts'
+import { invite, group, propose, inbox, decide } from './groups.ts'
+export function makeApp() {
+  const app = express()
+  app.disable('x-powered-by')
+  if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1)
+  app.use((req, res, next) => {
+    const start = Date.now()
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Content-Security-Policy':
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+    })
+    if (req.path.startsWith('/api') || req.path.startsWith('/mcp')) {
+      res.set('Cache-Control', 'no-store')
+      res.on('finish', () =>
+        log('http', {
+          method: req.method,
+          route: req.route?.path,
+          uid: res.locals.uid,
+          status: res.statusCode,
+          ms: Date.now() - start,
+        }),
+      )
+      if (
+        req.headers.origin &&
+        req.headers.origin !==
+          (process.env.PUBLIC_ORIGIN || req.protocol + '://' + req.get('host')) &&
+        !process.env.INSPECTOR_ORIGIN?.split(',').includes(req.headers.origin)
+      )
+        return next(new Fault('ORIGIN', 'Origin not allowed.', 403))
+    }
+    next()
+  })
+  const limiter = (limit: number) =>
+    rateLimit({
+      windowMs: 60000,
+      limit,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: { code: 'LIMIT', message: 'Too many requests. Try again in a minute.' } },
+    })
+  app.get('/health', (_, res) =>
+    res.json({
+      ok: true,
+      dataset: one<{ value: string }>("SELECT value FROM meta WHERE key='dataset'")?.value,
+    }),
+  )
+  app.use(['/api', '/mcp'], limiter(1500))
+  app.use(express.json({ limit: '24kb' }))
+  const authLimit = limiter(20)
+  app.post('/api/eval/token', limiter(120), (req, res) => res.json(evaluation(req.body)))
+  app.post('/api/register', authLimit, async (req, res) => res.json(await register(req.body)))
+  app.post('/api/login', authLimit, async (req, res) => res.json(await signIn(req.body)))
+  app.use(['/api', '/mcp'], (req, res, next) => {
+    Object.assign(res.locals, authenticate(req.get('Authorization')))
+    next()
+  })
+  app.all('/mcp', serveMcp)
+  app.get('/api/runs', (_, res) =>
+    res.json(
+      all<{ metrics: string }>('SELECT * FROM runs ORDER BY started DESC LIMIT 100').map((r) => ({
+        ...r,
+        metrics: JSON.parse(r.metrics),
+      })),
+    ),
+  )
+  app.get('/api/runs/:id', (req, res) => {
+    const { baseline, q, category, status } = z
+      .strictObject({
+        baseline: z.string().max(40),
+        q: z.string().max(100),
+        category: z.string().max(40),
+        status: z.enum(['', '0', '1']),
+      })
+      .partial()
+      .parse(req.query)
+    res.json(compare(z.uuid().parse(req.params.id), baseline, q, category, status))
+  })
+  app.post('/api/chat', limiter(90), chat)
+  app.get('/api/chat', (_, res) => res.json(turns(res.locals.uid)))
+  app.delete('/api/chat', (_, res) => {
+    reset(res.locals.uid)
+    res.json({ ok: true })
+  })
+  app.post('/api/logout', (_, res) => {
+    run('DELETE FROM sessions WHERE hash=?', hash(res.locals.token))
+    res.json({ ok: true })
+  })
+  app.get('/api/profile', (_, res) => res.json(user(res.locals.uid)))
+  app.put('/api/profile', (req, res) =>
+    res.json(updateProfile(res.locals.uid, profile.parse(req.body))),
+  )
+  app.get('/api/memory', (_, res) => {
+    const { receipts, ...preferences } = memory(res.locals.uid)
+    res.json(preferences)
+  })
+  app.get('/api/dishes/:id', (req, res) => {
+    const p = user(res.locals.uid),
+      d = item(did.parse(req.params.id), p)
+    res.json({ ...d, excluded: exclusion(d, p) })
+  })
+  app.get('/api/orders', (_, res) => res.json(history(res.locals.uid)))
+  app.get('/api/events', (req, res) => {
+    const uid = res.locals.uid
+    res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
+    res.flushHeaders()
+    let previous = ''
+    const send = () => {
+      try {
+        authenticate(req.get('Authorization'))
+        const body = JSON.stringify({
+          orders: history(uid).slice(0, 5),
+          proposals: inbox(uid),
+          version: tools.view_cart.invoke(uid, {}).version,
+        })
+        if (body !== previous) {
+          res.write('data: ' + body + '\n\n')
+          previous = body
+        } else res.write(': keepalive\n\n')
+      } catch {
+        res.end()
+      }
+    }
+    const timer = setInterval(send, 3000)
+    res.on('close', () => clearInterval(timer))
+    send()
+  })
+  app.post('/api/invite', (_, res) => res.json(invite(res.locals.uid)))
+  app.post('/api/group', (req, res) => res.json(group(req.body.key)))
+  app.post('/api/propose', (req, res) => res.json(propose(res.locals.uid, req.body)))
+  app.post('/api/decide', (req, res) => res.json(decide(res.locals.uid, req.body)))
+  const paths = {
+    search_restaurants: 'restaurants/search',
+    get_menu: 'menu',
+    view_cart: 'cart',
+    add_to_cart: 'cart/items',
+    preview_order: 'orders/preview',
+    place_order: 'orders',
+    track_order: 'orders/track',
+    cancel_order: 'orders/cancel',
+  }
+  for (const [name, tool] of Object.entries(tools))
+    app.post('/api/' + paths[name as keyof typeof tools], (req, res) =>
+      res.json(tool.invoke(res.locals.uid, req.body ?? {})),
+    )
+  app.get('/api/cart', (_, res) => res.json(tools.view_cart.invoke(res.locals.uid, {})))
+  app.use(express.static('dist'))
+  app.use((_req, _res, next) => next(new Fault('NOT_FOUND', 'Unknown route.', 404)))
+  app.use((e: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (res.headersSent) {
+      res.end()
+      return
+    }
+    if (
+      e instanceof SyntaxError ||
+      (e instanceof Error && 'type' in e && e.type === 'entity.too.large')
+    )
+      e = new Fault('JSON', 'Invalid request body.', 400)
+    const error = errorResult(e)
+    if (error.code === 'INTERNAL')
+      log('internal', { type: e instanceof Error ? e.name : 'unknown' })
+    res.status(e instanceof Fault ? e.status : e instanceof z.ZodError ? 400 : 500).json({ error })
+  })
+  return app
 }

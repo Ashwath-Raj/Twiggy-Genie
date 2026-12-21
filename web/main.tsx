@@ -1,199 +1,905 @@
-import React,{useEffect,useState,useRef} from 'react'
-import {createRoot} from 'react-dom/client'
-import {ArrowUp,ChevronDown,ChevronLeft,ChevronRight,MapPin,ShoppingBag,Heart,ReceiptText,UserRound,Mic,SlidersHorizontal,Sparkles,Dices,Clock3,Flame,ArrowLeft,Volume2,VolumeX,Trash2,LoaderCircle,Users,Copy,Leaf,Star,MessageCircle} from 'lucide-react'
+import React, { useEffect, useState, useRef } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  ArrowUp,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  ShoppingBag,
+  Heart,
+  ReceiptText,
+  UserRound,
+  Mic,
+  SlidersHorizontal,
+  Sparkles,
+  Dices,
+  Clock3,
+  Flame,
+  ArrowLeft,
+  Volume2,
+  VolumeX,
+  Trash2,
+  LoaderCircle,
+  Users,
+  Copy,
+  Leaf,
+  Star,
+  MessageCircle,
+} from 'lucide-react'
 import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
-import {api,request,events,start,registered,defaults} from './api'
-import {Modal,DishCard,Stepper,Rating,Veg,Tracker,Receipt,Photo,RestaurantRow} from './cards'
-import {Bench,Login,FilterForm,Preferences} from './panels'
-import type {Profile,Filters,Restaurant} from '../server/schema.ts'
-import type {Cart,Order} from '../server/commerce.ts'
-import type {Item} from '../server/catalogue.ts'
-import type {Output} from '../server/mcp.ts'
-import type {Reply,Trace} from '../server/agent.ts'
-type Panel='cart'|'login'|'profile'|'orders'|'saved'|'detail'|'menu'|'filters'|'bench'|'all'|'restaurants'|'group'
-type Turn={input:string,reply:Reply}
-type Proposal={id:string,dish:Item,quantity:number}
-type Live={orders:Order[],proposals:Proposal[],version:number}
-const titles:Record<Panel,string>={cart:'Your cart',login:'Welcome to Twiggy',profile:'Your preferences',orders:'Your orders',saved:'Saved dishes',detail:'Dish details',menu:'Menu',filters:'Filter dishes',bench:'Genie Bench',all:'Explore dishes',restaurants:'Restaurants',group:'Group order'}
-const prompts=[{label:'Spicy under ₹300',icon:Flame,text:'Find something spicy under ₹300'},{label:'Within 30 min',icon:Clock3,text:'Show me meals that arrive in 30 minutes'},{label:'Surprise me',icon:Dices,text:'Surprise me with a meal'}]
-const groupKey=new URLSearchParams(location.hash.slice(1)).get('join')
-function App(){
- const [ready,setReady]=useState(false),[profile,setProfile]=useState<Profile>(defaults),[panel,show]=useState<Panel|null>(null)
- const [cart,setCart]=useState<Cart>(),[catalog,setCatalog]=useState<Output<'search_restaurants'>>(),[orders,setOrders]=useState<Order[]>([]),[live,setLive]=useState<Live>(),[invite,setInvite]=useState('')
- const [filters,setFilters]=useState<Filters>({}),[item,setItem]=useState<Item>(),[menu,setMenu]=useState<Output<'get_menu'>>(),[saved,setSaved]=useState<Item[]>([])
- const [chat,setChat]=useState(false),[turns,setTurns]=useState<Turn[]>([]),[stream,setStream]=useState(''),[pending,setPending]=useState(''),[trace,setTrace]=useState<Trace[]>([])
- const [value,setValue]=useState(''),[msg,setMsg]=useState(''),[speaking,speak]=useState(false),[listening,listen]=useState(false)
- const end=useRef<HTMLDivElement>(null),rail=useRef<HTMLDivElement>(null),timer=useRef<number>(0)
- const member=registered()
- const notify=(e:unknown)=>{window.clearTimeout(timer.current);setMsg(e instanceof Error?e.message:String(e));timer.current=window.setTimeout(()=>setMsg(''),4200)}
- const safe=async(fn:()=>Promise<unknown>)=>{try{await fn()}catch(e){notify(e)}}
- const loadCart=()=>api<Cart>('cart').then(setCart)
- const getMenu=async(r:Restaurant,group=false)=>{setMenu(await api<Output<'get_menu'>>('menu',{restaurant_id:r.id}));show(group?'group':'menu')}
- const openMenu=(r:Restaurant)=>safe(()=>getMenu(r))
- const detail=(d:Item)=>{setItem(d);show('detail')}
- const qty=(d:Item)=>cart?.items.find(i=>i.id===d.id)?.quantity??0
- const count=cart?.items.reduce((n,i)=>n+i.quantity,0)??0
- useEffect(()=>{safe(async()=>{
- const p=await start();setProfile(p)
- await Promise.all([loadCart(),api<Turn[]>('chat').then(setTurns)])
- setSaved(JSON.parse(sessionStorage.getItem('favorites')||'[]'));setReady(true)
- if(groupKey)await getMenu(await api<Restaurant>('group',{key:groupKey}),true)
- })},[])
- useEffect(()=>{
- if(!ready)return
- const controller=new AbortController()
- let retry=0
- async function subscribe(){
- try{await events<Live>(await request('events',undefined,'GET',controller.signal),data=>{setLive(data);setOrders(prev=>[...data.orders,...prev.filter(o=>!data.orders.some(n=>n.order_id===o.order_id))])})}catch{}
- if(!controller.signal.aborted)retry=window.setTimeout(subscribe,5000)
- }
- subscribe()
- return ()=>{controller.abort();clearTimeout(retry)}
- },[ready])
- useEffect(()=>{if(live&&live.version!==(cart?.version??0))safe(loadCart)},[live])
- useEffect(()=>{if(!ready)return;let current=true
- safe(async()=>{
- const data=await api<Output<'search_restaurants'>>('restaurants/search',{...filters,limit:100})
- if(current){setCatalog(data);rail.current?.scrollTo(0,0)}
- })
- return ()=>{current=false}
- },[ready,profile,filters])
- useEffect(()=>{if(panel==='orders')safe(()=>api<Order[]>('orders').then(setOrders))},[panel])
- useEffect(()=>{
- const container=end.current?.parentElement
- if(!container)return
- const last=container.children[turns.length-1] as HTMLElement|undefined
- if(!pending&&last&&last.offsetHeight>container.clientHeight)last.scrollIntoView({block:'start'})
- else end.current?.scrollIntoView({block:'end'})
- },[chat,pending,turns,stream])
- function home(){show(null);setChat(false);window.scrollTo(0,0)}
- function favorite(d:Item){
- const next=saved.some(i=>i.id===d.id)?saved.filter(i=>i.id!==d.id):[d,...saved]
- setSaved(next);sessionStorage.setItem('favorites',JSON.stringify(next))
- }
- const edit=(d:Item,n:number)=>safe(async()=>{
- const updated=await api<Cart>('cart/items',{dish_id:d.id,quantity:n,mode:'set'})
- setCart(updated)
- if(panel==='detail')show(null)
- if(n>0&&!qty(d))notify(d.name+' added to cart')
- })
- const card=(d:Item)=><DishCard key={d.id} item={d} open={detail} qty={qty(d)} edit={edit} heart={()=>favorite(d)} saved={saved.some(i=>i.id===d.id)}/>
- async function send(input:string){
- const text=input.trim()
- if(!text||pending||!ready)return
- show(null);setChat(true);setPending(text);setStream('');setTrace([]);setValue('')
- try{
- type Message={event:'delta',value:string}|{event:'tool',value:Trace}|{event:'reply',value:Reply}|{event:'error',value:{message:string}}|{event:'intent',value:string}
- let finished=false
- await events<Message>(await request('chat',{text}),m=>{
- if(m.event==='delta')setStream(s=>s+m.value)
- if(m.event==='tool')setTrace(t=>[...t,m.value])
- if(m.event==='error')throw Error(m.value.message)
- if(m.event==='reply'){
- const reply=m.value;finished=true
- setTurns(prev=>[...prev.slice(-11),{input:text,reply}]);setPending('')
- if(speaking&&window.speechSynthesis){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(reply.text))}
- }
- })
- if(!finished)throw Error('Reply interrupted. Check your cart and orders before retrying.')
- }catch(e){notify(e)}
- finally{setPending('');safe(loadCart)}
- }
- const Rec=(window as any).SpeechRecognition||(window as any).webkitSpeechRecognition
- function dictate(){
- const r=new Rec();r.lang='en-IN'
- r.onresult=(e:{results:{transcript:string}[][]})=>setValue(e.results[0][0].transcript)
- r.onerror=()=>notify('Microphone unavailable. Type your request here.')
- r.onend=()=>listen(false);listen(true);r.start()
- }
- const composer=<form className="composer" onSubmit={e=>{e.preventDefault();send(value)}}><Sparkles className="spark" fill="currentColor"/><input disabled={!ready||!!pending} aria-label="Message Genie" placeholder={listening?'Listening…':chat?'Ask Genie a follow-up…':'Ask Genie for a dish or cuisine…'} value={value} onChange={e=>setValue(e.target.value)} maxLength={600}/>{Rec&&<button type="button" disabled={listening} aria-label="Voice input" className="mic" onClick={dictate}><Mic/></button>}<button className="send" disabled={!ready||!!pending} aria-label="Send to Genie">{pending?<LoaderCircle className="spin"/>:<ArrowUp size={25} strokeWidth={2.5}/>}</button></form>
- const all=catalog?.dishes??[],restaurants=catalog?.restaurants??[]
- const unique=all.filter((d,i)=>all.findIndex(x=>x.name.split(' (')[0]===d.name.split(' (')[0])===i)
- const featured=['Paneer Butter Masala','Masala Dosa','Veg Hakka Noodles','Gulab Jamun','Chicken Kathi Roll','Pani Puri','Idli Sambar','Chocolate Brownie']
- const order=(d:Item)=>{const i=featured.findIndex(s=>d.name.startsWith(s));return i<0?100:i}
- if(!filters.sort&&!orders.length)unique.sort((a,b)=>order(a)-order(b))
- const picks=unique.length>4?unique:all
- const filtered=Object.values(filters).some(Boolean)
- const cancel=(id:string)=>send('Cancel order '+id)
- const liveOrder=(o:Order)=>o.status==='CANCELLED'?o:orders.find(i=>i.order_id===o.order_id)??o
- const close=()=>show(null)
- const tray=<div className="stack">
- {cart?.items.length?<><Receipt cart={cart} edit={edit}/><button className="primary" disabled={!!pending} onClick={()=>send('Preview order')}>Review order · ₹{cart.total}</button>
- <button className="outline" onClick={()=>safe(async()=>{const {key}=await api<{key:string}>('invite',{});setInvite(location.origin+'/#join='+key)})}><Users size={18}/>Start group order</button>
- {invite&&<><small>Invite friends to suggest dishes from this restaurant for one hour. You approve each addition.</small><button className="link" onClick={()=>safe(async()=>{await navigator.clipboard.writeText(invite);notify('Link copied')})}><Copy size={16}/>Copy invite</button><input readOnly value={invite} onFocus={e=>e.target.select()}/></>}
- {live?.proposals.map(p=><div className="stack" key={p.id}><b>Guest suggested {p.quantity} × {p.dish.name}</b><div className="row">{[true,false].map(accept=><button key={String(accept)} className="outline" onClick={()=>safe(async()=>{setCart(await api<Cart>('decide',{id:p.id,accept}));notify('Suggestion reviewed')})}>{accept?'Accept':'Decline'}</button>)}</div></div>)}
- {all.filter(i=>i.restaurant_id===cart.items[0].restaurant_id&&!qty(i)&&i.price+cart.total<=profile.budget).slice(0,1).map(i=><div className="stack" key={i.id}><h3>From the same kitchen</h3>{card(i)}</div>)}</>:<div className="empty"><ShoppingBag/><h3>Your cart is empty</h3><p>Add a dish or tell Genie what you’re craving.</p><button onClick={home} className="link">Explore dishes</button></div>}</div>
- const toolLog=(list:Trace[])=>list.length?<details className="trace"><summary>{list.length} tool call{list.length>1?'s':''}</summary>{list.map((t,i)=><small key={i}>{t.ok?'✓':'!'} {t.tool} · {t.ms} ms · {t.summary}</small>)}</details>:null
- function replyView(r:Reply,last:boolean){
- const current=r.order?liveOrder(r.order):null
- return <div className="answer stack"><div className="row"><img src="/mark.svg" width="30" alt=""/><b>Genie</b>{toolLog(r.trace)}</div><p>{r.text}</p>
- {r.restaurants?.map(x=><RestaurantRow key={x.id} r={x} open={openMenu}/>)}
- {r.dishes&&<div className="grid compact">{r.dishes.map(card)}</div>}
- {r.cart?.items.length?<Receipt cart={r.cart}/>:null}
- {current&&<Tracker order={current}/>}
- {last&&!pending&&r.kind==='preview'&&(r.cart?.version===cart?.version?<button className="primary" onClick={()=>send(r.renew?'Approve high total':'Confirm order')}>{r.renew?'Approve high total':'Confirm order'} · ₹{r.cart?.total}</button>:<button className="link" onClick={()=>send('Preview order')}>Cart changed. Review again</button>)}
- {last&&!pending&&r.kind==='cancel'&&<button className="outline" onClick={()=>send('Confirm cancellation')}>Confirm cancellation</button>}
- {last&&current&&r.kind==='order'&&['PLACED','ACCEPTED'].includes(current.status)&&<button className="link" onClick={()=>cancel(current.order_id)}>Cancel order</button>}</div>
- }
- const save=(p:Profile)=>safe(async()=>{
- const {removed}=await api<{removed:string[]}>('profile',p,'PUT')
- setProfile(p);setInvite('');setTurns([]);setSaved([]);sessionStorage.removeItem('favorites');setFilters({});await loadCart();home();notify(removed.length?'Removed incompatible items: '+removed.join(', '):'Preferences saved')
- })
- const suggestions=prompts.map(({icon:Icon,label,text})=><button key={label} className="suggest" disabled={!ready} onClick={()=>send(text)}><Icon size={17}/>{label}</button>)
- return <>
- <header><div className="wrap nav">
- <button className="brand" onClick={home}><img src="/mark.svg" alt=""/>Twiggy<span>Genie</span></button>
- <button className="city" onClick={()=>show('profile')}><MapPin size={19}/>{profile.city}<ChevronDown size={15}/></button>
- <nav><button aria-label={chat?'Explore':'Chat'} onClick={()=>chat?home():setChat(true)}><MessageCircle size={19}/><span>{chat?'Explore':'Chat'}</span></button>
- <button aria-label="Orders" onClick={()=>show('orders')}><ReceiptText size={19}/><span>Orders</span></button>
- <button aria-label="Saved dishes" onClick={()=>show('saved')}><Heart size={20}/></button>
- <button className="cartBtn" onClick={()=>show('cart')} aria-label={'Cart, '+count+' items'}><ShoppingBag size={18}/><span>Cart</span><b>{count}</b></button>
- <button className="account" aria-label={member?'Profile':'Sign in'} onClick={()=>show(member?'profile':'login')}><UserRound size={20}/><span>{member?profile.name.split(' ')[0]:'Sign in'}</span></button></nav>
- </div></header>
- {chat?<main className="wrap workspace">
- <section className="thread"><div className="between threadhead"><button onClick={home}><ArrowLeft size={19}/>Explore</button><div className="row">{'speechSynthesis' in window&&<button aria-label="Spoken replies" aria-pressed={speaking} onClick={()=>{speak(!speaking);window.speechSynthesis.cancel()}}>{speaking?<Volume2/>:<VolumeX/>}</button>}<button disabled={!!pending} aria-label="Clear conversation" onClick={()=>safe(async()=>{await api('chat',undefined,'DELETE');setTurns([])})}><Trash2 size={19}/></button></div></div>
- <div className="messages">{!turns.length&&!pending&&<div className="empty"><img src="/mark.svg" width={60} alt=""/><h2>What are you craving?</h2><div className="chips">{suggestions}</div></div>}
- {turns.map(({input,reply},i)=><div key={i}><div className="bubble">{input}</div>{replyView(reply,i===turns.length-1)}</div>)}
- {pending&&<><div className="bubble">{pending}</div>{toolLog(trace)}<p role="status">{stream||'Genie is checking…'}</p></>}<div ref={end}/></div>{composer}</section>
- <aside><h2>Your cart</h2>{tray}</aside></main>:<main className="wrap">
- <section className="hero"><div className="heroArt"/><div className="intro"><h1>What are you craving?</h1><p>Tell Genie your mood, budget, or dietary preferences.</p>{composer}<div className="chips">{suggestions}</div></div></section>
- <section className="discover"><div className="between sectionHead"><h2>{filtered?'Matching dishes':'Genie’s picks'} {!filtered&&<Sparkles size={23} className="spark" fill="currentColor"/>}</h2>
- <div className="row arrows"><button aria-label="Previous dishes" onClick={()=>rail.current?.scrollBy({left:-rail.current.clientWidth*.8,behavior:'smooth'})}><ChevronLeft/></button><button aria-label="Next dishes" onClick={()=>rail.current?.scrollBy({left:rail.current.clientWidth*.8,behavior:'smooth'})}><ChevronRight/></button></div>
- <div className="chips filters">
- <button className="chip" aria-pressed={filtered} onClick={()=>show('filters')}><SlidersHorizontal size={16}/>Filters</button>
- <button className="chip" aria-pressed={filters.diet==='veg'} onClick={()=>setFilters({...filters,diet:filters.diet==='veg'?undefined:'veg'})}><Leaf color="#288543" size={16}/>Veg only</button>
- <button className="chip" aria-pressed={filters.max_price===300} onClick={()=>setFilters({...filters,max_price:filters.max_price===300?undefined:300})}>Under ₹300</button>
- <button className="chip" aria-pressed={!!filters.min_dish_rating} onClick={()=>setFilters({...filters,min_dish_rating:filters.min_dish_rating?undefined:4.5})}><Star size={15} fill="#f9ac12" color="#f9ac12"/>4.5+</button>
- {filtered&&<button className="link" onClick={()=>setFilters({})}>Reset</button>}</div>
- </div>
- <div className="rail" ref={rail}>{!catalog?Array.from({length:4},(_,i)=><div className="skeleton" key={i}/>):picks.map(card)}</div>
- {catalog&&!picks.length&&<p className="empty">No dishes match those filters. Try changing your budget or cuisine.</p>}
- <button className="see" onClick={()=>show('all')}>See all dishes<ChevronRight size={17}/></button>
- </section>
- <section><div className="between sectionHead"><h2>Restaurants near you</h2><button className="link" onClick={()=>show('restaurants')}>View all <ChevronRight size={17}/></button></div>
- <div className="restGrid">{restaurants.slice(0,6).map(r=><RestaurantRow key={r.id} r={r} open={openMenu}/>)}</div></section>
- <footer className="between"><small>Simulated orders · Illustrative food images</small><button onClick={()=>show('saved')}>Saved dishes</button><button onClick={()=>show('bench')}>Genie Bench</button></footer>
- </main>}
- {!!count&&(!chat||window.innerWidth<950)&&<button className="floating" onClick={()=>show('cart')}><ShoppingBag size={18}/>{count} in cart · ₹{cart?.total}<ChevronRight size={18}/></button>}
- {panel&&<Modal key={panel} title={panel==='menu'?menu?.restaurant.name||'Menu':titles[panel]} wide={['all','saved','menu','bench','group'].includes(panel)} close={close}>
- {panel==='bench'&&<Bench/>}
- {panel==='login'&&<Login profile={profile} error={notify}/>}
- {panel==='profile'&&<Preferences member={member} login={()=>show('login')} profile={profile} save={save}/>}
- {panel==='filters'&&<FilterForm initial={filters} apply={f=>{setFilters(f);close()}}/>}
- {panel==='cart'&&tray}
- {panel==='orders'&&<div className="stack">{!orders.length&&<p>No orders yet. Start with a dish you love.</p>}{orders.map(o=><div className="order stack" key={o.order_id}><Tracker order={o}/><Receipt cart={o}/>{['PLACED','ACCEPTED'].includes(o.status)&&<button className="link" onClick={()=>cancel(o.order_id)}>Cancel order</button>}</div>)}</div>}
- {panel==='restaurants'&&<div className="stack">{restaurants.map(r=><RestaurantRow key={r.id} r={r} open={openMenu}/>)}</div>}
- {panel==='saved'&&(!saved.length?<p>Tap the heart on a dish to save it for this visit.</p>:<div className="grid">{saved.map(card)}</div>)}
- {panel==='all'&&<div className="grid">{all.map(card)}</div>}
- {panel==='menu'&&menu&&<div className="stack"><p>{menu.restaurant.cuisine} · {menu.restaurant.is_open?'Open':'Closed'} · {menu.restaurant.open_hours} · ★ {menu.restaurant.rating}</p>{!menu.dishes.length&&<p>No dishes fit your current preferences.</p>}<div className="grid">{menu.dishes.map(card)}</div></div>}
- {panel==='group'&&menu&&<div className="stack"><p>Suggest dishes from {menu.restaurant.name}. The host reviews each suggestion before checkout.</p>{menu.dishes.map(d=><div key={d.id} className="between"><b>{d.name} · ₹{d.price}</b><button className="outline" onClick={()=>safe(async()=>{await api('propose',{key:groupKey,dish_id:d.id});notify('Sent to host')})}>Suggest</button></div>)}</div>}
- {panel==='detail'&&item&&<div className="stack"><div className="image"><Photo name={item.name}/></div><div className="between"><h3><Veg item={item}/> {item.name}</h3><Rating value={item.rating}/></div><button className="link" onClick={()=>safe(async()=>{setMenu(await api('menu',{restaurant_id:item.restaurant_id}));show('menu')})}>{item.restaurant} · View menu <ChevronRight size={16}/></button>
- <p>{item.veg_type} {item.jain_friendly?'· Jain friendly':''} · Spice {item.spice_level}/5 · {item.prep_minutes} min prep</p>
- <p>{item.km} km away · {item.eta} min estimated delivery</p><p>Listed allergens — {item.allergens.join(', ')||'None listed'}</p><small>Ingredient lists and cross-contact information are unavailable.</small><div className="between"><h2>₹{item.price}</h2><Stepper item={item} qty={qty(item)} edit={edit}/></div></div>}
- {msg&&<div className="toast" role="status">{msg}</div>}
- </Modal>}
- {!panel&&msg&&<div className="toast" role="status">{msg}</div>}
- </>
+import { api, request, events, start, registered, defaults } from './api'
+import {
+  Modal,
+  DishCard,
+  Stepper,
+  Rating,
+  Veg,
+  Tracker,
+  Receipt,
+  Photo,
+  RestaurantRow,
+} from './cards'
+import { Bench, Login, FilterForm, Preferences } from './panels'
+import type { Profile, Filters, Restaurant } from '../server/schema.ts'
+import type { Cart, Order } from '../server/commerce.ts'
+import type { Item } from '../server/catalogue.ts'
+import type { Output } from '../server/mcp.ts'
+import type { Reply, Trace } from '../server/agent.ts'
+type Panel =
+  | 'cart'
+  | 'login'
+  | 'profile'
+  | 'orders'
+  | 'saved'
+  | 'detail'
+  | 'menu'
+  | 'filters'
+  | 'bench'
+  | 'all'
+  | 'restaurants'
+  | 'group'
+type Turn = { input: string; reply: Reply }
+type Proposal = { id: string; dish: Item; quantity: number }
+type Live = { orders: Order[]; proposals: Proposal[]; version: number }
+const titles: Record<Panel, string> = {
+  cart: 'Your cart',
+  login: 'Welcome to Twiggy',
+  profile: 'Your preferences',
+  orders: 'Your orders',
+  saved: 'Saved dishes',
+  detail: 'Dish details',
+  menu: 'Menu',
+  filters: 'Filter dishes',
+  bench: 'Genie Bench',
+  all: 'Explore dishes',
+  restaurants: 'Restaurants',
+  group: 'Group order',
 }
-createRoot(document.getElementById('root')!).render(<App/>)
+const prompts = [
+  { label: 'Spicy under ₹300', icon: Flame, text: 'Find something spicy under ₹300' },
+  { label: 'Within 30 min', icon: Clock3, text: 'Show me meals that arrive in 30 minutes' },
+  { label: 'Surprise me', icon: Dices, text: 'Surprise me with a meal' },
+]
+const groupKey = new URLSearchParams(location.hash.slice(1)).get('join')
+function App() {
+  const [ready, setReady] = useState(false),
+    [profile, setProfile] = useState<Profile>(defaults),
+    [panel, show] = useState<Panel | null>(null)
+  const [cart, setCart] = useState<Cart>(),
+    [catalog, setCatalog] = useState<Output<'search_restaurants'>>(),
+    [orders, setOrders] = useState<Order[]>([]),
+    [live, setLive] = useState<Live>(),
+    [invite, setInvite] = useState('')
+  const [filters, setFilters] = useState<Filters>({}),
+    [item, setItem] = useState<Item>(),
+    [menu, setMenu] = useState<Output<'get_menu'>>(),
+    [saved, setSaved] = useState<Item[]>([])
+  const [chat, setChat] = useState(false),
+    [turns, setTurns] = useState<Turn[]>([]),
+    [stream, setStream] = useState(''),
+    [pending, setPending] = useState(''),
+    [trace, setTrace] = useState<Trace[]>([])
+  const [value, setValue] = useState(''),
+    [msg, setMsg] = useState(''),
+    [speaking, speak] = useState(false),
+    [listening, listen] = useState(false)
+  const end = useRef<HTMLDivElement>(null),
+    rail = useRef<HTMLDivElement>(null),
+    timer = useRef<number>(0)
+  const member = registered()
+  const notify = (e: unknown) => {
+    window.clearTimeout(timer.current)
+    setMsg(e instanceof Error ? e.message : String(e))
+    timer.current = window.setTimeout(() => setMsg(''), 4200)
+  }
+  const safe = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn()
+    } catch (e) {
+      notify(e)
+    }
+  }
+  const loadCart = () => api<Cart>('cart').then(setCart)
+  const getMenu = async (r: Restaurant, group = false) => {
+    setMenu(await api<Output<'get_menu'>>('menu', { restaurant_id: r.id }))
+    show(group ? 'group' : 'menu')
+  }
+  const openMenu = (r: Restaurant) => safe(() => getMenu(r))
+  const detail = (d: Item) => {
+    setItem(d)
+    show('detail')
+  }
+  const qty = (d: Item) => cart?.items.find((i) => i.id === d.id)?.quantity ?? 0
+  const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0
+  useEffect(() => {
+    safe(async () => {
+      const p = await start()
+      setProfile(p)
+      await Promise.all([loadCart(), api<Turn[]>('chat').then(setTurns)])
+      setSaved(JSON.parse(sessionStorage.getItem('favorites') || '[]'))
+      setReady(true)
+      if (groupKey) await getMenu(await api<Restaurant>('group', { key: groupKey }), true)
+    })
+  }, [])
+  useEffect(() => {
+    if (!ready) return
+    const controller = new AbortController()
+    let retry = 0
+    async function subscribe() {
+      try {
+        await events<Live>(await request('events', undefined, 'GET', controller.signal), (data) => {
+          setLive(data)
+          setOrders((prev) => [
+            ...data.orders,
+            ...prev.filter((o) => !data.orders.some((n) => n.order_id === o.order_id)),
+          ])
+        })
+      } catch {}
+      if (!controller.signal.aborted) retry = window.setTimeout(subscribe, 5000)
+    }
+    subscribe()
+    return () => {
+      controller.abort()
+      clearTimeout(retry)
+    }
+  }, [ready])
+  useEffect(() => {
+    if (live && live.version !== (cart?.version ?? 0)) safe(loadCart)
+  }, [live])
+  useEffect(() => {
+    if (!ready) return
+    let current = true
+    safe(async () => {
+      const data = await api<Output<'search_restaurants'>>('restaurants/search', {
+        ...filters,
+        limit: 100,
+      })
+      if (current) {
+        setCatalog(data)
+        rail.current?.scrollTo(0, 0)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [ready, profile, filters])
+  useEffect(() => {
+    if (panel === 'orders') safe(() => api<Order[]>('orders').then(setOrders))
+  }, [panel])
+  useEffect(() => {
+    const container = end.current?.parentElement
+    if (!container) return
+    const last = container.children[turns.length - 1] as HTMLElement | undefined
+    if (!pending && last && last.offsetHeight > container.clientHeight)
+      last.scrollIntoView({ block: 'start' })
+    else end.current?.scrollIntoView({ block: 'end' })
+  }, [chat, pending, turns, stream])
+  function home() {
+    show(null)
+    setChat(false)
+    window.scrollTo(0, 0)
+  }
+  function favorite(d: Item) {
+    const next = saved.some((i) => i.id === d.id)
+      ? saved.filter((i) => i.id !== d.id)
+      : [d, ...saved]
+    setSaved(next)
+    sessionStorage.setItem('favorites', JSON.stringify(next))
+  }
+  const edit = (d: Item, n: number) =>
+    safe(async () => {
+      const updated = await api<Cart>('cart/items', { dish_id: d.id, quantity: n, mode: 'set' })
+      setCart(updated)
+      if (panel === 'detail') show(null)
+      if (n > 0 && !qty(d)) notify(d.name + ' added to cart')
+    })
+  const card = (d: Item) => (
+    <DishCard
+      key={d.id}
+      item={d}
+      open={detail}
+      qty={qty(d)}
+      edit={edit}
+      heart={() => favorite(d)}
+      saved={saved.some((i) => i.id === d.id)}
+    />
+  )
+  async function send(input: string) {
+    const text = input.trim()
+    if (!text || pending || !ready) return
+    show(null)
+    setChat(true)
+    setPending(text)
+    setStream('')
+    setTrace([])
+    setValue('')
+    try {
+      type Message =
+        | { event: 'delta'; value: string }
+        | { event: 'tool'; value: Trace }
+        | { event: 'reply'; value: Reply }
+        | { event: 'error'; value: { message: string } }
+        | { event: 'intent'; value: string }
+      let finished = false
+      await events<Message>(await request('chat', { text }), (m) => {
+        if (m.event === 'delta') setStream((s) => s + m.value)
+        if (m.event === 'tool') setTrace((t) => [...t, m.value])
+        if (m.event === 'error') throw Error(m.value.message)
+        if (m.event === 'reply') {
+          const reply = m.value
+          finished = true
+          setTurns((prev) => [...prev.slice(-11), { input: text, reply }])
+          setPending('')
+          if (speaking && window.speechSynthesis) {
+            speechSynthesis.cancel()
+            speechSynthesis.speak(new SpeechSynthesisUtterance(reply.text))
+          }
+        }
+      })
+      if (!finished) throw Error('Reply interrupted. Check your cart and orders before retrying.')
+    } catch (e) {
+      notify(e)
+    } finally {
+      setPending('')
+      safe(loadCart)
+    }
+  }
+  const Rec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+  function dictate() {
+    const r = new Rec()
+    r.lang = 'en-IN'
+    r.onresult = (e: { results: { transcript: string }[][] }) =>
+      setValue(e.results[0][0].transcript)
+    r.onerror = () => notify('Microphone unavailable. Type your request here.')
+    r.onend = () => listen(false)
+    listen(true)
+    r.start()
+  }
+  const composer = (
+    <form
+      className="composer"
+      onSubmit={(e) => {
+        e.preventDefault()
+        send(value)
+      }}
+    >
+      <Sparkles className="spark" fill="currentColor" />
+      <input
+        disabled={!ready || !!pending}
+        aria-label="Message Genie"
+        placeholder={
+          listening
+            ? 'Listening…'
+            : chat
+              ? 'Ask Genie a follow-up…'
+              : 'Ask Genie for a dish or cuisine…'
+        }
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        maxLength={600}
+      />
+      {Rec && (
+        <button
+          type="button"
+          disabled={listening}
+          aria-label="Voice input"
+          className="mic"
+          onClick={dictate}
+        >
+          <Mic />
+        </button>
+      )}
+      <button className="send" disabled={!ready || !!pending} aria-label="Send to Genie">
+        {pending ? <LoaderCircle className="spin" /> : <ArrowUp size={25} strokeWidth={2.5} />}
+      </button>
+    </form>
+  )
+  const all = catalog?.dishes ?? [],
+    restaurants = catalog?.restaurants ?? []
+  const unique = all.filter(
+    (d, i) => all.findIndex((x) => x.name.split(' (')[0] === d.name.split(' (')[0]) === i,
+  )
+  const featured = [
+    'Paneer Butter Masala',
+    'Masala Dosa',
+    'Veg Hakka Noodles',
+    'Gulab Jamun',
+    'Chicken Kathi Roll',
+    'Pani Puri',
+    'Idli Sambar',
+    'Chocolate Brownie',
+  ]
+  const order = (d: Item) => {
+    const i = featured.findIndex((s) => d.name.startsWith(s))
+    return i < 0 ? 100 : i
+  }
+  if (!filters.sort && !orders.length) unique.sort((a, b) => order(a) - order(b))
+  const picks = unique.length > 4 ? unique : all
+  const filtered = Object.values(filters).some(Boolean)
+  const cancel = (id: string) => send('Cancel order ' + id)
+  const liveOrder = (o: Order) =>
+    o.status === 'CANCELLED' ? o : (orders.find((i) => i.order_id === o.order_id) ?? o)
+  const close = () => show(null)
+  const tray = (
+    <div className="stack">
+      {cart?.items.length ? (
+        <>
+          <Receipt cart={cart} edit={edit} />
+          <button className="primary" disabled={!!pending} onClick={() => send('Preview order')}>
+            Review order · ₹{cart.total}
+          </button>
+          <button
+            className="outline"
+            onClick={() =>
+              safe(async () => {
+                const { key } = await api<{ key: string }>('invite', {})
+                setInvite(location.origin + '/#join=' + key)
+              })
+            }
+          >
+            <Users size={18} />
+            Start group order
+          </button>
+          {invite && (
+            <>
+              <small>
+                Invite friends to suggest dishes from this restaurant for one hour. You approve each
+                addition.
+              </small>
+              <button
+                className="link"
+                onClick={() =>
+                  safe(async () => {
+                    await navigator.clipboard.writeText(invite)
+                    notify('Link copied')
+                  })
+                }
+              >
+                <Copy size={16} />
+                Copy invite
+              </button>
+              <input readOnly value={invite} onFocus={(e) => e.target.select()} />
+            </>
+          )}
+          {live?.proposals.map((p) => (
+            <div className="stack" key={p.id}>
+              <b>
+                Guest suggested {p.quantity} × {p.dish.name}
+              </b>
+              <div className="row">
+                {[true, false].map((accept) => (
+                  <button
+                    key={String(accept)}
+                    className="outline"
+                    onClick={() =>
+                      safe(async () => {
+                        setCart(await api<Cart>('decide', { id: p.id, accept }))
+                        notify('Suggestion reviewed')
+                      })
+                    }
+                  >
+                    {accept ? 'Accept' : 'Decline'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          {all
+            .filter(
+              (i) =>
+                i.restaurant_id === cart.items[0].restaurant_id &&
+                !qty(i) &&
+                i.price + cart.total <= profile.budget,
+            )
+            .slice(0, 1)
+            .map((i) => (
+              <div className="stack" key={i.id}>
+                <h3>From the same kitchen</h3>
+                {card(i)}
+              </div>
+            ))}
+        </>
+      ) : (
+        <div className="empty">
+          <ShoppingBag />
+          <h3>Your cart is empty</h3>
+          <p>Add a dish or tell Genie what you’re craving.</p>
+          <button onClick={home} className="link">
+            Explore dishes
+          </button>
+        </div>
+      )}
+    </div>
+  )
+  const toolLog = (list: Trace[]) =>
+    list.length ? (
+      <details className="trace">
+        <summary>
+          {list.length} tool call{list.length > 1 ? 's' : ''}
+        </summary>
+        {list.map((t, i) => (
+          <small key={i}>
+            {t.ok ? '✓' : '!'} {t.tool} · {t.ms} ms · {t.summary}
+          </small>
+        ))}
+      </details>
+    ) : null
+  function replyView(r: Reply, last: boolean) {
+    const current = r.order ? liveOrder(r.order) : null
+    return (
+      <div className="answer stack">
+        <div className="row">
+          <img src="/mark.svg" width="30" alt="" />
+          <b>Genie</b>
+          {toolLog(r.trace)}
+        </div>
+        <p>{r.text}</p>
+        {r.restaurants?.map((x) => (
+          <RestaurantRow key={x.id} r={x} open={openMenu} />
+        ))}
+        {r.dishes && <div className="grid compact">{r.dishes.map(card)}</div>}
+        {r.cart?.items.length ? <Receipt cart={r.cart} /> : null}
+        {current && <Tracker order={current} />}
+        {last &&
+          !pending &&
+          r.kind === 'preview' &&
+          (r.cart?.version === cart?.version ? (
+            <button
+              className="primary"
+              onClick={() => send(r.renew ? 'Approve high total' : 'Confirm order')}
+            >
+              {r.renew ? 'Approve high total' : 'Confirm order'} · ₹{r.cart?.total}
+            </button>
+          ) : (
+            <button className="link" onClick={() => send('Preview order')}>
+              Cart changed. Review again
+            </button>
+          ))}
+        {last && !pending && r.kind === 'cancel' && (
+          <button className="outline" onClick={() => send('Confirm cancellation')}>
+            Confirm cancellation
+          </button>
+        )}
+        {last &&
+          current &&
+          r.kind === 'order' &&
+          ['PLACED', 'ACCEPTED'].includes(current.status) && (
+            <button className="link" onClick={() => cancel(current.order_id)}>
+              Cancel order
+            </button>
+          )}
+      </div>
+    )
+  }
+  const save = (p: Profile) =>
+    safe(async () => {
+      const { removed } = await api<{ removed: string[] }>('profile', p, 'PUT')
+      setProfile(p)
+      setInvite('')
+      setTurns([])
+      setSaved([])
+      sessionStorage.removeItem('favorites')
+      setFilters({})
+      await loadCart()
+      home()
+      notify(
+        removed.length ? 'Removed incompatible items: ' + removed.join(', ') : 'Preferences saved',
+      )
+    })
+  const suggestions = prompts.map(({ icon: Icon, label, text }) => (
+    <button key={label} className="suggest" disabled={!ready} onClick={() => send(text)}>
+      <Icon size={17} />
+      {label}
+    </button>
+  ))
+  return (
+    <>
+      <header>
+        <div className="wrap nav">
+          <button className="brand" onClick={home}>
+            <img src="/mark.svg" alt="" />
+            Twiggy<span>Genie</span>
+          </button>
+          <button className="city" onClick={() => show('profile')}>
+            <MapPin size={19} />
+            {profile.city}
+            <ChevronDown size={15} />
+          </button>
+          <nav>
+            <button
+              aria-label={chat ? 'Explore' : 'Chat'}
+              onClick={() => (chat ? home() : setChat(true))}
+            >
+              <MessageCircle size={19} />
+              <span>{chat ? 'Explore' : 'Chat'}</span>
+            </button>
+            <button aria-label="Orders" onClick={() => show('orders')}>
+              <ReceiptText size={19} />
+              <span>Orders</span>
+            </button>
+            <button aria-label="Saved dishes" onClick={() => show('saved')}>
+              <Heart size={20} />
+            </button>
+            <button
+              className="cartBtn"
+              onClick={() => show('cart')}
+              aria-label={'Cart, ' + count + ' items'}
+            >
+              <ShoppingBag size={18} />
+              <span>Cart</span>
+              <b>{count}</b>
+            </button>
+            <button
+              className="account"
+              aria-label={member ? 'Profile' : 'Sign in'}
+              onClick={() => show(member ? 'profile' : 'login')}
+            >
+              <UserRound size={20} />
+              <span>{member ? profile.name.split(' ')[0] : 'Sign in'}</span>
+            </button>
+          </nav>
+        </div>
+      </header>
+      {chat ? (
+        <main className="wrap workspace">
+          <section className="thread">
+            <div className="between threadhead">
+              <button onClick={home}>
+                <ArrowLeft size={19} />
+                Explore
+              </button>
+              <div className="row">
+                {'speechSynthesis' in window && (
+                  <button
+                    aria-label="Spoken replies"
+                    aria-pressed={speaking}
+                    onClick={() => {
+                      speak(!speaking)
+                      window.speechSynthesis.cancel()
+                    }}
+                  >
+                    {speaking ? <Volume2 /> : <VolumeX />}
+                  </button>
+                )}
+                <button
+                  disabled={!!pending}
+                  aria-label="Clear conversation"
+                  onClick={() =>
+                    safe(async () => {
+                      await api('chat', undefined, 'DELETE')
+                      setTurns([])
+                    })
+                  }
+                >
+                  <Trash2 size={19} />
+                </button>
+              </div>
+            </div>
+            <div className="messages">
+              {!turns.length && !pending && (
+                <div className="empty">
+                  <img src="/mark.svg" width={60} alt="" />
+                  <h2>What are you craving?</h2>
+                  <div className="chips">{suggestions}</div>
+                </div>
+              )}
+              {turns.map(({ input, reply }, i) => (
+                <div key={i}>
+                  <div className="bubble">{input}</div>
+                  {replyView(reply, i === turns.length - 1)}
+                </div>
+              ))}
+              {pending && (
+                <>
+                  <div className="bubble">{pending}</div>
+                  {toolLog(trace)}
+                  <p role="status">{stream || 'Genie is checking…'}</p>
+                </>
+              )}
+              <div ref={end} />
+            </div>
+            {composer}
+          </section>
+          <aside>
+            <h2>Your cart</h2>
+            {tray}
+          </aside>
+        </main>
+      ) : (
+        <main className="wrap">
+          <section className="hero">
+            <div className="heroArt" />
+            <div className="intro">
+              <h1>What are you craving?</h1>
+              <p>Tell Genie your mood, budget, or dietary preferences.</p>
+              {composer}
+              <div className="chips">{suggestions}</div>
+            </div>
+          </section>
+          <section className="discover">
+            <div className="between sectionHead">
+              <h2>
+                {filtered ? 'Matching dishes' : 'Genie’s picks'}{' '}
+                {!filtered && <Sparkles size={23} className="spark" fill="currentColor" />}
+              </h2>
+              <div className="row arrows">
+                <button
+                  aria-label="Previous dishes"
+                  onClick={() =>
+                    rail.current?.scrollBy({
+                      left: -rail.current.clientWidth * 0.8,
+                      behavior: 'smooth',
+                    })
+                  }
+                >
+                  <ChevronLeft />
+                </button>
+                <button
+                  aria-label="Next dishes"
+                  onClick={() =>
+                    rail.current?.scrollBy({
+                      left: rail.current.clientWidth * 0.8,
+                      behavior: 'smooth',
+                    })
+                  }
+                >
+                  <ChevronRight />
+                </button>
+              </div>
+              <div className="chips filters">
+                <button className="chip" aria-pressed={filtered} onClick={() => show('filters')}>
+                  <SlidersHorizontal size={16} />
+                  Filters
+                </button>
+                <button
+                  className="chip"
+                  aria-pressed={filters.diet === 'veg'}
+                  onClick={() =>
+                    setFilters({ ...filters, diet: filters.diet === 'veg' ? undefined : 'veg' })
+                  }
+                >
+                  <Leaf color="#288543" size={16} />
+                  Veg only
+                </button>
+                <button
+                  className="chip"
+                  aria-pressed={filters.max_price === 300}
+                  onClick={() =>
+                    setFilters({
+                      ...filters,
+                      max_price: filters.max_price === 300 ? undefined : 300,
+                    })
+                  }
+                >
+                  Under ₹300
+                </button>
+                <button
+                  className="chip"
+                  aria-pressed={!!filters.min_dish_rating}
+                  onClick={() =>
+                    setFilters({
+                      ...filters,
+                      min_dish_rating: filters.min_dish_rating ? undefined : 4.5,
+                    })
+                  }
+                >
+                  <Star size={15} fill="#f9ac12" color="#f9ac12" />
+                  4.5+
+                </button>
+                {filtered && (
+                  <button className="link" onClick={() => setFilters({})}>
+                    Reset
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="rail" ref={rail}>
+              {!catalog
+                ? Array.from({ length: 4 }, (_, i) => <div className="skeleton" key={i} />)
+                : picks.map(card)}
+            </div>
+            {catalog && !picks.length && (
+              <p className="empty">
+                No dishes match those filters. Try changing your budget or cuisine.
+              </p>
+            )}
+            <button className="see" onClick={() => show('all')}>
+              See all dishes
+              <ChevronRight size={17} />
+            </button>
+          </section>
+          <section>
+            <div className="between sectionHead">
+              <h2>Restaurants near you</h2>
+              <button className="link" onClick={() => show('restaurants')}>
+                View all <ChevronRight size={17} />
+              </button>
+            </div>
+            <div className="restGrid">
+              {restaurants.slice(0, 6).map((r) => (
+                <RestaurantRow key={r.id} r={r} open={openMenu} />
+              ))}
+            </div>
+          </section>
+          <footer className="between">
+            <small>Simulated orders · Illustrative food images</small>
+            <button onClick={() => show('saved')}>Saved dishes</button>
+            <button onClick={() => show('bench')}>Genie Bench</button>
+          </footer>
+        </main>
+      )}
+      {!!count && (!chat || window.innerWidth < 950) && (
+        <button className="floating" onClick={() => show('cart')}>
+          <ShoppingBag size={18} />
+          {count} in cart · ₹{cart?.total}
+          <ChevronRight size={18} />
+        </button>
+      )}
+      {panel && (
+        <Modal
+          key={panel}
+          title={panel === 'menu' ? menu?.restaurant.name || 'Menu' : titles[panel]}
+          wide={['all', 'saved', 'menu', 'bench', 'group'].includes(panel)}
+          close={close}
+        >
+          {panel === 'bench' && <Bench />}
+          {panel === 'login' && <Login profile={profile} error={notify} />}
+          {panel === 'profile' && (
+            <Preferences
+              member={member}
+              login={() => show('login')}
+              profile={profile}
+              save={save}
+            />
+          )}
+          {panel === 'filters' && (
+            <FilterForm
+              initial={filters}
+              apply={(f) => {
+                setFilters(f)
+                close()
+              }}
+            />
+          )}
+          {panel === 'cart' && tray}
+          {panel === 'orders' && (
+            <div className="stack">
+              {!orders.length && <p>No orders yet. Start with a dish you love.</p>}
+              {orders.map((o) => (
+                <div className="order stack" key={o.order_id}>
+                  <Tracker order={o} />
+                  <Receipt cart={o} />
+                  {['PLACED', 'ACCEPTED'].includes(o.status) && (
+                    <button className="link" onClick={() => cancel(o.order_id)}>
+                      Cancel order
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {panel === 'restaurants' && (
+            <div className="stack">
+              {restaurants.map((r) => (
+                <RestaurantRow key={r.id} r={r} open={openMenu} />
+              ))}
+            </div>
+          )}
+          {panel === 'saved' &&
+            (!saved.length ? (
+              <p>Tap the heart on a dish to save it for this visit.</p>
+            ) : (
+              <div className="grid">{saved.map(card)}</div>
+            ))}
+          {panel === 'all' && <div className="grid">{all.map(card)}</div>}
+          {panel === 'menu' && menu && (
+            <div className="stack">
+              <p>
+                {menu.restaurant.cuisine} · {menu.restaurant.is_open ? 'Open' : 'Closed'} ·{' '}
+                {menu.restaurant.open_hours} · ★ {menu.restaurant.rating}
+              </p>
+              {!menu.dishes.length && <p>No dishes fit your current preferences.</p>}
+              <div className="grid">{menu.dishes.map(card)}</div>
+            </div>
+          )}
+          {panel === 'group' && menu && (
+            <div className="stack">
+              <p>
+                Suggest dishes from {menu.restaurant.name}. The host reviews each suggestion before
+                checkout.
+              </p>
+              {menu.dishes.map((d) => (
+                <div key={d.id} className="between">
+                  <b>
+                    {d.name} · ₹{d.price}
+                  </b>
+                  <button
+                    className="outline"
+                    onClick={() =>
+                      safe(async () => {
+                        await api('propose', { key: groupKey, dish_id: d.id })
+                        notify('Sent to host')
+                      })
+                    }
+                  >
+                    Suggest
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {panel === 'detail' && item && (
+            <div className="stack">
+              <div className="image">
+                <Photo name={item.name} />
+              </div>
+              <div className="between">
+                <h3>
+                  <Veg item={item} /> {item.name}
+                </h3>
+                <Rating value={item.rating} />
+              </div>
+              <button
+                className="link"
+                onClick={() =>
+                  safe(async () => {
+                    setMenu(await api('menu', { restaurant_id: item.restaurant_id }))
+                    show('menu')
+                  })
+                }
+              >
+                {item.restaurant} · View menu <ChevronRight size={16} />
+              </button>
+              <p>
+                {item.veg_type} {item.jain_friendly ? '· Jain friendly' : ''} · Spice{' '}
+                {item.spice_level}/5 · {item.prep_minutes} min prep
+              </p>
+              <p>
+                {item.km} km away · {item.eta} min estimated delivery
+              </p>
+              <p>Listed allergens — {item.allergens.join(', ') || 'None listed'}</p>
+              <small>Ingredient lists and cross-contact information are unavailable.</small>
+              <div className="between">
+                <h2>₹{item.price}</h2>
+                <Stepper item={item} qty={qty(item)} edit={edit} />
+              </div>
+            </div>
+          )}
+          {msg && (
+            <div className="toast" role="status">
+              {msg}
+            </div>
+          )}
+        </Modal>
+      )}
+      {!panel && msg && (
+        <div className="toast" role="status">
+          {msg}
+        </div>
+      )}
+    </>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

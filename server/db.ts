@@ -1,12 +1,12 @@
-import {DatabaseSync,type SQLInputValue} from 'node:sqlite'
-import {mkdirSync} from 'node:fs'
-import {dirname} from 'node:path'
-import {createHash,randomBytes} from 'node:crypto'
-import type {Profile} from './schema.ts'
-import {fail} from './schema.ts'
-const file=process.env.DB_PATH||'var/twiggy.sqlite'
-mkdirSync(dirname(file),{recursive:true})
-export const db=new DatabaseSync(file)
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { createHash, randomBytes } from 'node:crypto'
+import type { Profile } from './schema.ts'
+import { fail } from './schema.ts'
+const file = process.env.DB_PATH || 'var/twiggy.sqlite'
+mkdirSync(dirname(file), { recursive: true })
+export const db = new DatabaseSync(file)
 db.exec(`
 PRAGMA busy_timeout=5000;
 PRAGMA journal_mode=WAL;
@@ -31,19 +31,28 @@ CREATE TABLE IF NOT EXISTS cases(run TEXT REFERENCES runs,id INTEGER,category TE
 CREATE INDEX IF NOT EXISTS case_filter ON cases(category,passed,failure);
 CREATE VIRTUAL TABLE IF NOT EXISTS case_text USING fts5(run UNINDEXED,id UNINDEXED,content);
 `)
-export const one=<T>(sql:string,...args:SQLInputValue[])=>db.prepare(sql).get(...args) as T|undefined
-export const all=<T>(sql:string,...args:SQLInputValue[])=>db.prepare(sql).all(...args) as T[]
-export const run=(sql:string,...args:SQLInputValue[])=>db.prepare(sql).run(...args)
-export function tx<T>(fn:()=>T):T{
- db.exec('BEGIN IMMEDIATE')
- try{const value=fn();db.exec('COMMIT');return value}catch(e){db.exec('ROLLBACK');throw e}
+export const one = <T>(sql: string, ...args: SQLInputValue[]) =>
+  db.prepare(sql).get(...args) as T | undefined
+export const all = <T>(sql: string, ...args: SQLInputValue[]) => db.prepare(sql).all(...args) as T[]
+export const run = (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).run(...args)
+export function tx<T>(fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const value = fn()
+    db.exec('COMMIT')
+    return value
+  } catch (e) {
+    db.exec('ROLLBACK')
+    throw e
+  }
 }
-export const random=()=>randomBytes(32).toString('base64url')
-export const hash=(s:string)=>createHash('sha256').update(s).digest('hex')
-export function log(event:string,fields:Record<string,unknown>={}){
- if(process.env.QUIET!=='1')console.log(JSON.stringify({time:new Date().toISOString(),event,...fields}))
+export const random = () => randomBytes(32).toString('base64url')
+export const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+export function log(event: string, fields: Record<string, unknown> = {}) {
+  if (process.env.QUIET !== '1')
+    console.log(JSON.stringify({ time: new Date().toISOString(), event, ...fields }))
 }
-export function user(uid:number):Profile{
- const row=one<{profile:string}>('SELECT profile FROM users WHERE id=?',uid)
- return row?JSON.parse(row.profile):fail('AUTH','Sign in again.',401)
+export function user(uid: number): Profile {
+  const row = one<{ profile: string }>('SELECT profile FROM users WHERE id=?', uid)
+  return row ? JSON.parse(row.profile) : fail('AUTH', 'Sign in again.', 401)
 }

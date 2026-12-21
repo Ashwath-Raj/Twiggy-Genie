@@ -1,133 +1,247 @@
-import {randomUUID} from 'node:crypto'
-import {z} from 'zod'
-import {all,run,one,user,tx,log,random,hash} from './db.ts'
-import {item,validate} from './catalogue.ts'
-import {edit,fail,type Profile} from './schema.ts'
-const version=(uid:number)=>one<{version:number}>('SELECT version FROM users WHERE id=?',uid)!.version
-export function changed(uid:number){
- run('UPDATE users SET version=version+1 WHERE id=?',uid)
- run('DELETE FROM confirmations WHERE uid=?',uid)
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { all, run, one, user, tx, log, random, hash } from './db.ts'
+import { item, validate } from './catalogue.ts'
+import { edit, fail, type Profile } from './schema.ts'
+const version = (uid: number) =>
+  one<{ version: number }>('SELECT version FROM users WHERE id=?', uid)!.version
+export function changed(uid: number) {
+  run('UPDATE users SET version=version+1 WHERE id=?', uid)
+  run('DELETE FROM confirmations WHERE uid=?', uid)
 }
-export function updateProfile(uid:number,p:Profile){
- return tx(()=>{
- run('UPDATE users SET profile=? WHERE id=?',JSON.stringify(p),uid)
- run('DELETE FROM dialogue WHERE uid=?',uid)
- changed(uid)
- // Clear any items invalidated by stricter policy or a new delivery city.
- const removed:string[]=[]
- for(const d of cart(uid).items){
- if(d.city!==p.city||d.blocked){run('DELETE FROM cart WHERE uid=? AND did=?',uid,d.id);removed.push(d.name)}
- }
- if(cart(uid).total>p.budget){removed.push(...cart(uid).items.map(d=>d.name));run('DELETE FROM cart WHERE uid=?',uid)}
- return {profile:p,removed}
- })
+export function updateProfile(uid: number, p: Profile) {
+  return tx(() => {
+    run('UPDATE users SET profile=? WHERE id=?', JSON.stringify(p), uid)
+    run('DELETE FROM dialogue WHERE uid=?', uid)
+    changed(uid)
+    // Clear any items invalidated by stricter policy or a new delivery city.
+    const removed: string[] = []
+    for (const d of cart(uid).items) {
+      if (d.city !== p.city || d.blocked) {
+        run('DELETE FROM cart WHERE uid=? AND did=?', uid, d.id)
+        removed.push(d.name)
+      }
+    }
+    if (cart(uid).total > p.budget) {
+      removed.push(...cart(uid).items.map((d) => d.name))
+      run('DELETE FROM cart WHERE uid=?', uid)
+    }
+    return { profile: p, removed }
+  })
 }
-export function cart(uid:number,strict=false){
- const p=user(uid)
- const items=all<{did:string,qty:number}>('SELECT did,qty FROM cart WHERE uid=? ORDER BY rowid',uid).map(({did,qty})=>{
- const d=item(did,p)
- let blocked:string|undefined
- try{validate(d,p)}catch(e){if(strict)throw e;blocked=(e as Error).message}
- return {...d,quantity:qty,subtotal:d.price*qty,blocked}
- })
- const total=items.reduce((s,i)=>s+i.subtotal,0)
- if(strict&&total>p.budget)fail('BUDGET','That would exceed your ₹'+p.budget+' budget. Reduce the quantity or edit your profile.')
- return {items,total,version:version(uid),eta:Math.max(0,...items.map(i=>i.eta)),delivery_fee:0,tax:0,destination:p.addresses[0]?.label??p.city+' centre',city:p.city}
+export function cart(uid: number, strict = false) {
+  const p = user(uid)
+  const items = all<{ did: string; qty: number }>(
+    'SELECT did,qty FROM cart WHERE uid=? ORDER BY rowid',
+    uid,
+  ).map(({ did, qty }) => {
+    const d = item(did, p)
+    let blocked: string | undefined
+    try {
+      validate(d, p)
+    } catch (e) {
+      if (strict) throw e
+      blocked = (e as Error).message
+    }
+    return { ...d, quantity: qty, subtotal: d.price * qty, blocked }
+  })
+  const total = items.reduce((s, i) => s + i.subtotal, 0)
+  if (strict && total > p.budget)
+    fail(
+      'BUDGET',
+      'That would exceed your ₹' + p.budget + ' budget. Reduce the quantity or edit your profile.',
+    )
+  return {
+    items,
+    total,
+    version: version(uid),
+    eta: Math.max(0, ...items.map((i) => i.eta)),
+    delivery_fee: 0,
+    tax: 0,
+    destination: p.addresses[0]?.label ?? p.city + ' centre',
+    city: p.city,
+  }
 }
-export type Cart=ReturnType<typeof cart>
-export function changeInTx(uid:number,input:z.infer<typeof edit>){
- const {dish_id:id,mode,quantity,replace_dish_id,max_total}=input
- if(!quantity&&mode!=='set')fail('QUANTITY','Choose at least one item.')
- if(replace_dish_id&&!run('DELETE FROM cart WHERE uid=? AND did=?',uid,replace_dish_id).changes)fail('STALE','The original item is no longer in the cart.')
- const prev=one<{qty:number}>('SELECT qty FROM cart WHERE uid=? AND did=?',uid,id)
- const qty=quantity+(mode==='add'?prev?.qty??0:0)
- if(qty>100)fail('QUANTITY','Maximum 100 per item.')
- if(!qty){
- if(!run('DELETE FROM cart WHERE uid=? AND did=?',uid,id).changes)fail('NOT_FOUND','Item not in cart.',404)
- }else{
- const p=user(uid),d=item(id,p)
- validate(d,p)
- if(cart(uid).items.some(i=>i.restaurant_id!==d.restaurant_id))fail('MIXED','One restaurant per order. Finish this cart or remove its items first.')
- run('INSERT INTO cart VALUES(?,?,?) ON CONFLICT(uid,did) DO UPDATE SET qty=excluded.qty',uid,id,qty)
- }
- changed(uid)
- const c=cart(uid,qty>0)
- if(max_total&&c.total>max_total)fail('BUDGET','The new total would exceed ₹'+max_total+'.')
- return c
+export type Cart = ReturnType<typeof cart>
+export function changeInTx(uid: number, input: z.infer<typeof edit>) {
+  const { dish_id: id, mode, quantity, replace_dish_id, max_total } = input
+  if (!quantity && mode !== 'set') fail('QUANTITY', 'Choose at least one item.')
+  if (
+    replace_dish_id &&
+    !run('DELETE FROM cart WHERE uid=? AND did=?', uid, replace_dish_id).changes
+  )
+    fail('STALE', 'The original item is no longer in the cart.')
+  const prev = one<{ qty: number }>('SELECT qty FROM cart WHERE uid=? AND did=?', uid, id)
+  const qty = quantity + (mode === 'add' ? (prev?.qty ?? 0) : 0)
+  if (qty > 100) fail('QUANTITY', 'Maximum 100 per item.')
+  if (!qty) {
+    if (!run('DELETE FROM cart WHERE uid=? AND did=?', uid, id).changes)
+      fail('NOT_FOUND', 'Item not in cart.', 404)
+  } else {
+    const p = user(uid),
+      d = item(id, p)
+    validate(d, p)
+    if (cart(uid).items.some((i) => i.restaurant_id !== d.restaurant_id))
+      fail('MIXED', 'One restaurant per order. Finish this cart or remove its items first.')
+    run(
+      'INSERT INTO cart VALUES(?,?,?) ON CONFLICT(uid,did) DO UPDATE SET qty=excluded.qty',
+      uid,
+      id,
+      qty,
+    )
+  }
+  changed(uid)
+  const c = cart(uid, qty > 0)
+  if (max_total && c.total > max_total)
+    fail('BUDGET', 'The new total would exceed ₹' + max_total + '.')
+  return c
 }
-export const change=(uid:number,input:z.infer<typeof edit>)=>tx(()=>{
- let result=changeInTx(uid,input)
- for(const extra of input.also??[])result=changeInTx(uid,{...extra,mode:'add',max_total:input.max_total})
- return result
+export const change = (uid: number, input: z.infer<typeof edit>) =>
+  tx(() => {
+    let result = changeInTx(uid, input)
+    for (const extra of input.also ?? [])
+      result = changeInTx(uid, { ...extra, mode: 'add', max_total: input.max_total })
+    return result
+  })
+const fingerprint = (uid: number, c: Cart) => hash(JSON.stringify([user(uid), c]))
+export const previewInput = z.strictObject({
+  renew_confirmation_id: z.string().min(32).max(100).optional(),
 })
-const fingerprint=(uid:number,c:Cart)=>hash(JSON.stringify([user(uid),c]))
-export const previewInput=z.strictObject({renew_confirmation_id:z.string().min(32).max(100).optional()})
-function check(uid:number,id:string,c:Cart){
- const row=one<{version:number,expires:number,renewed:number,fingerprint:string}>('SELECT * FROM confirmations WHERE uid=? AND hash=?',uid,hash(id))
- if(!row||row.expires<=Date.now()||row.version!==c.version||row.fingerprint!==fingerprint(uid,c))
- fail('INVALID_CONFIRMATION','Preview missing, changed, used or expired. Review the cart again.')
- return row
+function check(uid: number, id: string, c: Cart) {
+  const row = one<{ version: number; expires: number; renewed: number; fingerprint: string }>(
+    'SELECT * FROM confirmations WHERE uid=? AND hash=?',
+    uid,
+    hash(id),
+  )
+  if (
+    !row ||
+    row.expires <= Date.now() ||
+    row.version !== c.version ||
+    row.fingerprint !== fingerprint(uid, c)
+  )
+    fail(
+      'INVALID_CONFIRMATION',
+      'Preview missing, changed, used or expired. Review the cart again.',
+    )
+  return row
 }
-export function preview(uid:number,renew?:string){
- return tx(()=>{
- const c=cart(uid,true)
- if(!c.items.length)fail('EMPTY','Add a dish before checking out.')
- if(renew){
- const row=check(uid,renew,c)
- if(row.renewed||c.total<=2000)fail('INVALID_RENEWAL','Start a fresh preview.')
- }
- const confirmation_id=random(),expires_at=Date.now()+300000
- run('DELETE FROM confirmations WHERE uid=?',uid)
- run('INSERT INTO confirmations VALUES(?,?,?,?,?,?)',hash(confirmation_id),uid,c.version,fingerprint(uid,c),expires_at,Number(!!renew))
- log('preview',{uid,version:c.version,renewed:!!renew})
- return {...c,confirmation_id,expires_at,requires_renewal:c.total>2000&&!renew}
- })
+export function preview(uid: number, renew?: string) {
+  return tx(() => {
+    const c = cart(uid, true)
+    if (!c.items.length) fail('EMPTY', 'Add a dish before checking out.')
+    if (renew) {
+      const row = check(uid, renew, c)
+      if (row.renewed || c.total <= 2000) fail('INVALID_RENEWAL', 'Start a fresh preview.')
+    }
+    const confirmation_id = random(),
+      expires_at = Date.now() + 300000
+    run('DELETE FROM confirmations WHERE uid=?', uid)
+    run(
+      'INSERT INTO confirmations VALUES(?,?,?,?,?,?)',
+      hash(confirmation_id),
+      uid,
+      c.version,
+      fingerprint(uid, c),
+      expires_at,
+      Number(!!renew),
+    )
+    log('preview', { uid, version: c.version, renewed: !!renew })
+    return { ...c, confirmation_id, expires_at, requires_renewal: c.total > 2000 && !renew }
+  })
 }
-export const stages=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'] as const
-export type Order=Cart&{order_id:string,status:typeof stages[number]|'CANCELLED',created:number,simulated:true}
-export function placeOrder(uid:number,confirmation:string){
- const result=tx(()=>{
- const c=cart(uid,true),row=check(uid,confirmation,c)
- if(c.total>2000&&!row.renewed)fail('RENEW','Above ₹2,000. Ask again and call preview_order with renew_confirmation_id before final approval.')
- const id=randomUUID(),now=Date.now()
- if(!run('DELETE FROM confirmations WHERE uid=? AND hash=? AND expires>?',uid,hash(confirmation),now).changes)fail('EXPIRED','Preview expired.')
- run("INSERT INTO orders VALUES(?,?,?,'PLACED',?,?)",id,uid,JSON.stringify(c),now,hash(confirmation))
- run('DELETE FROM cart WHERE uid=?',uid)
- run('DELETE FROM invitations WHERE uid=?',uid)
- run('DELETE FROM proposals WHERE uid=?',uid)
- changed(uid)
- return {...c,order_id:id,status:'PLACED',created:now,simulated:true} satisfies Order
- })
- log('placed',{uid,order:result.order_id})
- return result
+export const stages = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'] as const
+export type Order = Cart & {
+  order_id: string
+  status: (typeof stages)[number] | 'CANCELLED'
+  created: number
+  simulated: true
 }
-type Row={id:string,receipt:string,status:Order['status'],created:number}
-function readOrder(uid:number,id:string):Order{
- const row=one<Row>('SELECT * FROM orders WHERE uid=? AND id=?',uid,id)
- if(!row)fail('NOT_FOUND','Order not found.',404)
- return {...JSON.parse(row.receipt),status:row.status,order_id:id,created:row.created,simulated:true}
+export function placeOrder(uid: number, confirmation: string) {
+  const result = tx(() => {
+    const c = cart(uid, true),
+      row = check(uid, confirmation, c)
+    if (c.total > 2000 && !row.renewed)
+      fail(
+        'RENEW',
+        'Above ₹2,000. Ask again and call preview_order with renew_confirmation_id before final approval.',
+      )
+    const id = randomUUID(),
+      now = Date.now()
+    if (
+      !run(
+        'DELETE FROM confirmations WHERE uid=? AND hash=? AND expires>?',
+        uid,
+        hash(confirmation),
+        now,
+      ).changes
+    )
+      fail('EXPIRED', 'Preview expired.')
+    run(
+      "INSERT INTO orders VALUES(?,?,?,'PLACED',?,?)",
+      id,
+      uid,
+      JSON.stringify(c),
+      now,
+      hash(confirmation),
+    )
+    run('DELETE FROM cart WHERE uid=?', uid)
+    run('DELETE FROM invitations WHERE uid=?', uid)
+    run('DELETE FROM proposals WHERE uid=?', uid)
+    changed(uid)
+    return { ...c, order_id: id, status: 'PLACED', created: now, simulated: true } satisfies Order
+  })
+  log('placed', { uid, order: result.order_id })
+  return result
 }
-export function transition(uid:number,id:string,from:Order['status'],to:Order['status']){
- if(from==='CANCELLED'||(to==='CANCELLED'?!['PLACED','ACCEPTED'].includes(from):stages[stages.indexOf(from)+1]!==to))fail('STATE','This order can no longer be changed.')
- if(!run('UPDATE orders SET status=? WHERE uid=? AND id=? AND status=?',to,uid,id,from).changes)fail('STALE','Refresh the order status.')
- log('transition',{uid,order:id,from,to})
+type Row = { id: string; receipt: string; status: Order['status']; created: number }
+function readOrder(uid: number, id: string): Order {
+  const row = one<Row>('SELECT * FROM orders WHERE uid=? AND id=?', uid, id)
+  if (!row) fail('NOT_FOUND', 'Order not found.', 404)
+  return {
+    ...JSON.parse(row.receipt),
+    status: row.status,
+    order_id: id,
+    created: row.created,
+    simulated: true,
+  }
 }
-const step=Math.max(1000,Number(process.env.STEP_MS)||30000)
-export function track(uid:number,id:string){
- const o=readOrder(uid,id)
- const target=Math.min(4,Math.floor((Date.now()-o.created)/step))
- while(o.status!=='CANCELLED'&&stages.indexOf(o.status)<target){
- const next=stages[stages.indexOf(o.status)+1]
- transition(uid,id,o.status,next);o.status=next
- }
- return o
+export function transition(uid: number, id: string, from: Order['status'], to: Order['status']) {
+  if (
+    from === 'CANCELLED' ||
+    (to === 'CANCELLED'
+      ? !['PLACED', 'ACCEPTED'].includes(from)
+      : stages[stages.indexOf(from) + 1] !== to)
+  )
+    fail('STATE', 'This order can no longer be changed.')
+  if (
+    !run('UPDATE orders SET status=? WHERE uid=? AND id=? AND status=?', to, uid, id, from).changes
+  )
+    fail('STALE', 'Refresh the order status.')
+  log('transition', { uid, order: id, from, to })
 }
-export function tick(){
- for(const r of all<{uid:number,id:string}>("SELECT uid,id FROM orders WHERE status NOT IN ('DELIVERED','CANCELLED')"))track(r.uid,r.id)
+const step = Math.max(1000, Number(process.env.STEP_MS) || 30000)
+export function track(uid: number, id: string) {
+  const o = readOrder(uid, id)
+  const target = Math.min(4, Math.floor((Date.now() - o.created) / step))
+  while (o.status !== 'CANCELLED' && stages.indexOf(o.status) < target) {
+    const next = stages[stages.indexOf(o.status) + 1]
+    transition(uid, id, o.status, next)
+    o.status = next
+  }
+  return o
 }
-export const history=(uid:number)=>all<{id:string}>('SELECT id FROM orders WHERE uid=? ORDER BY created DESC LIMIT 100',uid).map(o=>track(uid,o.id))
-export function cancel(uid:number,id:string){
- const o=track(uid,id)
- transition(uid,id,o.status,'CANCELLED')
- return readOrder(uid,id)
+export function tick() {
+  for (const r of all<{ uid: number; id: string }>(
+    "SELECT uid,id FROM orders WHERE status NOT IN ('DELIVERED','CANCELLED')",
+  ))
+    track(r.uid, r.id)
+}
+export const history = (uid: number) =>
+  all<{ id: string }>('SELECT id FROM orders WHERE uid=? ORDER BY created DESC LIMIT 100', uid).map(
+    (o) => track(uid, o.id),
+  )
+export function cancel(uid: number, id: string) {
+  const o = track(uid, id)
+  transition(uid, id, o.status, 'CANCELLED')
+  return readOrder(uid, id)
 }

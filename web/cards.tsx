@@ -1,42 +1,262 @@
-import React,{useEffect,useRef} from 'react'
-import {Clock3,Heart,Plus,Minus,Star,X,ChevronRight} from 'lucide-react'
-import type {Restaurant} from '../server/schema.ts'
-import type {Item} from '../server/catalogue.ts'
-import type {Cart,Order} from '../server/commerce.ts'
-const photos=['Hyderabadi Chicken Biryani','Paneer Butter Masala','Masala Dosa','Veg Hakka Noodles','Butter Chicken','Gulab Jamun','Paneer Biryani','Pani Puri','Quinoa Salad','Chilli Paneer','Idli Sambar','Chocolate Brownie','Vada Pav','Fried Rice','Prawn Curry','Chicken Kathi Roll',
-'Aloo Paratha','Bhel Puri','Chettinad Chicken','Chole Bhature','Crab Masala','Dabeli','Dal Makhani','Egg Biryani','Fish Fry','Fruit Custard','Grilled Chicken Bowl','Jeera Rice','Kadai Paneer','Kung Pao Chicken','Lemon Rice','Medu Vada',
-'Millet Khichdi','Mutton Biryani','Paneer Tikka Salad','Pav Bhaji','Peanut Chikki','Rasmalai','Rava Upma','Rogan Josh','Sprouts Chaat','Veg Dum Biryani','Veg Manchurian','Veg Thali','Egg Fried Rice','Schezwan Fried Rice','Mysore Masala Dosa']
-export function Photo({name}:{name:string}){
- const i=photos.findIndex(n=>name.startsWith(n))
- if(i===-1)return <span className="photo missing"/>
- return <span className="photo" style={{backgroundImage:'url(/food'+(Math.floor(i/16)+1)+'.webp)',backgroundPosition:(i%4*100/3)+'% '+(Math.floor(i%16/4)*100/3)+'%'}}/>
+import React, { useEffect, useRef } from 'react'
+import { Clock3, Heart, Plus, Minus, Star, X, ChevronRight } from 'lucide-react'
+import type { Restaurant } from '../server/schema.ts'
+import type { Item } from '../server/catalogue.ts'
+import type { Cart, Order } from '../server/commerce.ts'
+const photos = [
+  'Hyderabadi Chicken Biryani',
+  'Paneer Butter Masala',
+  'Masala Dosa',
+  'Veg Hakka Noodles',
+  'Butter Chicken',
+  'Gulab Jamun',
+  'Paneer Biryani',
+  'Pani Puri',
+  'Quinoa Salad',
+  'Chilli Paneer',
+  'Idli Sambar',
+  'Chocolate Brownie',
+  'Vada Pav',
+  'Fried Rice',
+  'Prawn Curry',
+  'Chicken Kathi Roll',
+  'Aloo Paratha',
+  'Bhel Puri',
+  'Chettinad Chicken',
+  'Chole Bhature',
+  'Crab Masala',
+  'Dabeli',
+  'Dal Makhani',
+  'Egg Biryani',
+  'Fish Fry',
+  'Fruit Custard',
+  'Grilled Chicken Bowl',
+  'Jeera Rice',
+  'Kadai Paneer',
+  'Kung Pao Chicken',
+  'Lemon Rice',
+  'Medu Vada',
+  'Millet Khichdi',
+  'Mutton Biryani',
+  'Paneer Tikka Salad',
+  'Pav Bhaji',
+  'Peanut Chikki',
+  'Rasmalai',
+  'Rava Upma',
+  'Rogan Josh',
+  'Sprouts Chaat',
+  'Veg Dum Biryani',
+  'Veg Manchurian',
+  'Veg Thali',
+  'Egg Fried Rice',
+  'Schezwan Fried Rice',
+  'Mysore Masala Dosa',
+]
+export function Photo({ name }: { name: string }) {
+  const i = photos.findIndex((n) => name.startsWith(n))
+  if (i === -1) return <span className="photo missing" />
+  return (
+    <span
+      className="photo"
+      style={{
+        backgroundImage: 'url(/food' + (Math.floor(i / 16) + 1) + '.webp)',
+        backgroundPosition: ((i % 4) * 100) / 3 + '% ' + (Math.floor((i % 16) / 4) * 100) / 3 + '%',
+      }}
+    />
+  )
 }
-export function Modal({title,close,children,wide=false}:{title:string,close:()=>void,children:React.ReactNode,wide?:boolean}){
- const ref=useRef<HTMLDialogElement>(null)
- useEffect(()=>{const dialog=ref.current!;dialog.showModal();return ()=>dialog.close()},[])
- return <dialog aria-label={title} className={wide?'wide':''} ref={ref} onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}><div className="inside"><div className="between title"><h2>{title}</h2><button className="icon" aria-label="Close" onClick={close}><X/></button></div>{children}</div></dialog>
+export function Modal({
+  title,
+  close,
+  children,
+  wide = false,
+}: {
+  title: string
+  close: () => void
+  children: React.ReactNode
+  wide?: boolean
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return (
+    <dialog
+      aria-label={title}
+      className={wide ? 'wide' : ''}
+      ref={ref}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <div className="inside">
+        <div className="between title">
+          <h2>{title}</h2>
+          <button className="icon" aria-label="Close" onClick={close}>
+            <X />
+          </button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  )
 }
-export function Veg({item:d}:{item:Item}){
- return <i title={d.veg_type} aria-label={d.veg_type} className={'veg '+d.veg_type}/>
+export function Veg({ item: d }: { item: Item }) {
+  return <i title={d.veg_type} aria-label={d.veg_type} className={'veg ' + d.veg_type} />
 }
-export function Rating({value}:{value:number}){return <span className="rating"><Star fill="currentColor" size={13}/>{value.toFixed(1)}</span>}
-export function Stepper({item,qty,edit}:{item:Item,qty:number,edit:(d:Item,n:number)=>void}){
- return qty?<div className="step"><button aria-label={'Decrease '+item.name} onClick={()=>edit(item,qty-1)}><Minus size={17}/></button>{qty}<button aria-label={'Increase '+item.name} onClick={()=>edit(item,qty+1)}><Plus size={17}/></button></div>:<button className="add" disabled={!item.is_open||!item.available} onClick={()=>edit(item,1)}>Add <Plus size={17} strokeWidth={2.5}/></button>
+export function Rating({ value }: { value: number }) {
+  return (
+    <span className="rating">
+      <Star fill="currentColor" size={13} />
+      {value.toFixed(1)}
+    </span>
+  )
 }
-type DishProps={item:Item,qty:number,edit:(d:Item,n:number)=>void,open:(d:Item)=>void,heart:()=>void,saved:boolean}
-export function DishCard({item:d,qty,edit,open,heart,saved}:DishProps){
- const [base,portion]=d.name.split(/ (?=\((?:Large|Regular|Special|Combo)\)$)/)
- return <article className="dish"><div className="image"><button className="photoBtn" aria-label={'Details for '+d.name} onClick={()=>open(d)}><Photo name={d.name}/></button><button className={'heart '+(saved?'saved':'')} aria-label={(saved?'Unsave ':'Save ')+d.name} aria-pressed={saved} onClick={heart}><Heart size={19} fill={saved?'currentColor':'none'}/></button><span className="time"><Clock3 size={13}/>{d.eta} min</span></div>
- <div className="dishText"><div className="between"><button className="dishTitle" title={d.name} onClick={()=>open(d)}><Veg item={d}/><strong>{base}</strong></button><Rating value={d.rating}/></div>
- <p>{d.restaurant}{portion?" · "+portion.slice(1,-1):""}</p><div className="between"><b>₹{d.price}</b><Stepper item={d} qty={qty} edit={edit}/></div></div></article>
+export function Stepper({
+  item,
+  qty,
+  edit,
+}: {
+  item: Item
+  qty: number
+  edit: (d: Item, n: number) => void
+}) {
+  return qty ? (
+    <div className="step">
+      <button aria-label={'Decrease ' + item.name} onClick={() => edit(item, qty - 1)}>
+        <Minus size={17} />
+      </button>
+      {qty}
+      <button aria-label={'Increase ' + item.name} onClick={() => edit(item, qty + 1)}>
+        <Plus size={17} />
+      </button>
+    </div>
+  ) : (
+    <button
+      className="add"
+      disabled={!item.is_open || !item.available}
+      onClick={() => edit(item, 1)}
+    >
+      Add <Plus size={17} strokeWidth={2.5} />
+    </button>
+  )
 }
-export function RestaurantRow({r,open}:{r:Restaurant&{eta?:number|null},open:(r:Restaurant)=>void}){
- return <button className="restRow" onClick={()=>open(r)}><div><strong>{r.name}</strong><small>{r.cuisine} · {r.is_open?(r.eta?'from '+r.eta+' min':r.open_hours):'Closed'}</small></div><Rating value={r.rating}/><ChevronRight size={17}/></button>
+type DishProps = {
+  item: Item
+  qty: number
+  edit: (d: Item, n: number) => void
+  open: (d: Item) => void
+  heart: () => void
+  saved: boolean
 }
-export function Receipt({cart,edit}:{cart:Cart,edit?:(d:Item,n:number)=>void}){
- return <div className="receipt"><strong>{cart.items[0]?.restaurant}</strong>{cart.items.map(i=><div key={i.id} className="line"><div className="thumb"><Photo name={i.name}/></div><div className="grow"><b>{i.name}</b><small>{i.blocked||i.quantity+' × ₹'+i.price}</small></div>{edit?<Stepper item={i} qty={i.quantity} edit={edit}/>:<b>₹{i.subtotal}</b>}</div>)}<div className="between total"><strong>Total</strong><strong>₹{cart.total}</strong></div><small>To {cart.destination} · {cart.eta} min estimate · No extra fees</small></div>
+export function DishCard({ item: d, qty, edit, open, heart, saved }: DishProps) {
+  const [base, portion] = d.name.split(/ (?=\((?:Large|Regular|Special|Combo)\)$)/)
+  return (
+    <article className="dish">
+      <div className="image">
+        <button className="photoBtn" aria-label={'Details for ' + d.name} onClick={() => open(d)}>
+          <Photo name={d.name} />
+        </button>
+        <button
+          className={'heart ' + (saved ? 'saved' : '')}
+          aria-label={(saved ? 'Unsave ' : 'Save ') + d.name}
+          aria-pressed={saved}
+          onClick={heart}
+        >
+          <Heart size={19} fill={saved ? 'currentColor' : 'none'} />
+        </button>
+        <span className="time">
+          <Clock3 size={13} />
+          {d.eta} min
+        </span>
+      </div>
+      <div className="dishText">
+        <div className="between">
+          <button className="dishTitle" title={d.name} onClick={() => open(d)}>
+            <Veg item={d} />
+            <strong>{base}</strong>
+          </button>
+          <Rating value={d.rating} />
+        </div>
+        <p>
+          {d.restaurant}
+          {portion ? ' · ' + portion.slice(1, -1) : ''}
+        </p>
+        <div className="between">
+          <b>₹{d.price}</b>
+          <Stepper item={d} qty={qty} edit={edit} />
+        </div>
+      </div>
+    </article>
+  )
 }
-const stages=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED']
-export function Tracker({order:o}:{order:Order}){
- return <div className="tracker"><div className="between"><strong>{o.status.toLowerCase().replaceAll('_',' ')}</strong><small>Simulated delivery</small></div>{o.status!=='CANCELLED'&&<div className="steps">{stages.map((s,i)=><i className={i<=stages.indexOf(o.status)?'active':''} key={s}/>)}</div>}<small>#{o.order_id.slice(0,8)} · {new Date(o.created).toLocaleString()}</small></div>
+export function RestaurantRow({
+  r,
+  open,
+}: {
+  r: Restaurant & { eta?: number | null }
+  open: (r: Restaurant) => void
+}) {
+  return (
+    <button className="restRow" onClick={() => open(r)}>
+      <div>
+        <strong>{r.name}</strong>
+        <small>
+          {r.cuisine} · {r.is_open ? (r.eta ? 'from ' + r.eta + ' min' : r.open_hours) : 'Closed'}
+        </small>
+      </div>
+      <Rating value={r.rating} />
+      <ChevronRight size={17} />
+    </button>
+  )
+}
+export function Receipt({ cart, edit }: { cart: Cart; edit?: (d: Item, n: number) => void }) {
+  return (
+    <div className="receipt">
+      <strong>{cart.items[0]?.restaurant}</strong>
+      {cart.items.map((i) => (
+        <div key={i.id} className="line">
+          <div className="thumb">
+            <Photo name={i.name} />
+          </div>
+          <div className="grow">
+            <b>{i.name}</b>
+            <small>{i.blocked || i.quantity + ' × ₹' + i.price}</small>
+          </div>
+          {edit ? <Stepper item={i} qty={i.quantity} edit={edit} /> : <b>₹{i.subtotal}</b>}
+        </div>
+      ))}
+      <div className="between total">
+        <strong>Total</strong>
+        <strong>₹{cart.total}</strong>
+      </div>
+      <small>
+        To {cart.destination} · {cart.eta} min estimate · No extra fees
+      </small>
+    </div>
+  )
+}
+const stages = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
+export function Tracker({ order: o }: { order: Order }) {
+  return (
+    <div className="tracker">
+      <div className="between">
+        <strong>{o.status.toLowerCase().replaceAll('_', ' ')}</strong>
+        <small>Simulated delivery</small>
+      </div>
+      {o.status !== 'CANCELLED' && (
+        <div className="steps">
+          {stages.map((s, i) => (
+            <i className={i <= stages.indexOf(o.status) ? 'active' : ''} key={s} />
+          ))}
+        </div>
+      )}
+      <small>
+        #{o.order_id.slice(0, 8)} · {new Date(o.created).toLocaleString()}
+      </small>
+    </div>
+  )
 }

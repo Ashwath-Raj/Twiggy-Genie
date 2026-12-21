@@ -1,54 +1,112 @@
-import type {Request,Response} from 'express'
-import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
-import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import {Client} from '@modelcontextprotocol/sdk/client/index.js'
-import {StreamableHTTPClientTransport} from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import {z} from 'zod'
-import {edit,filters,rid,orderRef,place,errorResult} from './schema.ts'
-import {search,menu} from './catalogue.ts'
-import {cart,change,preview,previewInput,placeOrder,track,cancel} from './commerce.ts'
-import {log} from './db.ts'
-function define<S extends z.ZodObject,R extends Record<string,unknown>>(description:string,schema:S,execute:(uid:number,input:z.output<S>)=>R){
- return {description,schema,invoke:(uid:number,args:unknown)=>execute(uid,schema.parse(args))}
+import type { Request, Response } from 'express'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { z } from 'zod'
+import { edit, filters, rid, orderRef, place, errorResult } from './schema.ts'
+import { search, menu } from './catalogue.ts'
+import { cart, change, preview, previewInput, placeOrder, track, cancel } from './commerce.ts'
+import { log } from './db.ts'
+function define<S extends z.ZodObject, R extends Record<string, unknown>>(
+  description: string,
+  schema: S,
+  execute: (uid: number, input: z.output<S>) => R,
+) {
+  return {
+    description,
+    schema,
+    invoke: (uid: number, args: unknown) => execute(uid, schema.parse(args)),
+  }
 }
-export const tools={
- search_restaurants:define('Find matching restaurants and eligible dishes in the delivery city. Prices in INR, times in minutes. Use open_only false to include closed restaurants.',filters,search),
- get_menu:define('Get restaurant details and dishes with dietary and budget filters.',filters.extend({restaurant_id:rid}),menu),
- add_to_cart:define('Add units, set an absolute quantity with mode set (zero removes), or atomically substitute using replace_dish_id. Optional also lines are added in the same transaction.',edit,change),
- view_cart:define('Read the current cart with server totals and ETA.',z.strictObject({}),cartView),
- preview_order:define('Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.',previewInput,(u,a)=>preview(u,a.renew_confirmation_id)),
- place_order:define('Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once.',place,(u,a)=>placeOrder(u,a.confirmation_id)),
- track_order:define('Read the current simulated status of your order.',orderRef,(u,a)=>track(u,a.order_id)),
- cancel_order:define('Cancel your PLACED or ACCEPTED order after explicit approval.',orderRef,(u,a)=>cancel(u,a.order_id))
+export const tools = {
+  search_restaurants: define(
+    'Find matching restaurants and eligible dishes in the delivery city. Prices in INR, times in minutes. Use open_only false to include closed restaurants.',
+    filters,
+    search,
+  ),
+  get_menu: define(
+    'Get restaurant details and dishes with dietary and budget filters.',
+    filters.extend({ restaurant_id: rid }),
+    menu,
+  ),
+  add_to_cart: define(
+    'Add units, set an absolute quantity with mode set (zero removes), or atomically substitute using replace_dish_id. Optional also lines are added in the same transaction.',
+    edit,
+    change,
+  ),
+  view_cart: define(
+    'Read the current cart with server totals and ETA.',
+    z.strictObject({}),
+    cartView,
+  ),
+  preview_order: define(
+    'Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.',
+    previewInput,
+    (u, a) => preview(u, a.renew_confirmation_id),
+  ),
+  place_order: define(
+    'Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once.',
+    place,
+    (u, a) => placeOrder(u, a.confirmation_id),
+  ),
+  track_order: define('Read the current simulated status of your order.', orderRef, (u, a) =>
+    track(u, a.order_id),
+  ),
+  cancel_order: define(
+    'Cancel your PLACED or ACCEPTED order after explicit approval.',
+    orderRef,
+    (u, a) => cancel(u, a.order_id),
+  ),
 }
-function cartView(uid:number){return cart(uid)}
-export type Tool=keyof typeof tools
-export type Output<K extends Tool>=ReturnType<typeof tools[K]['invoke']>
-export async function serveMcp(req:Request,res:Response){
- const uid:number=res.locals.uid
- const server=new McpServer({name:'twiggy-genie',version:'1.0.0'})
- for(const [name,tool] of Object.entries(tools)){
- server.registerTool(name,{description:tool.description,inputSchema:tool.schema as z.ZodObject},async (args:unknown)=>{
- const start=performance.now()
- try{
- const result=tool.invoke(uid,args)
- log('tool',{uid,name,ok:true,ms:performance.now()-start})
- return {structuredContent:result,content:[{type:'text' as const,text:JSON.stringify(result)}]}
- }catch(e){
- const error=errorResult(e)
- log('tool',{uid,name,ok:false,code:error.code})
- return {isError:true,structuredContent:{error},content:[{type:'text' as const,text:JSON.stringify({error})}]}
- }
- })
- }
- const transport=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true})
- res.on('close',()=>{void server.close()})
- await server.connect(transport)
- await transport.handleRequest(req,res,req.body)
+function cartView(uid: number) {
+  return cart(uid)
 }
-export async function connect(base:string,token:string){
- const client=new Client({name:'genie-web-agent',version:'1.0.0'})
- const transport=new StreamableHTTPClientTransport(new URL('/mcp',base),{requestInit:{headers:{Authorization:'Bearer '+token}}})
- await client.connect(transport,{timeout:5000})
- return client
+export type Tool = keyof typeof tools
+export type Output<K extends Tool> = ReturnType<(typeof tools)[K]['invoke']>
+export async function serveMcp(req: Request, res: Response) {
+  const uid: number = res.locals.uid
+  const server = new McpServer({ name: 'twiggy-genie', version: '1.0.0' })
+  for (const [name, tool] of Object.entries(tools)) {
+    server.registerTool(
+      name,
+      { description: tool.description, inputSchema: tool.schema as z.ZodObject },
+      async (args: unknown) => {
+        const start = performance.now()
+        try {
+          const result = tool.invoke(uid, args)
+          log('tool', { uid, name, ok: true, ms: performance.now() - start })
+          return {
+            structuredContent: result,
+            content: [{ type: 'text' as const, text: JSON.stringify(result) }],
+          }
+        } catch (e) {
+          const error = errorResult(e)
+          log('tool', { uid, name, ok: false, code: error.code })
+          return {
+            isError: true,
+            structuredContent: { error },
+            content: [{ type: 'text' as const, text: JSON.stringify({ error }) }],
+          }
+        }
+      },
+    )
+  }
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  })
+  res.on('close', () => {
+    void server.close()
+  })
+  await server.connect(transport)
+  await transport.handleRequest(req, res, req.body)
+}
+export async function connect(base: string, token: string) {
+  const client = new Client({ name: 'genie-web-agent', version: '1.0.0' })
+  const transport = new StreamableHTTPClientTransport(new URL('/mcp', base), {
+    requestInit: { headers: { Authorization: 'Bearer ' + token } },
+  })
+  await client.connect(transport, { timeout: 5000 })
+  return client
 }
