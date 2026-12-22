@@ -183,7 +183,7 @@ export async function chat(req: Request, res: Response) {
           )
         if (plan.unsupportedCity)
           return ask('I can only deliver in your saved city. Which supported city should I use?')
-        if (input.dietChange)
+        if (input.dietChange && intent !== 'remove')
           return {
             kind: 'cart',
             cart: await call('view_cart', {}),

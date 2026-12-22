@@ -49,10 +49,13 @@ export function declaration(input: string) {
     /\b(?:change|switch|set|make) (?:my |the |this )?(?:order|diet|cart)(?: to)? (?:vegetarian|veg|jain|eggetarian)(?: only)?\b/i.test(
       t,
     )
-  const relax =
+  // Keep a cart edit in one clause from cancelling a restriction in the next.
+  const clauses = t.split(/\s+(?:and|then|but)\s+|[,;.]/)
+  const relax = clauses.some((clause) =>
     /\b(?:forget|drop|remove|relax|lift|ignore|allow|skip|undo|cancel|clear)\b.{0,36}\b(?:diet|restrictions?|allerg\w*|no [a-z]+|limits?|budget|exclusions?|vegetarian|jain|peanuts?|dairy|eggs?|milk|nuts?|gluten|soy|shellfish)\b|\b(?:no longer|not) (?:allergic|vegetarian|jain|veg)|\b(?:peanuts?|dairy|eggs?|nuts?|milk|gluten|soy|shellfish) (?:are |is )?(?:fine|ok|allowed|okay)\b/.test(
-      t,
-    )
+      clause,
+    ),
+  )
   const unresolved =
     !relax &&
     ((avoid.size > 0 && new RegExp('\\b(?:' + label + ')\\b').test(stripped)) ||
@@ -76,7 +79,7 @@ export function declaration(input: string) {
   const budget = money ? Number(money[1].replaceAll(',', '')) : undefined
   const restrictions: Restrictions = {
     allergens: [...avoid],
-    diet: relax ? undefined : diet,
+    diet: relax && !dietChange ? undefined : diet,
     budget,
     unresolved,
   }

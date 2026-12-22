@@ -464,3 +464,17 @@ test('A spending ceiling preserves empty and populated carts', async () => {
     assert.equal((await cart(t)).limits.budget, 300)
   }
 })
+
+test('Removing a dish and tightening diet in one turn persists both decisions', async () => {
+  for (const diet of ['vegetarian', 'Jain']) {
+    const token = await guest()
+    await add(token, 'D0014')
+    const previous = await preview(token)
+    await chat(token, 'Remove the chicken and make my order ' + diet)
+    const current = await cart(token)
+    assert.equal(current.limits.diet, diet === 'Jain' ? 'jain' : 'veg')
+    assert.equal(current.items.length, 0)
+    await place(token, previous)
+    await none(token)
+  }
+})
