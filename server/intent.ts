@@ -100,7 +100,8 @@ export async function interpret(text: string, prior: Filters) {
   else if (/^(please )?(make (that|it)|set( it)? to)\b/.test(t))
     intent = qtyMatch ? 'quantity' : 'clarify'
   else if (
-    /\b(add|order|get me|mangao|lao)\b/.test(t) ||
+    /\b(add|get me|mangao|lao)\b/.test(t) ||
+    /^(?:(?:please|genie|can you|could you|i want to|i would like to)\s+)*order\b/.test(t) ||
     ordinal >= 0 ||
     /\bfor (two|three|four|\d+)\b/.test(t)
   )

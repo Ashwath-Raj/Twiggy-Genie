@@ -424,3 +424,43 @@ test('C10 · selecting again and changing restaurants keep the original limits',
   }
   assert.equal((await cart(t)).limits.budget, 300)
 })
+
+test('Compound declarations protect persisted orders and later MCP operations', async () => {
+  for (const join of ['and to', 'as well as', 'plus']) {
+    const t = await guest()
+    await chat(t, 'I am allergic to dairy ' + join + ' peanuts.')
+    assert.deepEqual((await cart(t)).limits.allergens, ['dairy', 'peanut'])
+    await chat(t, 'Order lemon rice')
+    await none(t)
+    assert.ok(!(await cart(t)).items.some((i) => i.allergens.includes('peanut')))
+  }
+  assert.equal(declaration('I am allergic to dairy and lupin').restrictions.unresolved, true)
+})
+test('Diet change reconciles existing chicken and revokes its preview', async () => {
+  for (const diet of ['vegetarian', 'Jain']) {
+    const t = await guest()
+    await add(t, 'D0014')
+    const ticket = await preview(t)
+    await chat(t, 'Change my order to ' + diet)
+    assert.equal((await cart(t)).limits.diet, diet === 'Jain' ? 'jain' : 'veg')
+    assert.ok((await cart(t)).blocked)
+    await place(t, ticket)
+    await none(t)
+  }
+})
+test('A spending ceiling preserves empty and populated carts', async () => {
+  for (const populated of [false, true]) {
+    const t = await guest()
+    if (populated) await add(t, 'D0014')
+    const before = (await cart(t)).items
+    for (const instruction of ['Keep this order under ₹450', 'Keep the entire order under ₹300']) {
+      await chat(t, instruction)
+      assert.deepEqual(
+        (await cart(t)).items.map((i) => [i.id, i.quantity]),
+        before.map((i) => [i.id, i.quantity]),
+      )
+      await none(t)
+    }
+    assert.equal((await cart(t)).limits.budget, 300)
+  }
+})

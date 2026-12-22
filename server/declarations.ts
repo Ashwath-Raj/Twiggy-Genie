@@ -27,7 +27,7 @@ const names: Record<string, Allergen[]> = {
 const label = Object.keys(names)
   .sort((a, b) => b.length - a.length)
   .join('|')
-const sep = '(?:\\s*,\\s*(?:(?:and|or)\\s+)?|\\s+(?:and|or)\\s+|\\s*[&/]\\s*)'
+const sep = String.raw`(?:\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or|as well as|plus)\s+|\s*[&/]\s*)(?:to\s+)?`
 const list = '(?:' + label + ')\\b(?:' + sep + '(?:' + label + ')\\b)*'
 const prefix =
   '\\b(?:no|without|avoid|exclude|excluding|allerg(?:ic|y|ies) to|intolerant to|cannot eat|can.t eat|free of|free from)\\s+'
@@ -43,15 +43,23 @@ export function declaration(input: string) {
   const stripped = t.replace(declarations, (_, a: string, b: string) => {
     for (const name of (a ?? b).split(new RegExp(sep)))
       for (const k of names[name.trim()] ?? []) avoid.add(k)
-    return ' '
+    return ' @parsed@ '
   })
+  const dietChange =
+    /\b(?:change|switch|set|make) (?:my |the |this )?(?:order|diet|cart)(?: to)? (?:vegetarian|veg|jain|eggetarian)(?: only)?\b/i.test(
+      t,
+    )
   const relax =
-    /\b(?:forget|drop|remove|relax|lift|change|ignore|allow|skip|undo|cancel|clear)\b.{0,36}\b(?:diet|restrictions?|allerg\w*|no [a-z]+|limits?|budget|exclusions?|vegetarian|jain|peanuts?|dairy|eggs?|milk|nuts?|gluten|soy|shellfish)\b|\b(?:no longer|not) (?:allergic|vegetarian|jain|veg)|\b(?:peanuts?|dairy|eggs?|nuts?|milk|gluten|soy|shellfish) (?:are |is )?(?:fine|ok|allowed|okay)\b/.test(
+    /\b(?:forget|drop|remove|relax|lift|ignore|allow|skip|undo|cancel|clear)\b.{0,36}\b(?:diet|restrictions?|allerg\w*|no [a-z]+|limits?|budget|exclusions?|vegetarian|jain|peanuts?|dairy|eggs?|milk|nuts?|gluten|soy|shellfish)\b|\b(?:no longer|not) (?:allergic|vegetarian|jain|veg)|\b(?:peanuts?|dairy|eggs?|nuts?|milk|gluten|soy|shellfish) (?:are |is )?(?:fine|ok|allowed|okay)\b/.test(
       t,
     )
   const unresolved =
     !relax &&
-    ((avoid.size > 0 && /\b(?:sesame|mustard|wheat|celery|seafood|fish)\b/.test(stripped)) ||
+    ((avoid.size > 0 && new RegExp('\\b(?:' + label + ')\\b').test(stripped)) ||
+      /@parsed@\s*(?:as well as|and|or|plus|except|including|along with|,|&|\/)\s*(?!(?:order|find|show|add|make|vegetarian|jain|under|please|i)\b)[a-z]/i.test(
+        stripped,
+      ) ||
+      (avoid.size > 0 && /\b(?:sesame|mustard|wheat|celery|seafood|fish)\b/.test(stripped)) ||
       /\b(?:vegan|allerg(?:ic|y|ies)|intoleran(?:t|ce)|sesame.free)\b/.test(stripped) ||
       /\b(?:no|without|avoid|exclude) (?:sesame|mustard|wheat|celery|fish|seafood)\b/.test(t))
   const diet: Restrictions['diet'] = /\bjain\b/.test(t)
@@ -72,5 +80,10 @@ export function declaration(input: string) {
     budget,
     unresolved,
   }
-  return { restrictions, relax, declared: !!(diet || avoid.size || money || unresolved) }
+  return {
+    restrictions,
+    relax,
+    dietChange,
+    declared: !!(diet || avoid.size || money || unresolved),
+  }
 }

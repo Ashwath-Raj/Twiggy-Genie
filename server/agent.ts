@@ -183,6 +183,29 @@ export async function chat(req: Request, res: Response) {
           )
         if (plan.unsupportedCity)
           return ask('I can only deliver in your saved city. Which supported city should I use?')
+        if (input.dietChange)
+          return {
+            kind: 'cart',
+            cart: await call('view_cart', {}),
+            text: 'Your current dietary limits apply to this cart. Remove any conflicting items before checkout.',
+          }
+        const selectionRequest =
+          /\b(?:add|buy|get me|mangao|lao)\b|^(?:please )?order\s+(?!budget\b|limit\b|cap\b|total\b)/i.test(
+            text.trim(),
+          )
+        if (
+          input.restrictions.budget !== undefined &&
+          ((intent === 'select' && !selectionRequest && !query) ||
+            (/^(?:please )?(?:keep|set|limit|cap|budget|my budget|my order|this order|the order|under|below|at most|no more than|i can spend)\b/i.test(
+              text.trim(),
+            ) &&
+              !/\b(?:add|buy|find|show|recommend|get me|order (?:a|some|me))\b/i.test(text)))
+        )
+          return {
+            kind: 'cart',
+            cart: await call('view_cart', {}),
+            text: 'Your spending limit applies to this cart.',
+          }
         if (input.declared && intent === 'clarify')
           return ask('I saved your order restrictions. What would you like to find?')
       }
