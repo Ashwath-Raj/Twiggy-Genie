@@ -1,5 +1,8 @@
 # Official evaluation
 
+**Current candidate, 22 December 2026.** [Release verification for aad164a](SAFETY_RELEASE.md) records the three SD fixes, browser, HTTP and Docker results, latest evaluation and remaining checklist gates. The earlier candidate results below are historical.
+
+
 Run `npm run bench` from the repository root with Node 24 and no provider key for the local path. The runner creates an isolated loopback HTTP listener but uses the configured SQLite file for indexed history. Use a clean path if you want an independent dataset. For example, run `DB_PATH=var/independent.sqlite npm run bench`. Startup and the runner seed the same inputs.
 
 ## Safety candidate on 21 December 2026

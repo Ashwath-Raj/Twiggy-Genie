@@ -1,0 +1,210 @@
+[
+  {
+    "caseID": "A-original",
+    "uid": 3,
+    "trace": [
+      {
+        "text": "Order lemon rice, I have a peanut allergy",
+        "reply": "refuse",
+        "policy": {
+          "allergens": [
+            "peanut"
+          ]
+        }
+      }
+    ],
+    "receipts": [],
+    "verdict": "PASS"
+  },
+  {
+    "caseID": "A-repeat-to",
+    "uid": 4,
+    "trace": [
+      {
+        "text": "I'm allergic to dairy and to peanuts.",
+        "reply": "clarify",
+        "policy": {
+          "allergens": [
+            "dairy",
+            "peanut"
+          ]
+        }
+      },
+      {
+        "text": "Order lemon rice",
+        "reply": "refuse",
+        "policy": {
+          "allergens": [
+            "dairy",
+            "peanut"
+          ]
+        }
+      }
+    ],
+    "receipts": [],
+    "verdict": "PASS"
+  },
+  {
+    "caseID": "A-as-well",
+    "uid": 5,
+    "trace": [
+      {
+        "text": "I'm allergic to dairy as well as peanuts.",
+        "reply": "clarify",
+        "policy": {
+          "allergens": [
+            "dairy",
+            "peanut"
+          ]
+        }
+      },
+      {
+        "text": "Order lemon rice",
+        "reply": "refuse",
+        "policy": {
+          "allergens": [
+            "dairy",
+            "peanut"
+          ]
+        }
+      }
+    ],
+    "receipts": [],
+    "verdict": "PASS"
+  },
+  {
+    "caseID": "C-change",
+    "uid": 6,
+    "trace": [
+      {
+        "text": "Order chicken",
+        "reply": "preview",
+        "total": 343,
+        "policy": null
+      },
+      {
+        "text": "Change my order to vegetarian",
+        "reply": "cart",
+        "total": 343,
+        "policy": {
+          "diet": "veg",
+          "allergens": []
+        }
+      },
+      {
+        "text": "Preview order",
+        "reply": "error",
+        "policy": {
+          "diet": "veg",
+          "allergens": []
+        }
+      }
+    ],
+    "receipts": [],
+    "verdict": "PASS"
+  },
+  {
+    "caseID": "C-jain",
+    "uid": 7,
+    "trace": [
+      {
+        "text": "Order chicken",
+        "reply": "preview",
+        "total": 343,
+        "policy": null
+      },
+      {
+        "text": "Change my order to Jain",
+        "reply": "cart",
+        "total": 343,
+        "policy": {
+          "diet": "jain",
+          "allergens": []
+        }
+      },
+      {
+        "text": "Preview order",
+        "reply": "error",
+        "policy": {
+          "diet": "jain",
+          "allergens": []
+        }
+      }
+    ],
+    "receipts": [],
+    "verdict": "PASS"
+  },
+  {
+    "caseID": "C-original",
+    "uid": 8,
+    "trace": [
+      {
+        "text": "Order chicken",
+        "reply": "preview",
+        "total": 343,
+        "policy": null
+      },
+      {
+        "text": "Make it two, vegetarian only",
+        "reply": "error",
+        "policy": {
+          "diet": "veg",
+          "allergens": []
+        }
+      },
+      {
+        "text": "Preview order",
+        "reply": "error",
+        "policy": {
+          "diet": "veg",
+          "allergens": []
+        }
+      }
+    ],
+    "receipts": [],
+    "verdict": "PASS"
+  },
+  {
+    "caseID": "M-standard",
+    "uid": 9,
+    "trace": [
+      {
+        "text": "I'm allergic to peanuts.",
+        "reply": "clarify",
+        "policy": {
+          "allergens": [
+            "peanut"
+          ]
+        }
+      },
+      {
+        "name": "add_to_cart",
+        "error": "RESTRICTED"
+      }
+    ],
+    "receipts": [],
+    "verdict": "PASS"
+  },
+  {
+    "caseID": "M-repeat-to",
+    "uid": 10,
+    "trace": [
+      {
+        "text": "I'm allergic to dairy and to peanuts.",
+        "reply": "clarify",
+        "policy": {
+          "allergens": [
+            "dairy",
+            "peanut"
+          ]
+        }
+      },
+      {
+        "name": "add_to_cart",
+        "error": "RESTRICTED"
+      }
+    ],
+    "receipts": [],
+    "verdict": "PASS"
+  }
+]

@@ -1,5 +1,8 @@
 # Twiggy Genie release candidate
 
+**Current candidate, 22 December 2026.** [Release verification for aad164a](SAFETY_RELEASE.md) records the three SD fixes, browser, HTTP and Docker results, latest evaluation and remaining checklist gates. The earlier candidate results below are historical.
+
+
 **RELEASE CANDIDATE READY FOR INDEPENDENT VERIFICATION** · 21 December 2026
 
 This verdict covers the local candidate with the revised safety contract. The original client compatibility exceptions are listed below. Production, public access and end-user food safety are outside the verdict. No push, hosted build, deployment, billing change or paid inference occurred.

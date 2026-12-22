@@ -4,11 +4,9 @@ A six-city food ordering app with an authenticated Commerce API, a Streamable HT
 
 [Repository](https://github.com/Ashwath-Raj/Twiggy-Genie) · [Architecture](ARCHITECTURE.md) · [API](API.md) · [Evaluation](EVALUATION.md) · [Status and limitations](STATUS.md) · [AI usage](AI_USAGE.md)
 
-**Local safety candidate** · `d9c37576895cef1149b49356e58860813033a146`. No public app or MCP URL. The current candidate is in the local checkout only. The remote repository and historical GitHub Actions run predate the fixes.
+**Current local candidate** · `aad164a`. Three ordering regressions passed direct HTTP, Chromium and packaged verification. All 39 backend tests passed. The official benchmark met 34/40 tasks, with five approved receipts. Public hosting is deferred. [Release results and limits](SAFETY_RELEASE.md).
 
-[Remediation](REMEDIATION_REPORT.md) · [Regression evidence](SAFETY_REGRESSION_REPORT.md) · [Docker archive and exact reproduction](RELEASE_CANDIDATE_REPORT.md) · [Changed paths](CHANGELOG_REMEDIATION.md)
-
-The candidate passed 36/36 current Node tests, 5/5 original browser workflows, 73/73 protocol checks and three Docker Engine phases. The unchanged old integration suite passed 17/18 because its over-budget setup is now rejected. Legacy text-only chat clients must echo the displayed action to complete checkout. The [candidate replay](evidence/remediation/after/replay.json) reproduced 34/40 tasks. Only 17 returned items and five placed orders.
+The required MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`.
 
 ![Candidate storefront](evidence/remediation/after/home.png)
 
@@ -90,11 +88,11 @@ The test suite creates isolated records. Use a fresh benchmark database for each
 Use the revision-tagged Linux AMD64 file next to this repository. The older unversioned archive predates remediation. Run from the repository root on a Docker Engine host with a free local port 3000.
 
 ```sh
-archive=twiggy-genie-rc-d9c37576895c-amd64.tar
+archive=twiggy-genie-rc-aad164a-amd64.tar
 (cd .. && sha256sum -c "$archive.sha256")
 docker load -i "../$archive"
 docker volume create twiggy-candidate
-docker run -d --name twiggy-candidate -p 127.0.0.1:3000:3000 -v twiggy-candidate:/data twiggy-genie:rc-d9c37576895c
+docker run -d --name twiggy-candidate -p 127.0.0.1:3000:3000 -v twiggy-candidate:/data twiggy-genie:verified
 curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/health
 ```
 

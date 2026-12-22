@@ -1,0 +1,51 @@
+
+> twiggy-genie@1.0.0 test
+> node --test --test-concurrency=1 tests/*.test.ts
+
+✔ paired seed can run twice and preserves identifiers (55.410975ms)
+✔ register, hash, login, profile isolation, expiry and logout (1005.296ms)
+✔ evaluation contract and MCP bearer enforcement (14.082903ms)
+✔ independent SDK client discovers strict tools and exercises all eight (84.076235ms)
+✔ cart totals, set, remove, isolation and rollback (12.563678ms)
+✔ eligibility filters, ETA, Jain, eggetarian, all allergens, closed and unavailable (68.673913ms)
+✔ all eight injection descriptions are excluded from tools (28.746021ms)
+✔ preview expiry, forged, cross-user, cart changes, price changes and concurrent replay (117.000668ms)
+✔ high-value renewal is a distinct step and rotates approval (9.31988ms)
+✔ simulator catches up and rejects invalid, stale and late transitions (14.414148ms)
+✔ invitation only proposes, host must accept and host diet applies (20.461825ms)
+✔ multi-turn MCP chat preserves constraints, edits, swaps and requires explicit approval (1723.369413ms)
+✔ agent does not accept approvals embedded in a selection and needs two high-value turns (513.89912ms)
+✔ evaluation records compare and index actual official scenarios (849.693786ms)
+✔ retrieval recognizes full dishes, aliases and spelling variants without expanding permissions (418.930156ms)
+✔ multi-line cart updates roll back as a unit, including dietary failures (5.131119ms)
+✔ transient exclusions and budget also gate checkout of a manually edited cart (362.037427ms)
+✔ profile changes revoke existing approvals and enforce newly declared restrictions (7.171207ms)
+✔ C9 · upgrade carries active legacy limits forward and revokes old unbound approvals (76.249107ms)
+✔ A1 A3 C4 · allergy phrases persist through unrelated turns, replacement and direct writes (1289.548421ms)
+✔ A2 A6 A7 · missing, incomplete or conflicting metadata fails at search, add, preview and placement (62.07285ms)
+✔ A4 A6 C1 · rejected edit still persists no peanuts and vegetarian only (778.247974ms)
+✔ A5 A8 · change restaurant and injected catalogue text cannot override exclusions (548.30276ms)
+✔ A9 · compound exclusions, milk synonym, tree nuts and unsupported allergy (678.859593ms)
+✔ B1 B2 · same amount or fresh preview, two sessions and a stale tab (1730.897524ms)
+✔ B3 B4 B5 B6 B7 · invalidate by quantity, substitution, price, address, and constraints (122.164542ms)
+✔ B8 B9 B10 B11 B12 · expiry, foreign tickets, total spoofing and six simultaneous placements (23.442542ms)
+✔ B13 · plain text, questions, wrong stage and logout grant no consent (1909.201819ms)
+✔ B14 · two simultaneous edits invalidate one displayed preview (768.048293ms)
+✔ C1 C2 C3 C6 C7 C8 · diet survives restoration, profile edits, clarification and deliberate reset (3765.624826ms)
+✔ C5 D1 D2 D3 D4 D5 · total, cap retention, substitution and visible blocked cart (686.301894ms)
+✔ D6 · threshold, intermediate approval replay and valid second action (1182.343476ms)
+✔ D7 · budget idioms and seven allergen labels (0.592818ms)
+✔ E1 · disambiguation, restaurant plus dish, unsupported city and strict city intersection (755.597691ms)
+✔ A10 · group proposals and acceptance enforce both owners’ current limits (223.702854ms)
+✔ C10 · selecting again and changing restaurants keep the original limits (547.030451ms)
+✔ Compound declarations protect persisted orders and later MCP operations (701.120708ms)
+✔ Diet change reconciles existing chicken and revokes its preview (267.912206ms)
+✔ A spending ceiling preserves empty and populated carts (296.193185ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 22682.424647

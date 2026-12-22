@@ -1,5 +1,8 @@
 # Release status
 
+**Current candidate, 22 December 2026.** [Release verification for aad164a](SAFETY_RELEASE.md) records the three SD fixes, browser, HTTP and Docker results, latest evaluation and remaining checklist gates. The earlier candidate results below are historical.
+
+
 This is the evidence ledger for the supplied [feature vision](features.md), [release checklist](completion_checklist_rules.md) and [problem statement](problem_statement.md). The source checklist is retained verbatim. A verification claim here is limited to the path and evidence listed.
 
 The active local candidate is `d9c37576895cef1149b49356e58860813033a146`. [Release gates and exact build](RELEASE_CANDIDATE_REPORT.md) · [Safety ledger](SAFETY_REGRESSION_REPORT.md) · [Root causes](REMEDIATION_REPORT.md) · [Changelog](CHANGELOG_REMEDIATION.md). The public repository and previous CI results predate this revision.

@@ -1,5 +1,8 @@
 # Safety regression report
 
+**Current candidate, 22 December 2026.** [Release verification for aad164a](SAFETY_RELEASE.md) records the three SD fixes, browser, HTTP and Docker results, latest evaluation and remaining checklist gates. The earlier candidate results below are historical.
+
+
 Candidate `d9c37576895cef1149b49356e58860813033a146` · 21 December 2026 · Offline · Synthetic accounts only
 
 Each Node test can exercise several requirements. A1–A10, B1–B14, C1–C10, D1–D7 and E1 are requirement labels in the repository. The audit uses a different namespace. For example, audit B03 is browser consent, while permanent B3 is quantity invalidation. In the JSON arrays, audit IDs are one-based positions in `results` or `cases`.

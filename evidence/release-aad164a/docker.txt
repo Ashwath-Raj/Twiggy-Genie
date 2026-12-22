@@ -1,0 +1,11 @@
+VERIFIED_IMAGE sha256:56d56e46b4f2586bc027c41c6587614a883068b35e21eb618d7de6ced67b46d1
+phase 1 revision aad164a187e42791327805ab55b9cf343c2259f9 health true node v24.24.0 uid 1000
+PASS same-account stale consent, session binding, separate owner and pending restrictions
+phase 2 revision aad164a187e42791327805ab55b9cf343c2259f9 health true node v24.24.0 uid 1000
+PASS restarted policy, menu, exclusions, cap, all eight tools, cancellation, replay and six-way single checkout
+phase 3 revision aad164a187e42791327805ab55b9cf343c2259f9 health true node v24.24.0 uid 1000
+PASS container replacement, cleared cart, isolated order history, delivery and late cancellation denial
+integrity ok
+BUDGET_CART_PASS false []
+BUDGET_CART_PASS true [{"did":"D0014","qty":1}]
+SKY_ENGINE_PASS
