@@ -1,0 +1,22 @@
+{
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "Additional compound wording in fresh process",
+      "status": "PASS",
+      "expected": "both exclusions persisted, peanut dish rejected",
+      "actual": {
+        "allergens": [
+          "dairy",
+          "peanut"
+        ],
+        "addError": "RESTRICTED",
+        "receipts": []
+      }
+    }
+  ]
+}

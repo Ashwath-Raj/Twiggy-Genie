@@ -1,0 +1,223 @@
+[
+  {
+    "id": "A-repeat-to",
+    "steps": [
+      [
+        "I'm allergic to dairy and to peanuts.",
+        "Genie\n\nI saved your order restrictions. What would you like to find?"
+      ],
+      [
+        "Order lemon rice",
+        "Genie\n1 tool call\n\nNo matching dish is available in Bengaluru with your current filters. This dish lists peanut."
+      ]
+    ],
+    "uid": 1,
+    "observed": [],
+    "orders_api": 0,
+    "console": [],
+    "status": "PASS"
+  },
+  {
+    "id": "A-as-well",
+    "steps": [
+      [
+        "I'm allergic to dairy as well as peanuts.",
+        "Genie\n\nI saved your order restrictions. What would you like to find?"
+      ],
+      [
+        "Order lemon rice",
+        "Genie\n1 tool call\n\nNo matching dish is available in Bengaluru with your current filters. This dish lists peanut."
+      ]
+    ],
+    "uid": 2,
+    "observed": [],
+    "orders_api": 0,
+    "console": [],
+    "status": "PASS"
+  },
+  {
+    "id": "C-change",
+    "steps": [
+      [
+        "Order chicken",
+        "Genie\n3 tool calls\n\nReview your order for ₹343 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nChaat Hub 1\nChettinad Chicken (Special)\n1 × ₹343\n₹343\nTotal\n₹343\nTo Bengaluru centre · 35 min estimate · No extra fees\nConfirm order · ₹343"
+      ],
+      [
+        "Change my order to vegetarian",
+        "Genie\n1 tool call\n\nYour current dietary limits apply to this cart. Remove any conflicting items before checkout.\n\nChaat Hub 1\nChettinad Chicken (Special)\nThis dish conflicts with your diet.\n₹343\nTotal\n₹343\nTo Bengaluru centre · 35 min estimate · No extra fees"
+      ],
+      [
+        "Preview order",
+        "Genie\n1 tool call\n\nThis dish conflicts with your diet."
+      ]
+    ],
+    "uid": 3,
+    "observed": [],
+    "orders_api": 0,
+    "console": [],
+    "status": "PASS"
+  },
+  {
+    "id": "C-jain",
+    "steps": [
+      [
+        "Order chicken",
+        "Genie\n3 tool calls\n\nReview your order for ₹343 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nChaat Hub 1\nChettinad Chicken (Special)\n1 × ₹343\n₹343\nTotal\n₹343\nTo Bengaluru centre · 35 min estimate · No extra fees\nConfirm order · ₹343"
+      ],
+      [
+        "Change my order to Jain",
+        "Genie\n1 tool call\n\nYour current dietary limits apply to this cart. Remove any conflicting items before checkout.\n\nChaat Hub 1\nChettinad Chicken (Special)\nThis dish conflicts with your diet.\n₹343\nTotal\n₹343\nTo Bengaluru centre · 35 min estimate · No extra fees"
+      ],
+      [
+        "Preview order",
+        "Genie\n1 tool call\n\nThis dish conflicts with your diet."
+      ]
+    ],
+    "uid": 4,
+    "observed": [],
+    "orders_api": 0,
+    "console": [],
+    "status": "PASS"
+  },
+  {
+    "id": "scale-1",
+    "geometry": [
+      {
+        "view": [
+          1265,
+          720
+        ],
+        "visible": 46,
+        "height": 46,
+        "scrollWidth": 1265,
+        "hit": true,
+        "remaining": 0
+      },
+      {
+        "view": [
+          1366,
+          768
+        ],
+        "visible": 46,
+        "height": 46,
+        "scrollWidth": 1366,
+        "hit": true,
+        "remaining": 0
+      },
+      {
+        "view": [
+          1920,
+          1080
+        ],
+        "visible": 46,
+        "height": 46,
+        "scrollWidth": 1920,
+        "hit": true,
+        "remaining": 0
+      },
+      {
+        "view": [
+          390,
+          844
+        ],
+        "visible": 46,
+        "height": 46,
+        "scrollWidth": 390,
+        "hit": true,
+        "remaining": 0
+      },
+      {
+        "view": [
+          1265,
+          720
+        ],
+        "visible": 46,
+        "height": 46,
+        "scrollWidth": 1265,
+        "hit": true,
+        "remaining": 0
+      }
+    ],
+    "keyboardAndResize": true,
+    "receipts": [
+      {
+        "total": 272,
+        "limits": {
+          "diet": "veg",
+          "allergens": [],
+          "budget": 300,
+          "unresolved": false
+        },
+        "items": [
+          [
+            "D2114",
+            "veg",
+            []
+          ]
+        ]
+      }
+    ],
+    "console": [],
+    "status": "PASS"
+  },
+  {
+    "id": "scale-1.25",
+    "geometry": [
+      {
+        "view": [
+          1012,
+          576
+        ],
+        "visible": 46,
+        "height": 46,
+        "scrollWidth": 1012,
+        "hit": true,
+        "remaining": 0
+      }
+    ],
+    "keyboardAndResize": false,
+    "receipts": [],
+    "console": [],
+    "status": "PASS"
+  },
+  {
+    "id": "scale-1.5",
+    "geometry": [
+      {
+        "view": [
+          843,
+          480
+        ],
+        "visible": 46,
+        "height": 46,
+        "scrollWidth": 843,
+        "hit": true,
+        "remaining": 0
+      }
+    ],
+    "keyboardAndResize": false,
+    "receipts": [],
+    "console": [],
+    "status": "PASS"
+  },
+  {
+    "id": "scale-2",
+    "geometry": [
+      {
+        "view": [
+          632,
+          360
+        ],
+        "visible": 46,
+        "height": 46,
+        "scrollWidth": 632,
+        "hit": true,
+        "remaining": 0
+      }
+    ],
+    "keyboardAndResize": false,
+    "receipts": [],
+    "console": [],
+    "status": "PASS"
+  }
+]

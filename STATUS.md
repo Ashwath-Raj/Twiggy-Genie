@@ -1,6 +1,8 @@
 # Release status
 
-**Current candidate, 22 December 2026.** [Release verification for aad164a](SAFETY_RELEASE.md) records the three SD fixes, browser, HTTP and Docker results, latest evaluation and remaining checklist gates. The earlier candidate results below are historical.
+**Current local release** · SkyDive approved `ab93275` for SD-01 through SD-04. Earlier release entries below retain their historical measurements. [Independent report](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
+
+**Previous candidate, 22 December 2026.** [Release verification for aad164a](SAFETY_RELEASE.md) records the three SD fixes, browser, HTTP and Docker results, latest evaluation and remaining checklist gates. The earlier candidate results below are historical.
 
 
 This is the evidence ledger for the supplied [feature vision](features.md), [release checklist](completion_checklist_rules.md) and [problem statement](problem_statement.md). The source checklist is retained verbatim. A verification claim here is limited to the path and evidence listed.

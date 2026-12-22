@@ -4,7 +4,7 @@ A six-city food ordering app with an authenticated Commerce API, a Streamable HT
 
 [Repository](https://github.com/Ashwath-Raj/Twiggy-Genie) · [Architecture](ARCHITECTURE.md) · [API](API.md) · [Evaluation](EVALUATION.md) · [Status and limitations](STATUS.md) · [AI usage](AI_USAGE.md)
 
-**Current local candidate** · `aad164a`. Three ordering regressions passed direct HTTP, Chromium and packaged verification. All 39 backend tests passed. The official benchmark met 34/40 tasks, with five approved receipts. Public hosting is deferred. [Release results and limits](SAFETY_RELEASE.md).
+**Approved local candidate** · `ab93275`. SkyDive verified SD-01 through SD-04 in the packaged image, including the combined dish-removal and dietary-change regression. The final test suite passed 40/40. The official benchmark met 34/40 tasks. Public hosting remains deferred. [Independent verdict and receipts](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Submission artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
 
 The required MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`.
 
@@ -68,7 +68,7 @@ npx --yes @modelcontextprotocol/inspector@2.20.0 --cli "$BASE/mcp" \
 unset TOKEN
 ```
 
-In another client select Streamable HTTP, URL `http://127.0.0.1:3000/mcp` and an Authorization header with `Bearer` followed by the token. Use the same token for each request. For a hosted installation substitute its HTTPS origin. A client that only accepts OAuth needs a bearer-capable adapter. The official Inspector CLI 2.20.0 exercised all eight operations against this candidate on loopback. The SDK exercised all eight again in the loaded image. [API.md](API.md) documents arguments and the second-approval protocol.
+In another client select Streamable HTTP, URL `http://127.0.0.1:3000/mcp` and an Authorization header with `Bearer` followed by the token. Use the same token for each request. For a hosted installation substitute its HTTPS origin. A client that only accepts OAuth needs a bearer-capable adapter. The official Inspector CLI 2.20.0 exercised all eight operations against the earlier local candidate on loopback. The SDK exercised all eight again in the loaded image. [API.md](API.md) documents arguments and the second-approval protocol.
 
 ## Tests and evaluation
 
@@ -88,7 +88,7 @@ The test suite creates isolated records. Use a fresh benchmark database for each
 Use the revision-tagged Linux AMD64 file next to this repository. The older unversioned archive predates remediation. Run from the repository root on a Docker Engine host with a free local port 3000.
 
 ```sh
-archive=twiggy-genie-rc-aad164a-amd64.tar
+archive=twiggy-genie-rc-ab93275-amd64.tar
 (cd .. && sha256sum -c "$archive.sha256")
 docker load -i "../$archive"
 docker volume create twiggy-candidate

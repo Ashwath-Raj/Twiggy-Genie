@@ -1,0 +1,54 @@
+[
+  {
+    "populated": false,
+    "text": "Keep this order under \u20b9450",
+    "before": [],
+    "after": [],
+    "cap": 450,
+    "receipts": 0
+  },
+  {
+    "populated": false,
+    "text": "Keep the entire order under \u20b9300",
+    "before": [],
+    "after": [],
+    "cap": 300,
+    "receipts": 0
+  },
+  {
+    "populated": true,
+    "text": "Keep this order under \u20b9450",
+    "before": [
+      [
+        "D1817",
+        1
+      ]
+    ],
+    "after": [
+      [
+        "D1817",
+        1
+      ]
+    ],
+    "cap": 450,
+    "receipts": 0
+  },
+  {
+    "populated": true,
+    "text": "Keep the entire order under \u20b9300",
+    "before": [
+      [
+        "D1817",
+        1
+      ]
+    ],
+    "after": [
+      [
+        "D1817",
+        1
+      ]
+    ],
+    "cap": 300,
+    "receipts": 0
+  }
+]

@@ -1,0 +1,38 @@
+{
+  "matches": 27,
+  "image": "blobs/sha256/567f8f6f435592a008b864dfc4752f05e105b115722a406bee7d6baf9f558a6d",
+  "revision": "ab932755edf9d8ebfd29964af5158377156e0537",
+  "tags": [
+    "twiggy-genie:verified"
+  ],
+  "layers": 17,
+  "files": {
+    "dist/genie.webp": "6ac34283a9f60408db83a31124cf6769a96b2fb8879c4f4bf9e7328d701a15de",
+    "dist/mark.svg": "69152ddb833f5f7ddc345c046b5a10f6ce20df4e29a8e7ad539637d3fd3ec717",
+    "dist/food3.webp": "6d16ff8f97624f10e746bcc3fc22893c26f77e07d69bd8982cefb5e1c45dde38",
+    "dist/food1.webp": "a80c220dec208007eb2bf52e6c8c29f01cde67232bf0ec06fda8c660d2f0d674",
+    "dist/index.html": "88a12b2b09e23f47daa5a764bddaaa792a77ef0a2bc27eca2f997e1716bad24b",
+    "dist/food2.webp": "d57484fea1aa1bbab464ea9075bc26091195ccb7f3e2236c720eee05f5e72ca3",
+    "dist/assets/plus-jakarta-sans-latin-ext-wght-normal-DmpS2jIq.woff2": "38e3b8fd8045048eb311d90170a4429ed2c8f405852dc3d91b5af8452758703f",
+    "dist/assets/index-C4oIBomm.js": "f9894e089a229bea56075f02d9d9baa545d58c9b99f8e3e0923514cd41603bef",
+    "dist/assets/plus-jakarta-sans-cyrillic-ext-wght-normal-lLTsRRxN.woff2": "c46a510ab43925a55ecfe6c2d5fad0ce1902cd48ab276621d41f7afa42e4daee",
+    "dist/assets/plus-jakarta-sans-vietnamese-wght-normal-qRpaaN48.woff2": "b275d1258601dda240fc6a1d4a6cad56e691d898f5cdf1b0e4fd6ca0022d8e40",
+    "dist/assets/index-Grth3ZiL.css": "bbfff3012ffdc7848a595f317d06f5a6d738487f8adfeeb7f4caedf619400f62",
+    "dist/assets/plus-jakarta-sans-latin-wght-normal-eXO_dkmS.woff2": "153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79",
+    "server/catalogue.ts": "7c3ad2e20201196feeafd867057f707d47f7bfb7c6f0ad8a119f76ecd9ae38f7",
+    "server/db.ts": "864d8e2adcf9ec702b9784d711602c85874a33f01896c3fcfb5c1932cec3e1bf",
+    "server/groups.ts": "3edc62cfda4900ee18c9fceeaa62145132ecf7b33960e19b3458c6b06378dc43",
+    "server/schema.ts": "ee74b50ac8b64c73016673f108cd7d8c106cfb4690511e098f77279183e8293f",
+    "server/retrieval.ts": "c4d1dcccaee5700492a9df44ab6552020ec6055eaa367e2114ebc3caf1b683b5",
+    "server/main.ts": "994cf97bad4c816198f4fa165efd179447e5bd60179dea3a9e74e8880c1046e8",
+    "server/agent.ts": "3f03d3e757cfe1e131b5a04554e5fd07d5b5ffc5d5c49ce312099a7a4eeaed2f",
+    "server/auth.ts": "8cbbb58a9403fc5e755a52c147be46824bcdc3880c33ea078b29a738f55be47e",
+    "server/commerce.ts": "00c792aaf8ee2939378e4de677b9726deddb75b52a4a932b6eb119ca35c1400d",
+    "server/mcp.ts": "8d5b2babf1eb08f7b9b51dd42ba1866a0bc047b0fda3060227510e35da2f96d2",
+    "server/seed.ts": "d0f65a5b4e952055887c1f0596788f203f83c6a7d31feef6d7fca9b76e745d98",
+    "server/intent.ts": "de608f4218cdb15c683b47415822d073ed6680723738ce2cfb0a5c26dbd5e50c",
+    "server/app.ts": "7cf7bdd6538a66bb14f1b66eda21b48e9e0132699e6b2343130549e2101aeb50",
+    "server/policy.ts": "c305921a24a8229d6ccb664e7367fb9b45518373318c0e9b6e6c39a7e94ba63d",
+    "server/declarations.ts": "4511337097550d2fcdb5f642a8b2802a1a0e95f50fefd642e46089483b025fc1"
+  }
+}

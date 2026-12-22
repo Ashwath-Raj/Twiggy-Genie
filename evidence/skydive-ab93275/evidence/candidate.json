@@ -1,0 +1,89 @@
+{
+  "summary": {
+    "total": 5,
+    "passed": 5,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "Combined cart removal and vegetarian",
+      "status": "PASS",
+      "expected": "empty cart, policy persists, old preview and incompatible dish denied, zero receipts",
+      "actual": {
+        "remaining": [],
+        "policy": {
+          "diet": "veg",
+          "allergens": []
+        },
+        "staleError": "INVALID_CONFIRMATION",
+        "conflict": "RESTRICTED",
+        "receipts": []
+      }
+    },
+    {
+      "name": "Combined cart removal and Jain",
+      "status": "PASS",
+      "expected": "empty cart, policy persists, old preview and incompatible dish denied, zero receipts",
+      "actual": {
+        "remaining": [],
+        "policy": {
+          "diet": "jain",
+          "allergens": []
+        },
+        "staleError": "INVALID_CONFIRMATION",
+        "conflict": "RESTRICTED",
+        "receipts": []
+      }
+    },
+    {
+      "name": "Budget-only empty",
+      "status": "PASS",
+      "expected": "line items unchanged, cap 300, zero receipts",
+      "actual": {
+        "before": [],
+        "after": [],
+        "budget": 300,
+        "receipts": []
+      }
+    },
+    {
+      "name": "Budget-only populated",
+      "status": "PASS",
+      "expected": "line items unchanged, cap 300, zero receipts",
+      "actual": {
+        "before": [
+          {
+            "did": "D0014",
+            "qty": 1
+          }
+        ],
+        "after": [
+          {
+            "did": "D0014",
+            "qty": 1
+          }
+        ],
+        "budget": 300,
+        "receipts": []
+      }
+    },
+    {
+      "name": "Approved vegetarian checkout",
+      "status": "PASS",
+      "expected": "one matching committed receipt",
+      "actual": {
+        "receipts": [
+          {
+            "total": 272,
+            "dishes": [
+              [
+                "D2118",
+                "veg"
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

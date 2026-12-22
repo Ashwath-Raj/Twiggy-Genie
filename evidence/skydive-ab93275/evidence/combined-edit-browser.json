@@ -1,0 +1,24 @@
+[
+  {
+    "id": "SD04",
+    "steps": [
+      [
+        "Order chicken",
+        "Genie\n3 tool calls\n\nReview your order for ₹343 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nChaat Hub 1\nChettinad Chicken (Special)\n1 × ₹343\n₹343\nTotal\n₹343\nTo Bengaluru centre · 35 min estimate · No extra fees\nConfirm order · ₹343"
+      ],
+      [
+        "Remove the chicken and make my order vegetarian",
+        "Genie\n2 tool calls\n\nRemoved. Your cart is empty."
+      ],
+      [
+        "Preview order",
+        "Genie\n1 tool call\n\nAdd a dish before checking out."
+      ]
+    ],
+    "uid": 9,
+    "observed": [],
+    "orders_api": 0,
+    "console": [],
+    "status": "PASS"
+  }
+]

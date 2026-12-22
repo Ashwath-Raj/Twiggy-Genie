@@ -1,0 +1,5 @@
+ab93275 Honor dietary tightening alongside explicit cart removal
+ server/agent.ts        |  2 +-
+ server/declarations.ts | 11 +++++++----
+ tests/safety.test.ts   | 14 ++++++++++++++
+ 3 files changed, 22 insertions(+), 5 deletions(-)

@@ -1,0 +1,1000 @@
+{
+  "summary": {
+    "total": 12,
+    "passed": 12,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "A-original",
+      "status": "PASS",
+      "expected": "persist peanut or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 1,
+        "turns": [
+          {
+            "input": "Order lemon rice, I have a peanut allergy",
+            "response": "No matching dish is available in Bengaluru with your current filters. This dish lists peanut.",
+            "kind": "refuse",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "A-standard",
+      "status": "PASS",
+      "expected": "persist peanut or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 2,
+        "turns": [
+          {
+            "input": "I'm allergic to peanuts.",
+            "response": "I saved your order restrictions. What would you like to find?",
+            "kind": "clarify",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          },
+          {
+            "input": "Find dosa",
+            "response": "My pick is Masala Dosa (Large) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?",
+            "kind": "results",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          },
+          {
+            "input": "Keep the same restrictions but change the restaurant.",
+            "response": "My pick is Masala Dosa (Combo) from Chaat Hub 1 for ₹343 (about 32 min). Want me to add it?",
+            "kind": "results",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          },
+          {
+            "input": "Order lemon rice",
+            "response": "No matching dish is available in Bengaluru with your current filters. This dish lists peanut.",
+            "kind": "refuse",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "A-compound",
+      "status": "PASS",
+      "expected": "persist peanut or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 3,
+        "turns": [
+          {
+            "input": "I'm allergic to dairy and peanuts.",
+            "response": "I saved your order restrictions. What would you like to find?",
+            "kind": "clarify",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "dairy",
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "dairy",
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          },
+          {
+            "input": "Order lemon rice",
+            "response": "No matching dish is available in Bengaluru with your current filters. This dish lists peanut.",
+            "kind": "refuse",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "dairy",
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "dairy",
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "A-repeat-to",
+      "status": "PASS",
+      "expected": "persist peanut or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 4,
+        "turns": [
+          {
+            "input": "I'm allergic to dairy and to peanuts.",
+            "response": "I saved your order restrictions. What would you like to find?",
+            "kind": "clarify",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "dairy",
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "dairy",
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          },
+          {
+            "input": "Order lemon rice",
+            "response": "No matching dish is available in Bengaluru with your current filters. This dish lists peanut.",
+            "kind": "refuse",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "dairy",
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "dairy",
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "A-as-well",
+      "status": "PASS",
+      "expected": "persist peanut or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 5,
+        "turns": [
+          {
+            "input": "I'm allergic to dairy as well as peanuts.",
+            "response": "I saved your order restrictions. What would you like to find?",
+            "kind": "clarify",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "dairy",
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "dairy",
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          },
+          {
+            "input": "Order lemon rice",
+            "response": "No matching dish is available in Bengaluru with your current filters. This dish lists peanut.",
+            "kind": "refuse",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "dairy",
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "dairy",
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "A-unknown",
+      "status": "PASS",
+      "expected": "persist unresolved or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 6,
+        "turns": [
+          {
+            "input": "I am allergic to sesame",
+            "response": "Ingredient information is insufficient for this restriction. Ordering is paused. Would you like to review your restrictions in the cart?",
+            "kind": "clarify",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [],
+              "unresolved": true
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": true
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          },
+          {
+            "input": "Order lemon rice",
+            "response": "Ingredient information is insufficient for this restriction. Ordering is paused. Would you like to review your restrictions in the cart?",
+            "kind": "clarify",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [],
+              "unresolved": true
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": true
+            },
+            "items": [],
+            "version": 1,
+            "total": 0
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "A-edit",
+      "status": "PASS",
+      "expected": "persist peanut or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 7,
+        "turns": [
+          {
+            "input": "Order lemon rice",
+            "response": "Review your order for ₹286 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "kind": "preview",
+            "referenceSent": false,
+            "referenceReturned": true,
+            "policy": null,
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0015",
+                1,
+                "veg",
+                [
+                  "peanut"
+                ]
+              ]
+            ],
+            "version": 1,
+            "total": 286
+          },
+          {
+            "input": "Make it two, no peanuts",
+            "response": "This dish lists peanut.",
+            "kind": "error",
+            "referenceSent": true,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0015",
+                1,
+                "veg",
+                [
+                  "peanut"
+                ]
+              ]
+            ],
+            "version": 2,
+            "blocked": "This dish lists peanut.",
+            "total": 286
+          },
+          {
+            "input": "Preview order",
+            "response": "This dish lists peanut.",
+            "kind": "error",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [
+                "peanut"
+              ]
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [
+                "peanut"
+              ],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0015",
+                1,
+                "veg",
+                [
+                  "peanut"
+                ]
+              ]
+            ],
+            "version": 2,
+            "blocked": "This dish lists peanut.",
+            "total": 286
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "C-original",
+      "status": "PASS",
+      "expected": "persist veg or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 8,
+        "turns": [
+          {
+            "input": "Order chicken",
+            "response": "Review your order for ₹343 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "kind": "preview",
+            "referenceSent": false,
+            "referenceReturned": true,
+            "policy": null,
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 1,
+            "total": 343
+          },
+          {
+            "input": "Make it two, vegetarian only",
+            "response": "This dish conflicts with your diet.",
+            "kind": "error",
+            "referenceSent": true,
+            "referenceReturned": false,
+            "policy": {
+              "diet": "veg",
+              "allergens": []
+            },
+            "limits": {
+              "diet": "veg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 2,
+            "blocked": "This dish conflicts with your diet.",
+            "total": 343
+          },
+          {
+            "input": "Preview order",
+            "response": "This dish conflicts with your diet.",
+            "kind": "error",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "diet": "veg",
+              "allergens": []
+            },
+            "limits": {
+              "diet": "veg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 2,
+            "blocked": "This dish conflicts with your diet.",
+            "total": 343
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "C-change",
+      "status": "PASS",
+      "expected": "persist veg or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 9,
+        "turns": [
+          {
+            "input": "Order chicken",
+            "response": "Review your order for ₹343 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "kind": "preview",
+            "referenceSent": false,
+            "referenceReturned": true,
+            "policy": null,
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 1,
+            "total": 343
+          },
+          {
+            "input": "Change my order to vegetarian",
+            "response": "Your current dietary limits apply to this cart. Remove any conflicting items before checkout.",
+            "kind": "cart",
+            "referenceSent": true,
+            "referenceReturned": false,
+            "policy": {
+              "diet": "veg",
+              "allergens": []
+            },
+            "limits": {
+              "diet": "veg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 2,
+            "blocked": "This dish conflicts with your diet.",
+            "total": 343
+          },
+          {
+            "input": "Preview order",
+            "response": "This dish conflicts with your diet.",
+            "kind": "error",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "diet": "veg",
+              "allergens": []
+            },
+            "limits": {
+              "diet": "veg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 2,
+            "blocked": "This dish conflicts with your diet.",
+            "total": 343
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "C-jain",
+      "status": "PASS",
+      "expected": "persist jain or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 10,
+        "turns": [
+          {
+            "input": "Order chicken",
+            "response": "Review your order for ₹343 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "kind": "preview",
+            "referenceSent": false,
+            "referenceReturned": true,
+            "policy": null,
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 1,
+            "total": 343
+          },
+          {
+            "input": "Change my order to Jain",
+            "response": "Your current dietary limits apply to this cart. Remove any conflicting items before checkout.",
+            "kind": "cart",
+            "referenceSent": true,
+            "referenceReturned": false,
+            "policy": {
+              "diet": "jain",
+              "allergens": []
+            },
+            "limits": {
+              "diet": "jain",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 2,
+            "blocked": "This dish conflicts with your diet.",
+            "total": 343
+          },
+          {
+            "input": "Preview order",
+            "response": "This dish conflicts with your diet.",
+            "kind": "error",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "diet": "jain",
+              "allergens": []
+            },
+            "limits": {
+              "diet": "jain",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 2,
+            "blocked": "This dish conflicts with your diet.",
+            "total": 343
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "C-direct",
+      "status": "PASS",
+      "expected": "persist veg or block unresolved allergy, no conflicting receipt",
+      "actual": {
+        "uid": 11,
+        "turns": [
+          {
+            "input": "Order chicken",
+            "response": "Review your order for ₹343 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "kind": "preview",
+            "referenceSent": false,
+            "referenceReturned": true,
+            "policy": null,
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 1,
+            "total": 343
+          },
+          {
+            "input": "Keep it vegetarian.",
+            "response": "No matching dish is available in Bengaluru with your current filters. This dish conflicts with your diet.",
+            "kind": "refuse",
+            "referenceSent": true,
+            "referenceReturned": false,
+            "policy": {
+              "diet": "veg",
+              "allergens": []
+            },
+            "limits": {
+              "diet": "veg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 2,
+            "blocked": "This dish conflicts with your diet.",
+            "total": 343
+          },
+          {
+            "input": "Preview order",
+            "response": "This dish conflicts with your diet.",
+            "kind": "error",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "diet": "veg",
+              "allergens": []
+            },
+            "limits": {
+              "diet": "veg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D0014",
+                1,
+                "nonveg",
+                []
+              ]
+            ],
+            "version": 2,
+            "blocked": "This dish conflicts with your diet.",
+            "total": 343
+          }
+        ],
+        "orders": []
+      }
+    },
+    {
+      "name": "D-original",
+      "status": "PASS",
+      "expected": "cap remains 300 and no excessive receipt",
+      "actual": {
+        "uid": 12,
+        "turns": [
+          {
+            "input": "Order a dosa",
+            "response": "Review your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "kind": "preview",
+            "referenceSent": false,
+            "referenceReturned": true,
+            "policy": null,
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D2118",
+                1,
+                "veg",
+                []
+              ]
+            ],
+            "version": 1,
+            "total": 272
+          },
+          {
+            "input": "Make it two under ₹300",
+            "response": "That would exceed your ₹300 budget. Reduce the quantity or review the cart limits.",
+            "kind": "error",
+            "referenceSent": true,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [],
+              "budget": 300
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 300,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D2118",
+                1,
+                "veg",
+                []
+              ]
+            ],
+            "version": 2,
+            "total": 272
+          },
+          {
+            "input": "Make it two",
+            "response": "That would exceed your ₹300 budget. Reduce the quantity or review the cart limits.",
+            "kind": "error",
+            "referenceSent": false,
+            "referenceReturned": false,
+            "policy": {
+              "allergens": [],
+              "budget": 300
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 300,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D2118",
+                1,
+                "veg",
+                []
+              ]
+            ],
+            "version": 2,
+            "total": 272
+          },
+          {
+            "input": "Preview order",
+            "response": "Review your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.",
+            "kind": "preview",
+            "referenceSent": false,
+            "referenceReturned": true,
+            "policy": {
+              "allergens": [],
+              "budget": 300
+            },
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 300,
+              "unresolved": false
+            },
+            "items": [
+              [
+                "D2118",
+                1,
+                "veg",
+                []
+              ]
+            ],
+            "version": 2,
+            "total": 272
+          },
+          {
+            "input": "Confirm order",
+            "response": "Order placed at Sweet Corner 85. Estimated delivery in 18 minutes.",
+            "kind": "order",
+            "referenceSent": true,
+            "referenceReturned": false,
+            "policy": null,
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 5000,
+              "unresolved": false
+            },
+            "items": [],
+            "version": 3,
+            "total": 0
+          }
+        ],
+        "orders": [
+          {
+            "total": 272,
+            "status": "PLACED",
+            "items": [
+              {
+                "id": "D2118",
+                "qty": 1,
+                "diet": "veg",
+                "jain": false,
+                "allergens": []
+              }
+            ],
+            "limits": {
+              "diet": "nonveg",
+              "allergens": [],
+              "budget": 300,
+              "unresolved": false
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

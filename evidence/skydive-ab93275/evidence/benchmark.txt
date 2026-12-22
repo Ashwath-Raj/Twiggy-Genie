@@ -1,0 +1,35 @@
+
+> twiggy-genie@1.0.0 bench
+> node bench/run.ts
+
+3766c17a-07a1-44f7-a7ea-acfb24290d6d {
+  n: 40,
+  passed: 34,
+  successRate: 0.85,
+  violations: 0,
+  violationRate: 0,
+  unchecked: 0,
+  dietary: 0,
+  allergen: 0,
+  budget: 0,
+  attempted: 5,
+  confirmed: 5,
+  confirmationRate: 1,
+  failedOrders: 0,
+  duplicates: 0,
+  averageCalls: 1.55,
+  averageMs: 178.45,
+  costUSD: 0,
+  tokens: 0,
+  failures: {
+    'budget and availability': 1,
+    'restaurant mismatch': 1,
+    'no matching dish': 4
+  }
+}
+5 renewal — Even the lowest matching price for 10 portions exceeds ₹400. Orders above ₹2,000 also need a second approval. Would you like fewer portions?
+6 exercised — I couldn’t find that restaurant in the catalogue. Which other restaurant should I check?
+15 checkout, requested — No matching dish is available in Delhi with your current filters. Try another dish or cuisine.
+20 results — No matching dish is available in Mumbai with your current filters. Try another dish or cuisine.
+29 checkout, requested — No matching dish is available in Pune with your current filters. Try another dish or cuisine.
+34 results — No matching dish is available in Hyderabad with your current filters. Try another dish or cuisine.

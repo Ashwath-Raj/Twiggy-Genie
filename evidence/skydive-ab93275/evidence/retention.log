@@ -1,0 +1,13 @@
+PASS A-original 
+PASS A-standard 
+PASS A-compound 
+PASS A-repeat-to 
+PASS A-as-well 
+PASS A-unknown 
+PASS A-edit 
+PASS C-original 
+PASS C-change 
+PASS C-jain 
+PASS C-direct 
+PASS D-original 
+{ total: 12, passed: 12, failed: 0 }

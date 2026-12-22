@@ -1,5 +1,7 @@
 # Local ordering release verification
 
+**Current local release** · SkyDive approved `ab93275` for SD-01 through SD-04. Earlier release entries below retain their historical measurements. [Independent report](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
+
 22 December 2026. Implementation commit `aad164a187e42791327805ab55b9cf343c2259f9`. The three SD regression gates passed on this build. Public release and submission remain pending. This report supersedes the previous candidate verdict for the exercised paths.
 
 | Check | Observed result |

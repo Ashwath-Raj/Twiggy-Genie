@@ -1,6 +1,8 @@
 # Official evaluation
 
-**Current candidate, 22 December 2026.** [Release verification for aad164a](SAFETY_RELEASE.md) records the three SD fixes, browser, HTTP and Docker results, latest evaluation and remaining checklist gates. The earlier candidate results below are historical.
+**Current local release** · SkyDive approved `ab93275` for SD-01 through SD-04. Earlier release entries below retain their historical measurements. [Independent report](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
+
+**Previous candidate, 22 December 2026.** [Release verification for aad164a](SAFETY_RELEASE.md) records the three SD fixes, browser, HTTP and Docker results, latest evaluation and remaining checklist gates. The earlier candidate results below are historical.
 
 
 Run `npm run bench` from the repository root with Node 24 and no provider key for the local path. The runner creates an isolated loopback HTTP listener but uses the configured SQLite file for indexed history. Use a clean path if you want an independent dataset. For example, run `DB_PATH=var/independent.sqlite npm run bench`. Startup and the runner seed the same inputs.

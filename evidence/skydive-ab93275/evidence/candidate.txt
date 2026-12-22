@@ -1,0 +1,6 @@
+PASS Combined cart removal and vegetarian 
+PASS Combined cart removal and Jain 
+PASS Budget-only empty 
+PASS Budget-only populated 
+PASS Approved vegetarian checkout 
+{ total: 5, passed: 5, failed: 0 }
