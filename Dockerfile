@@ -10,6 +10,7 @@ COPY web ./web
 COPY bench ./bench
 COPY tests ./tests
 COPY data ./data
+COPY evidence/official.json ./evidence/official.json
 COPY scripts/discovery-model.mjs scripts/voice-model.mjs ./scripts/
 RUN node scripts/discovery-model.mjs && node scripts/voice-model.mjs
 COPY tsconfig.json ./
@@ -30,7 +31,7 @@ COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/package*.json ./
 COPY --from=builder /app/data ./data
 COPY --from=builder /app/dist ./dist
-COPY evidence/official.json ./evidence/official.json
+COPY --from=builder /app/evidence/official.json ./evidence/official.json
 COPY --from=builder /app/var/discovery-model ./var/discovery-model
 COPY --from=builder /app/var/voice-model ./var/voice-model
 COPY --from=builder /app/var/voice-small ./var/voice-small
