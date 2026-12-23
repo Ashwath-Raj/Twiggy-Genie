@@ -1,0 +1,180 @@
+import type { Express } from 'express'
+import { z } from 'zod'
+import { all, one, run, tx } from './db.ts'
+import { dish, did, restaurant, rid, fail, type Dish, type Restaurant } from './schema.ts'
+import { access, restaurantAccess } from './roles.ts'
+import { manualFulfillment, stock, syncStock } from './inventory.ts'
+import { track, transition, stages, type Order } from './commerce.ts'
+import { getRestaurant } from './catalogue.ts'
+
+const menuFields = dish.omit({ id: true, restaurant_id: true, rating: true })
+const availability = z.strictObject({
+  enabled: z.boolean(),
+  units: z.int().min(0).max(100000).nullable(),
+})
+function audit(uid: number, r: string, action: string, detail: string) {
+  run(
+    'INSERT INTO ops_events(rid,uid,action,detail,created) VALUES(?,?,?,?,?)',
+    r,
+    uid,
+    action,
+    detail,
+    Date.now(),
+  )
+}
+type Ticket = { id: string; status: Order['status']; created: number; receipt: string }
+export function dashboard(r: string) {
+  const tickets = all<Ticket>(
+    `SELECT id,status,created,receipt FROM orders WHERE json_extract(receipt,'$.items[0].restaurant_id')=? ORDER BY created DESC,rowid DESC LIMIT 100`,
+    r,
+  )
+  const orders = tickets.map((t) => {
+    const c: Order = JSON.parse(t.receipt)
+    return {
+      id: t.id,
+      status: t.status,
+      created: t.created,
+      total: c.total,
+      items: c.items.map((d) => ({ name: d.name, quantity: d.quantity })),
+    }
+  })
+  const since = Date.now() - 30 * 86400000
+  const summary = one<{ orders: number; revenue: number; cancelled: number }>(
+    `SELECT COUNT(*) orders,COALESCE(SUM(CASE WHEN status!='CANCELLED' THEN json_extract(receipt,'$.total') ELSE 0 END),0) revenue,COUNT(*) FILTER(WHERE status='CANCELLED') cancelled FROM orders WHERE json_extract(receipt,'$.items[0].restaurant_id')=? AND created>=?`,
+    r,
+    since,
+  )!
+  const demand = all<{ name: string; quantity: number }>(
+    `SELECT json_extract(j.value,'$.name') name,SUM(json_extract(j.value,'$.quantity')) quantity FROM orders o,json_each(o.receipt,'$.items') j WHERE o.created>=? AND o.status!='CANCELLED' AND json_extract(j.value,'$.restaurant_id')=? GROUP BY name ORDER BY quantity DESC,name LIMIT 10`,
+    since,
+    r,
+  )
+  return {
+    restaurant: getRestaurant(r),
+    manualFulfillment: manualFulfillment(r),
+    menu: all<{ body: string; available: number }>(
+      'SELECT body,available FROM dishes WHERE rid=? ORDER BY id',
+      r,
+    ).map((row) => {
+      const d: Dish = JSON.parse(row.body)
+      return {
+        ...d,
+        enabled: !!(stock(d.id)?.enabled ?? row.available),
+        units: stock(d.id)?.units ?? null,
+      }
+    }),
+    orders,
+    summary,
+    demand,
+    audit: all<{ action: string; detail: string; created: number; uid: number | null }>(
+      'SELECT action,detail,created,uid FROM ops_events WHERE rid=? ORDER BY id DESC LIMIT 100',
+      r,
+    ),
+  }
+}
+export function mountOperations(app: Express) {
+  app.get('/api/access', (_, res) => res.json(access(res.locals.uid)))
+  app.use('/api/operations/:rid', (req, res, next) => {
+    restaurantAccess(res.locals.uid, rid.parse(req.params.rid))
+    next()
+  })
+  const base = '/api/operations/:rid'
+  app.get(base, (req, res) => res.json(dashboard(req.params.rid)))
+  app.patch(base, (req, res) => {
+    const r = req.params.rid
+    const { manual, ...changes } = restaurant
+      .pick({ name: true, cuisine: true, open_hours: true, is_open: true })
+      .extend({ manual: z.boolean() })
+      .partial()
+      .parse(req.body)
+    tx(() => {
+      if (manual !== undefined)
+        run('INSERT OR REPLACE INTO restaurant_fulfillment VALUES(?,?)', r, Number(manual))
+      const value: Restaurant = { ...getRestaurant(r), ...changes }
+      run('UPDATE restaurants SET body=? WHERE id=?', JSON.stringify(value), r)
+      run('INSERT OR REPLACE INTO restaurant_overrides VALUES(?,?)', r, JSON.stringify(value))
+      audit(res.locals.uid, r, 'restaurant updated', JSON.stringify({ ...changes, manual }))
+    })
+    res.json({ ok: true })
+  })
+  app.post(base + '/menu', (req, res) => {
+    const input = menuFields.parse(req.body),
+      r = String(req.params.rid)
+    const id = tx(() => {
+      const n = one<{ n: number }>('SELECT MAX(CAST(substr(id,2) AS INTEGER))+1 n FROM dishes')!.n
+      if (n > 9999) fail('CAPACITY', 'Dish identifier range is full.')
+      const id = 'D' + String(n).padStart(4, '0')
+      const body = JSON.stringify({ ...input, id, restaurant_id: r, rating: 0 })
+      run('INSERT INTO dishes(id,rid,body) VALUES(?,?,?)', id, r, body)
+      audit(res.locals.uid, r, 'dish created', id + ' ' + input.name)
+      return id
+    })
+    res.status(201).json({ id })
+  })
+  app.use(base + '/menu/:did', (req, _res, next) => {
+    if (
+      !one(
+        'SELECT 1 FROM dishes WHERE id=? AND rid=?',
+        did.parse(req.params.did),
+        String(req.params.rid),
+      )
+    )
+      fail('NOT_FOUND', 'Dish not found.', 404)
+    next()
+  })
+  app.patch(base + '/menu/:did', (req, res) => {
+    const patch = menuFields.partial().parse(req.body),
+      id = String(req.params.did)
+    tx(() => {
+      const current = JSON.parse(
+        one<{ body: string }>('SELECT body FROM dishes WHERE id=?', id)!.body,
+      )
+      const body = JSON.stringify(dish.parse({ ...current, ...patch }))
+      run('UPDATE dishes SET body=? WHERE id=?', body, id)
+      run('INSERT OR REPLACE INTO dish_overrides VALUES(?,?)', id, body)
+      audit(
+        res.locals.uid,
+        String(req.params.rid),
+        'dish updated',
+        id + ' ' + JSON.stringify(patch),
+      )
+    })
+    res.json({ ok: true })
+  })
+  app.put(base + '/menu/:did/stock', (req, res) => {
+    const { enabled, units } = availability.parse(req.body),
+      id = String(req.params.did)
+    tx(() => {
+      run('INSERT OR REPLACE INTO inventory VALUES(?,?,?)', id, Number(enabled), units)
+      syncStock(id)
+      audit(
+        res.locals.uid,
+        String(req.params.rid),
+        'inventory set',
+        id + ' ' + (enabled ? 'on sale' : 'withdrawn') + ' · ' + (units ?? 'unlimited'),
+      )
+    })
+    res.json({ ok: true })
+  })
+  app.post(base + '/orders/:oid', (req, res) => {
+    const { stage } = z
+      .strictObject({ stage: z.enum(['ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']) })
+      .parse(req.body)
+    const id = z.uuid().parse(req.params.oid),
+      r = String(req.params.rid)
+    tx(() => {
+      const row = one<{ uid: number }>(
+        `SELECT uid FROM orders WHERE id=? AND json_extract(receipt,'$.items[0].restaurant_id')=?`,
+        id,
+        r,
+      )
+      if (!row) fail('NOT_FOUND', 'Order not found.', 404)
+      const current = track(row.uid, id)
+      if (stages.indexOf(stage) !== stages.indexOf(current.status as (typeof stages)[number]) + 1)
+        fail('STATE', 'Refresh the queue and select the next stage.')
+      transition(row.uid, id, current.status, stage)
+      audit(res.locals.uid, r, 'order advanced', id + ' ' + stage)
+    })
+    res.json({ ok: true })
+  })
+}

@@ -1,3 +1,4 @@
+import { restoreOverrides } from './inventory.ts'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -56,6 +57,7 @@ export function seed() {
       putR.run(r.id, r.city, JSON.stringify(r))
     }
     for (const d of dishes) putD.run(d.id, d.restaurant_id, JSON.stringify(d))
+    restoreOverrides()
     run("INSERT OR REPLACE INTO meta VALUES('dataset',?)", fingerprint)
   })
   log('ingest', {

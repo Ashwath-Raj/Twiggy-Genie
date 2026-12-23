@@ -17,6 +17,16 @@ export const defaults: Profile = {
   dislikes: [],
   memory: true,
 }
+export async function apiRaw(path: string, init: RequestInit) {
+  const headers = new Headers(init.headers)
+  headers.set('Authorization', 'Bearer ' + token)
+  const r = await fetch('/api/' + path, { ...init, headers })
+  if (!r.ok) {
+    const e = await r.json().catch(() => null)
+    throw Error(e?.error?.message || 'Request failed.')
+  }
+  return r
+}
 export async function request(
   path: string,
   data?: unknown,

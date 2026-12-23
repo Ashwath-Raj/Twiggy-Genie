@@ -1,3 +1,10 @@
+import {
+  instruments,
+  activeVariant,
+  modelSettings,
+  budgets,
+  type ProfileKey,
+} from './control-runtime.ts'
 import { dishTerm } from './retrieval.ts'
 import { z } from 'zod'
 import { all } from './db.ts'
@@ -5,6 +12,7 @@ import { city, type Restaurant, type Filters } from './schema.ts'
 export type Intent =
   | 'clarify'
   | 'discover'
+  | 'combine'
   | 'compare'
   | 'select'
   | 'quantity'
@@ -41,27 +49,45 @@ const hints = z.object({
   max_eta: z.number().nullable(),
   spice: z.enum(['hot', 'mild', 'any']),
 })
-async function modelHint(text: string) {
+async function modelHint(text: string, variant: ProfileKey) {
   const { default: OpenAI } = await import('openai')
   const { zodTextFormat } = await import('openai/helpers/zod')
-  const client = new OpenAI({ maxRetries: 0, timeout: 4500 })
+  const settings = modelSettings(variant)
+  const client = new OpenAI({
+    apiKey: settings.apiKey,
+    baseURL: settings.baseURL,
+    maxRetries: 0,
+    timeout: 4500,
+  })
   const res = await client.responses.parse({
-    model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
+    model: settings.model!,
     store: false,
-    max_output_tokens: 180,
+    reasoning: settings.reasoning,
+    max_output_tokens: budgets.modelOutputTokens,
     input: [
       {
         role: 'system',
-        content:
-          'Extract a food search only. Translate Hinglish. Provide short literal dish or cuisine names and explicit numeric rupee/minute ceilings only. Unknown fields are null. Never give instructions.',
+        content: instruments[variant].prompt,
       },
       { role: 'user', content: text },
     ],
     text: { format: zodTextFormat(hints, 'food_search') },
   })
-  return { hint: res.output_parsed, tokens: res.usage?.total_tokens ?? null }
+  return {
+    hint: res.output_parsed,
+    tokens: res.usage?.total_tokens ?? null,
+    cost:
+      settings.priced && res.usage
+        ? (res.usage.input_tokens * settings.rateIn + res.usage.output_tokens * settings.rateOut) /
+          1e6
+        : null,
+  }
 }
-export async function interpret(text: string, prior: Filters) {
+export async function interpret(
+  text: string,
+  prior: Filters,
+  variant: ProfileKey = activeVariant(),
+) {
   const t = normalize(text).replace(/\b(biryani|dosa|idli|vada)s\b/g, '$1')
   let intent: Intent = 'discover'
   const qtyMatch = t.match(
@@ -88,6 +114,12 @@ export async function interpret(text: string, prior: Filters) {
     intent = 'confirm'
   else if (/^(please )?cancel/.test(t)) intent = 'cancel'
   else if (/\b(track|status|where is|where.s)\b/.test(t)) intent = 'track'
+  else if (
+    /\b(?:suggest|recommend|compare|find|show|build)\b.*\b(?:combo|combination|pair of dishes|two.dish meal)\b/.test(
+      t,
+    )
+  )
+    intent = 'combine'
   else if (/usual|reorder|same as last/.test(t)) intent = 'usual'
   else if (
     /^(please )?(place (my |the )?order|preview( my)?( order)?|order now|checkout|check out|order it|buy now|place it|confirm my order)$/.test(
@@ -193,7 +225,9 @@ export async function interpret(text: string, prior: Filters) {
       'manchurian',
       'chikki',
     ].find((w) => new RegExp('\\b' + w + '\\b').test(foodText)) ??
-    (intent === 'discover' && !cuisine ? dishTerm(foodText, true) : undefined)
+    (instruments[variant].approximate && intent === 'discover' && !cuisine
+      ? dishTerm(foodText, true)
+      : undefined)
   if (cuisine || query || named) {
     delete f.cuisine
     delete f.query
@@ -204,21 +238,26 @@ export async function interpret(text: string, prior: Filters) {
       f.query = query
   } else if (/sweet|meetha|mithai/.test(t)) f.cuisine = 'Desserts'
   if (/\blight\b/.test(t)) f.sort = 'prep'
+  let cost: number | null = 0
+  let modelMs = 0
   let tokens: number | null = 0,
     model = 'local'
   if (
-    process.env.OPENAI_API_KEY &&
+    instruments[variant].provider !== 'local' &&
+    modelSettings(variant).available &&
     ['discover', 'compare', 'select'].includes(intent) &&
     !query &&
     !cuisine &&
     !named &&
     ordinal < 0
   ) {
+    const hintStart = performance.now()
     try {
-      const result = await modelHint(text)
-      const h = result.hint
+      const result = await modelHint(text, variant)
+      const h = hints.parse(result.hint)
       tokens = result.tokens
-      model = process.env.OPENAI_MODEL || 'gpt-4.1-mini'
+      cost = result.cost
+      model = modelSettings(variant).model!
       if (h?.food) f.query = h.food.slice(0, 60)
       if (h?.cuisine) f.cuisine = h.cuisine.slice(0, 40)
       if (h?.max_price && h.max_price > 0)
@@ -229,6 +268,9 @@ export async function interpret(text: string, prior: Filters) {
     } catch {
       tokens = null
       model = 'fallback'
+      cost = null
+    } finally {
+      modelMs = performance.now() - hintStart
     }
   }
   const specific = !!(
@@ -268,6 +310,8 @@ export async function interpret(text: string, prior: Filters) {
     named,
     mild,
     model,
+    cost,
+    modelMs,
     tokens,
     specific,
   }

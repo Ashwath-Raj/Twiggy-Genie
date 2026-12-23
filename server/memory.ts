@@ -1,0 +1,267 @@
+import { z } from 'zod'
+import { all, one, run, db, hash, tx, user } from './db.ts'
+import type { Item } from './catalogue.ts'
+import { fail } from './schema.ts'
+
+const retention = 90 * 86400000
+const category = z.enum(['dish', 'restaurant', 'cuisine', 'spice', 'typical'])
+type Kind = z.infer<typeof category>
+type Receipt = { items: (Item & { quantity: number })[]; total: number }
+type Entry = { seq: number; id: string; receipt: Receipt; created: number }
+export type Fact = {
+  key: string
+  kind: Kind
+  value: string
+  source: 'receipt' | 'user'
+  confidence: number
+  orderIds: string[]
+  updated: number
+}
+type Revision = { action: string; at: number; detail: string | null }
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS memory_orders(seq INTEGER PRIMARY KEY AUTOINCREMENT,uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,oid TEXT UNIQUE REFERENCES orders ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS memory_by_owner ON memory_orders(uid,seq);
+CREATE TABLE IF NOT EXISTS memory_facts(uid INTEGER REFERENCES users ON DELETE CASCADE,key TEXT,body TEXT NOT NULL,PRIMARY KEY(uid,key));
+CREATE TABLE IF NOT EXISTS memory_cutoffs(uid INTEGER REFERENCES users ON DELETE CASCADE,key TEXT,seq INTEGER,PRIMARY KEY(uid,key));
+CREATE TABLE IF NOT EXISTS memory_revisions(id INTEGER PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,key TEXT,action TEXT,at INTEGER,detail TEXT);
+CREATE INDEX IF NOT EXISTS memory_revisions_owner ON memory_revisions(uid,id);
+CREATE TRIGGER IF NOT EXISTS remember_eligible_order AFTER INSERT ON orders
+WHEN COALESCE((SELECT json_extract(profile,'$.memory') FROM users WHERE id=NEW.uid),1)
+BEGIN INSERT OR IGNORE INTO memory_orders(uid,oid) VALUES(NEW.uid,NEW.id); END;
+`)
+if (!one("SELECT 1 FROM meta WHERE key='memory-migrated-v1'"))
+  tx(() => {
+    run(
+      `INSERT OR IGNORE INTO memory_orders(uid,oid) SELECT o.uid,o.id FROM orders o JOIN users u ON o.uid=u.id WHERE COALESCE(json_extract(u.profile,'$.memory'),1) AND o.status!='CANCELLED' AND o.created>=? ORDER BY o.created,o.rowid`,
+      Date.now() - retention,
+    )
+    run("INSERT INTO meta VALUES('memory-migrated-v1','1')")
+  })
+const keyFor = (kind: Kind, value: string) => hash(kind + '|' + value.toLowerCase())
+function revision(uid: number, key: string | null, action: string, detail: string | null = null) {
+  run(
+    'INSERT INTO memory_revisions(uid,key,action,at,detail) VALUES(?,?,?,?,?)',
+    uid,
+    key,
+    action,
+    Date.now(),
+    detail,
+  )
+}
+function synchronize(uid: number) {
+  const cutoff = Date.now() - retention
+  run('DELETE FROM memory_revisions WHERE uid=? AND at<?', uid, cutoff)
+  const rows = all<{ seq: number; id: string; created: number; receipt: string }>(
+    `SELECT m.seq,o.id,o.created,o.receipt FROM memory_orders m JOIN orders o ON o.id=m.oid WHERE m.uid=? AND o.status!='CANCELLED' AND o.created>=? ORDER BY m.seq DESC LIMIT 20`,
+    uid,
+    cutoff,
+  )
+  const entries: Entry[] = rows.map((r) => ({ ...r, receipt: JSON.parse(r.receipt) }))
+  // Evict source links that fall outside the consented learning window.
+  if (entries.length)
+    run('DELETE FROM memory_orders WHERE uid=? AND seq<?', uid, entries[entries.length - 1].seq)
+  run(
+    "DELETE FROM memory_orders WHERE uid=? AND oid IN (SELECT id FROM orders WHERE uid=? AND (created<? OR status='CANCELLED'))",
+    uid,
+    uid,
+    cutoff,
+  )
+  const blocked = new Map(
+    all<{ key: string; seq: number }>('SELECT key,seq FROM memory_cutoffs WHERE uid=?', uid).map(
+      (r) => [r.key, r.seq],
+    ),
+  )
+  const stored = new Map(
+    all<{ body: string }>('SELECT body FROM memory_facts WHERE uid=?', uid).map((r) => {
+      const f: Fact = JSON.parse(r.body)
+      return [f.key, f]
+    }),
+  )
+  const gathered = new Map<string, { kind: Kind; value: string; orders: Map<string, number> }>()
+  function observe(kind: Kind, value: string, entry: Entry) {
+    const key = keyFor(kind, value)
+    if (entry.seq <= (blocked.get(key) ?? 0)) return
+    const batch = gathered.get(key) ?? { kind, value, orders: new Map() }
+    batch.orders.set(entry.id, entry.created)
+    gathered.set(key, batch)
+  }
+  for (const e of entries) {
+    for (const d of e.receipt.items) {
+      observe('dish', d.name, e)
+      observe('restaurant', d.restaurant, e)
+      observe('cuisine', d.cuisine, e)
+      observe('spice', String(d.spice_level), e)
+    }
+    observe('typical', String(e.receipt.total), e)
+  }
+  for (const [key, g] of gathered) {
+    const old = stored.get(key)
+    if (old?.source === 'user') continue
+    const n = g.orders.size
+    const fact: Fact = {
+      key,
+      kind: g.kind,
+      value: g.value,
+      source: 'receipt',
+      confidence: Math.round((100 * n) / (n + 2)) / 100,
+      orderIds: [...g.orders.keys()],
+      updated: Math.max(...g.orders.values()),
+    }
+    if (JSON.stringify(old) !== JSON.stringify(fact)) {
+      run('INSERT OR REPLACE INTO memory_facts VALUES(?,?,?)', uid, key, JSON.stringify(fact))
+      revision(uid, key, old ? 'evidence revised' : 'learned', g.value + ' · ' + n + ' order(s)')
+    }
+    stored.set(key, fact)
+  }
+  for (const [key, f] of stored)
+    if (f.source === 'receipt' && !gathered.has(key)) {
+      run('DELETE FROM memory_facts WHERE uid=? AND key=?', uid, key)
+      stored.delete(key)
+      revision(uid, key, 'evidence expired', f.value)
+    }
+  const facts = [...stored.values()].sort(
+    (a, b) =>
+      Number(b.source === 'user') - Number(a.source === 'user') ||
+      b.confidence - a.confidence ||
+      b.updated - a.updated,
+  )
+  return { facts, entries, blocked }
+}
+function snapshot(uid: number) {
+  const { facts, entries, blocked } = synchronize(uid),
+    enabled = user(uid).memory
+  const selected = (kind: Kind) => {
+    const choices = enabled ? facts.filter((f) => f.kind === kind) : []
+    return choices.some((f) => f.source === 'user')
+      ? choices.filter((f) => f.source === 'user')
+      : choices
+  }
+  const top = (kind: Kind) =>
+    selected(kind)
+      .slice(0, 5)
+      .map((f) => f.value)
+  function average(kind: Kind) {
+    const values = selected(kind),
+      weight = (f: Fact) => Math.max(f.orderIds.length, 1)
+    return values.length
+      ? Math.round(
+          values.reduce((s, f) => s + Number(f.value) * weight(f), 0) /
+            values.reduce((s, f) => s + weight(f), 0),
+        )
+      : null
+  }
+  const receipts = enabled
+    ? entries
+        .filter((e) =>
+          e.receipt.items.every(
+            (d) =>
+              !(['dish', 'restaurant', 'cuisine'] as const).some(
+                (k, i) =>
+                  e.seq <= (blocked.get(keyFor(k, [d.name, d.restaurant, d.cuisine][i])) ?? 0),
+              ),
+          ),
+        )
+        .map((e) => e.receipt)
+    : []
+  return {
+    dishes: top('dish'),
+    restaurants: top('restaurant'),
+    cuisines: top('cuisine'),
+    spice: average('spice'),
+    typical: average('typical'),
+    receipts,
+    facts,
+    enabled,
+    history: all<Revision>(
+      'SELECT action,at,detail FROM memory_revisions WHERE uid=? ORDER BY id DESC LIMIT 100',
+      uid,
+    ),
+  }
+}
+// Commerce may already hold a write transaction. Every snapshot and edit is atomic.
+export function memory(uid: number) {
+  return db.isTransaction ? snapshot(uid) : tx(() => snapshot(uid))
+}
+const memoryValue = z.string().trim().min(1).max(80)
+function validateValue(kind: Kind, value: string) {
+  if (kind === 'spice' || kind === 'typical') {
+    if (!/^\d+$/.test(value) || Number(value) > (kind === 'spice' ? 5 : 1000000))
+      fail('VALUE', 'Enter a valid preference.', 400)
+  } else {
+    const sql =
+      kind === 'dish'
+        ? "SELECT 1 FROM dishes WHERE json_extract(body,'$.name')=?"
+        : kind === 'restaurant'
+          ? "SELECT 1 FROM restaurants WHERE json_extract(body,'$.name')=?"
+          : "SELECT 1 FROM restaurants WHERE json_extract(body,'$.cuisine')=?"
+    if (!one(sql, value)) fail('VALUE', 'Choose a name from the catalogue.', 400)
+  }
+}
+export function addMemory(uid: number, input: unknown) {
+  const { kind, value } = z.strictObject({ kind: category, value: memoryValue }).parse(input)
+  return tx(() => {
+    const key = keyFor(kind, value)
+    const facts = memory(uid).facts
+    if (facts.some((f) => f.source === 'user' && f.key === key)) return
+    if (facts.filter((f) => f.source === 'user').length >= 50)
+      fail('LIMIT', 'Remove a saved preference before adding another.')
+    validateValue(kind, value)
+    const fact: Fact = {
+      key,
+      kind,
+      value,
+      source: 'user',
+      confidence: 1,
+      updated: Date.now(),
+      orderIds: [],
+    }
+    run('INSERT OR REPLACE INTO memory_facts VALUES(?,?,?)', uid, key, JSON.stringify(fact))
+    revision(uid, key, 'user preference saved', value)
+  })
+}
+const keySchema = z.string().regex(/^[0-9a-f]{64}$/)
+function forget(uid: number, key: string) {
+  const seq = one<{ m: number }>(
+    'SELECT COALESCE(MAX(seq),0) m FROM memory_orders WHERE uid=?',
+    uid,
+  )!.m
+  run('INSERT OR REPLACE INTO memory_cutoffs VALUES(?,?,?)', uid, key, seq)
+  run('DELETE FROM memory_facts WHERE uid=? AND key=?', uid, key)
+  run('DELETE FROM memory_revisions WHERE uid=? AND key=?', uid, key)
+}
+export function editMemory(uid: number, key: string, input?: unknown) {
+  keySchema.parse(key)
+  return tx(() => {
+    const old = memory(uid).facts.find((f) => f.key === key)
+    if (!old) fail('NOT_FOUND', 'Preference not found.', 404)
+    if (input === undefined) {
+      forget(uid, key)
+      revision(uid, null, 'preference deleted')
+      return
+    }
+    const { value } = z.strictObject({ value: memoryValue }).parse(input)
+    const kind = old.kind
+    validateValue(kind, value)
+    const next = keyFor(kind, value)
+    if (next !== key) forget(uid, key)
+    const fact: Fact = {
+      key: next,
+      kind,
+      value,
+      source: 'user',
+      confidence: 1,
+      updated: Date.now(),
+      orderIds: [],
+    }
+    run('INSERT OR REPLACE INTO memory_facts VALUES(?,?,?)', uid, next, JSON.stringify(fact))
+    revision(uid, next, 'user correction', old.value + ' → ' + value)
+  })
+}
+export function clearMemory(uid: number) {
+  tx(() => {
+    for (const table of ['memory_orders', 'memory_revisions', 'memory_facts', 'memory_cutoffs'])
+      run('DELETE FROM ' + table + ' WHERE uid=?', uid)
+    revision(uid, null, 'all preference memory deleted')
+  })
+}

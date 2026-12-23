@@ -1,0 +1,344 @@
+{
+  "method": "Blinded, author-judged dish-family relevance; first five distinct families per query",
+  "metrics": {
+    "queries": 24,
+    "hitAt1": 1,
+    "hitAt5": 1,
+    "mrrAt5": 1
+  },
+  "results": [
+    {
+      "query": "filled potato flatbread",
+      "expected": [
+        "Aloo Paratha"
+      ],
+      "returned": [
+        "Aloo Paratha",
+        "Vada Pav",
+        "Masala Dosa",
+        "Chicken Kathi Roll",
+        "Dabeli"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "a sweet made from groundnuts and jaggery",
+      "expected": [
+        "Peanut Chikki"
+      ],
+      "returned": [
+        "Peanut Chikki",
+        "Gulab Jamun",
+        "Rasmalai",
+        "Chole Bhature",
+        "Medu Vada"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "little hollow shells with tangy water",
+      "expected": [
+        "Pani Puri"
+      ],
+      "returned": [
+        "Pani Puri",
+        "Lemon Rice",
+        "Peanut Chikki"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "steamed rice cakes with lentil broth",
+      "expected": [
+        "Idli Sambar"
+      ],
+      "returned": [
+        "Idli Sambar",
+        "Lemon Rice",
+        "Jeera Rice",
+        "Egg Fried Rice",
+        "Schezwan Fried Rice"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "a savoury lentil doughnut",
+      "expected": [
+        "Medu Vada"
+      ],
+      "returned": [
+        "Medu Vada",
+        "Idli Sambar",
+        "Dal Makhani",
+        "Rava Upma",
+        "Peanut Chikki"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "chickpeas with puffy fried bread",
+      "expected": [
+        "Chole Bhature"
+      ],
+      "returned": [
+        "Chole Bhature",
+        "Chilli Paneer",
+        "Egg Fried Rice",
+        "Veg Manchurian",
+        "Medu Vada"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "spicy potato fritter in a bun",
+      "expected": [
+        "Vada Pav"
+      ],
+      "returned": [
+        "Vada Pav",
+        "Dabeli",
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Kung Pao Chicken"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "smooth black lentils",
+      "expected": [
+        "Dal Makhani"
+      ],
+      "returned": [
+        "Dal Makhani",
+        "Idli Sambar",
+        "Medu Vada",
+        "Lemon Rice",
+        "Pani Puri"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "a rich cocoa square",
+      "expected": [
+        "Chocolate Brownie"
+      ],
+      "returned": [
+        "Chocolate Brownie",
+        "Bhel Puri",
+        "Gulab Jamun"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "cottage cheese simmered in butter gravy",
+      "expected": [
+        "Paneer Butter Masala"
+      ],
+      "returned": [
+        "Paneer Butter Masala",
+        "Kadai Paneer",
+        "Chilli Paneer",
+        "Butter Chicken",
+        "Pav Bhaji"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "a sweet syrup soaked dumpling",
+      "expected": [
+        "Gulab Jamun"
+      ],
+      "returned": [
+        "Gulab Jamun",
+        "Rasmalai",
+        "Peanut Chikki",
+        "Mysore Masala Dosa",
+        "Chocolate Brownie"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "cumin scented rice",
+      "expected": [
+        "Jeera Rice"
+      ],
+      "returned": [
+        "Jeera Rice",
+        "Lemon Rice",
+        "Idli Sambar",
+        "Schezwan Fried Rice",
+        "Masala Dosa"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "नींबू चावल",
+      "expected": [
+        "Lemon Rice"
+      ],
+      "returned": [
+        "Lemon Rice",
+        "Jeera Rice",
+        "Egg Fried Rice",
+        "Schezwan Fried Rice",
+        "Idli Sambar"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "मसाला डोसा",
+      "expected": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "returned": [
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Paneer Butter Masala",
+        "Rasmalai",
+        "Jeera Rice"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "दही नहीं, मुझे रसमलाई दिखाओ",
+      "expected": [
+        "Rasmalai"
+      ],
+      "returned": [
+        "Rasmalai",
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Dabeli",
+        "Rogan Josh"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "bhaji ke saath pav",
+      "expected": [
+        "Pav Bhaji"
+      ],
+      "returned": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Rava Upma",
+        "Aloo Paratha",
+        "Chole Bhature"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "anda fried rice",
+      "expected": [
+        "Egg Fried Rice"
+      ],
+      "returned": [
+        "Egg Fried Rice",
+        "Schezwan Fried Rice",
+        "Lemon Rice",
+        "Chilli Paneer",
+        "Jeera Rice"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "aloo ka paratha",
+      "expected": [
+        "Aloo Paratha"
+      ],
+      "returned": [
+        "Aloo Paratha",
+        "Vada Pav",
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Dabeli"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "schezwan rice",
+      "expected": [
+        "Schezwan Fried Rice"
+      ],
+      "returned": [
+        "Schezwan Fried Rice",
+        "Jeera Rice",
+        "Egg Fried Rice",
+        "Bhel Puri",
+        "Lemon Rice"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "veg hakka noodles",
+      "expected": [
+        "Veg Hakka Noodles"
+      ],
+      "returned": [
+        "Veg Hakka Noodles",
+        "Veg Manchurian",
+        "Schezwan Fried Rice",
+        "Peanut Chikki",
+        "Dal Makhani"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "chicken wrapped in a roll",
+      "expected": [
+        "Chicken Kathi Roll"
+      ],
+      "returned": [
+        "Chicken Kathi Roll",
+        "Chettinad Chicken",
+        "Kung Pao Chicken",
+        "Pav Bhaji",
+        "Butter Chicken"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "dessert with fresh fruit",
+      "expected": [
+        "Fruit Custard"
+      ],
+      "returned": [
+        "Fruit Custard",
+        "Rasmalai",
+        "Chocolate Brownie",
+        "Mysore Masala Dosa",
+        "Paneer Butter Masala"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "spicy chicken from Chettinad",
+      "expected": [
+        "Chettinad Chicken"
+      ],
+      "returned": [
+        "Chettinad Chicken",
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Mysore Masala Dosa",
+        "Schezwan Fried Rice"
+      ],
+      "firstRelevant": 1
+    },
+    {
+      "query": "spicy paneer from a kadai",
+      "expected": [
+        "Kadai Paneer"
+      ],
+      "returned": [
+        "Kadai Paneer",
+        "Chilli Paneer",
+        "Paneer Butter Masala",
+        "Kung Pao Chicken",
+        "Mysore Masala Dosa"
+      ],
+      "firstRelevant": 1
+    }
+  ]
+}

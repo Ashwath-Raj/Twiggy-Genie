@@ -1,3 +1,4 @@
+import { translate } from './retrieval-ontology.ts'
 import { all } from './db.ts'
 
 // Fit a small character n-gram index to the validated vocabulary, once per
@@ -77,5 +78,7 @@ function fit() {
 let index: ReturnType<typeof fit> | undefined
 export function dishTerm(text: string, approximate = false) {
   index ??= fit()
-  return index(text, approximate)
+  const translated = translate(text)
+  return index(text, approximate) ?? index(translated, approximate) ??
+    (translated !== text.toLowerCase().trim() && /\b(dosa|idli|biryani|paneer|rice|fish|prawn|noodles|egg|thali|khichdi|paratha)\b/.exec(translated)?.[0] || undefined)
 }

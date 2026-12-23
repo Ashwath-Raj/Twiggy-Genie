@@ -25,3 +25,7 @@ Codex reproduced the independent audit cases, implemented the order-policy migra
 4. In Inspector demonstrate the same eight tools and the same policy errors. Show how a cart change invalidates an earlier preview and how the high-value renewal differs.
 5. Inspect order history and the live simulator. Open Genie Bench, filter to failed cases and explain one true catalogue mismatch.
 6. Explain why the reference results are limited to these 40 prompts. Distinguish implementing code with AI from personally understanding and reviewing it.
+
+## 23 December 2026 · Expanded product workflows
+
+Codex implemented and tested local hybrid retrieval, photo retrieval and OCR, governed memory, planning and group workflows, operator roles and inventory, supervised execution, experiments and local speech. An evaluator wrote labelled dish-family queries separately from the retrieval implementation. The Chromium speech test uses synthetic microphone audio. Runtime models, measured results and remaining verification boundaries are recorded in [Product verification](PRODUCT_VERIFICATION.md).

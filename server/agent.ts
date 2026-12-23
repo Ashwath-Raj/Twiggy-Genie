@@ -1,3 +1,6 @@
+import { planningChat, planCreationPattern, type PlanningTab } from './planning-chat.ts'
+import { mealPair } from './control-workers.ts'
+import { Workflow, workerFor, datasetVersion } from './control-runtime.ts'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
 import { connect, type Tool, type Output } from './mcp.ts'
@@ -25,6 +28,7 @@ export type Reply = {
   restaurants?: Restaurant[]
   cart?: Cart
   action_id?: string
+  planningTab?: PlanningTab
   renew?: boolean
   order?: Order
   trace: Trace[]
@@ -62,22 +66,52 @@ export async function chat(req: Request, res: Response) {
     .parse(req.body)
   const { uid, token, session } = res.locals
   if (active.has(uid)) fail('BUSY', 'Wait for the current reply first.')
+  const workflow = new Workflow()
   active.add(uid)
   res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
   res.flushHeaders()
   const send: Send = (event, value) =>
     res.write('data: ' + JSON.stringify({ event, value }) + '\n\n')
   try {
+    const loadStart = performance.now()
     const s = state(uid)
-    const input = declaration(text)
-    const limits = input.declared ? tighten(uid, input.restrictions) : restrictions(uid)
+    workflow.step('database', 'load-dialogue', performance.now() - loadStart)
+    const policyStart = performance.now()
+    const planningOnly =
+      !action_id &&
+      planCreationPattern.test(
+        text
+          .trim()
+          .toLowerCase()
+          .replace(/[?.!]$/, ''),
+      )
+    const input = declaration(planningOnly ? '' : text)
+    const beforeLimits = restrictions(uid)
+    const limits = input.declared ? tighten(uid, input.restrictions) : beforeLimits
     const prior = {
       ...s.filters,
       diet: limits.diet,
       exclude_allergens: limits.allergens,
       max_price: limits.budget,
     }
-    const plan = await interpret(text, prior)
+    workflow.step('policy', 'apply-order-restrictions', performance.now() - policyStart, {
+      unresolved: !!limits.unresolved,
+      policyChanged: JSON.stringify(beforeLimits) !== JSON.stringify(limits),
+    })
+    const intentStart = performance.now()
+    const plan = await interpret(text, prior, workflow.variant)
+    if (plan.modelMs)
+      workflow.step('model', 'search-hints', plan.modelMs, {
+        tokens: plan.tokens,
+        cost: plan.cost,
+        outcome: plan.model === 'fallback' ? 'failed' : 'completed',
+      })
+    workflow.route(plan.intent)
+    workflow.step('conversation', 'interpret', performance.now() - intentStart, {
+      model: plan.model === 'fallback' ? 'fallback' : plan.model === 'local' ? 'local' : 'hosted',
+      tokens: plan.tokens,
+    })
+    workflow.remaining()
     // Never treat a cached recommendation as evidence of eligibility.
     const p = effective(uid)
     let action: string | undefined
@@ -89,9 +123,22 @@ export async function chat(req: Request, res: Response) {
       tool: K,
       args: Record<string, unknown> = {},
     ): Promise<Output<K>> {
-      if (traces.length >= 8) fail('LIMIT', 'Please finish this order in your cart.')
       const start = performance.now()
-      const r = await client.callTool({ name: tool, arguments: args }, undefined, { timeout: 6000 })
+      const invoke = () =>
+        client.callTool({ name: tool, arguments: args }, undefined, {
+          timeout: workflow.before(tool, args),
+        })
+      let r
+      try {
+        r = await invoke()
+      } catch (error) {
+        if (error instanceof Fault) throw error
+        workflow.step('transport', tool, performance.now() - start, { outcome: 'unavailable' })
+        // Read operations can be retried once. An uncertain write must never be repeated.
+        if (!['search_restaurants', 'get_menu', 'view_cart', 'track_order'].includes(tool))
+          throw error
+        r = await invoke()
+      }
       const body = r.structuredContent as
         | {
             error?: { message: string; code: string }
@@ -117,6 +164,31 @@ export async function chat(req: Request, res: Response) {
         ids: (body?.dishes ?? body?.items)?.slice(0, 8).map((d) => d.id),
         total: body?.total,
       }
+      workflow.step(workerFor[tool] ?? 'tool', tool, trace.ms, {
+        outcome: trace.ok ? 'accepted' : 'rejected',
+        error: trace.code,
+        candidates: trace.ids?.filter((id) => /^D\d{4}$/.test(id)),
+        count: body?.count,
+        total: body?.total,
+        filterKeys: Object.keys(args).filter((k) =>
+          [
+            'diet',
+            'exclude_allergens',
+            'min_price',
+            'max_price',
+            'min_rating',
+            'max_eta',
+            'max_prep',
+            'sort',
+            'city',
+            'cuisine',
+            'query',
+            'restaurant_id',
+          ].includes(k),
+        ),
+        version:
+          tool === 'search_restaurants' || tool === 'get_menu' ? datasetVersion() : undefined,
+      })
       traces.push(trace)
       send('tool', trace)
       if (r.isError || !body) fail(body?.error?.code ?? 'INVALID', summary)
@@ -209,6 +281,19 @@ export async function chat(req: Request, res: Response) {
         if (input.declared && intent === 'clarify')
           return ask('I saved your order restrictions. What would you like to find?')
       }
+      if (
+        !action_id &&
+        !['refuse', 'preview', 'confirm', 'approve_cancel', 'cancel'].includes(intent)
+      ) {
+        const started = performance.now()
+        const answer = await planningChat(uid, text)
+        if (answer) {
+          workflow.step('planning', 'resolve-planning-request', performance.now() - started, {
+            outcome: answer.kind,
+          })
+          return answer
+        }
+      }
       switch (intent) {
         case 'refuse':
           return refuse(
@@ -299,11 +384,63 @@ export async function chat(req: Request, res: Response) {
                 'Cancel your ₹' + order.total + ' order from ' + order.items[0].restaurant + '?',
             }
           }
+          const slowest = order.items.reduce((a, b) => (a.eta >= b.eta ? a : b))
+          const estimate =
+            'At checkout, the estimated ' +
+            slowest.eta +
+            ' minutes included ' +
+            slowest.prep_minutes +
+            ' for preparation and ' +
+            (slowest.eta - slowest.prep_minutes) +
+            ' for travel.'
           return {
             kind: 'order',
             order,
             text:
-              'Your simulated order is ' + order.status.toLowerCase().replaceAll('_', ' ') + '.',
+              'Your simulated order is ' +
+              order.status.toLowerCase().replaceAll('_', ' ') +
+              '. ' +
+              estimate,
+          }
+        }
+        case 'combine': {
+          const basket = await call('view_cart')
+          if (basket.blocked) return { kind: 'cart', cart: basket, text: basket.blocked }
+          const available = Math.min(p.budget, f.max_price ?? Infinity) - basket.total
+          if (available <= 0) return refuse('Your cart already uses the available budget.')
+          const result = await call('search_restaurants', {
+            ...f,
+            max_price: available,
+            restaurant_id: basket.items[0]?.restaurant_id ?? f.restaurant_id,
+            limit: 100,
+          })
+          const started = performance.now()
+          const pair = mealPair(
+            result.dishes.filter((d) => !exclusion(d, p, f)),
+            available,
+          )
+          workflow.step('cart', 'compare-meal-combinations', performance.now() - started, {
+            count: result.dishes.length,
+            total: pair?.total,
+          })
+          if (!pair)
+            return refuse(
+              'I could not find two different dishes from one open restaurant within the remaining budget.',
+            )
+          s.choices = pair.dishes
+          s.filters = f
+          return {
+            kind: 'results',
+            dishes: pair.dishes,
+            text:
+              pair.dishes.map((d) => d.name).join(' and ') +
+              ' from ' +
+              pair.dishes[0].restaurant +
+              ' cost ₹' +
+              pair.total +
+              ' together. Their estimated delivery is ' +
+              pair.eta +
+              ' minutes. Choose a dish to add.',
           }
         }
         case 'usual': {
@@ -523,9 +660,12 @@ export async function chat(req: Request, res: Response) {
     }
     try {
       let output: Awaited<ReturnType<typeof execute>>
+      let failure: string | undefined
       try {
         output = await execute()
       } catch (e) {
+        failure = e instanceof Fault ? e.code : 'ERROR'
+        workflow.step('supervisor', 'execution-error', 0, { error: failure })
         output = {
           kind: 'error',
           text:
@@ -542,7 +682,10 @@ export async function chat(req: Request, res: Response) {
         intent: plan.intent,
       }
       s.turns = [...s.turns.slice(-11), { input: text, reply }]
+      const persistStart = performance.now()
       run('INSERT OR REPLACE INTO dialogue VALUES(?,?)', uid, JSON.stringify(s))
+      workflow.step('database', 'save-dialogue', performance.now() - persistStart)
+      workflow.finish(output.kind, failure)
       for (const delta of reply.text.match(/\S+\s*/g) ?? []) {
         send('delta', delta)
         await new Promise((resolve) => setTimeout(resolve, 8))
@@ -552,6 +695,7 @@ export async function chat(req: Request, res: Response) {
       await client.close()
     }
   } catch (e) {
+    workflow.finish('error', e instanceof Fault ? e.code : 'ERROR')
     send('error', errorResult(e))
   } finally {
     active.delete(uid)

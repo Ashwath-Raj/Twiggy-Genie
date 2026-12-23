@@ -1,0 +1,911 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { api } from './api'
+import type { Item } from '../server/catalogue.ts'
+import type { generatePlan } from '../server/planning.ts'
+import type { sharedGroup, sharedGroups } from '../server/groups.ts'
+import type { Order, Cart } from '../server/commerce.ts'
+import type { Restaurant } from '../server/schema.ts'
+
+type Plan = ReturnType<typeof generatePlan>
+type Group = ReturnType<typeof sharedGroup>
+type Message = (error: unknown) => void
+type Task = (action: () => Promise<void>) => void
+const today = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)
+const dateTime = (n: number) =>
+  new Date(n).toLocaleString('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Kolkata',
+  })
+const money = (n: number) => '₹' + n.toLocaleString('en-IN')
+const formValues = (e: React.FormEvent<HTMLFormElement>) => {
+  e.preventDefault()
+  return new FormData(e.currentTarget)
+}
+const read = (f: FormData, name: string) => String(f.get(name) ?? '')
+function useLoad<T>(url: string, report: Message, version: number, refresh = 0) {
+  const [data, setData] = useState<{ url: string; value: T }>()
+  useEffect(() => {
+    let mounted = true,
+      running = false
+    const get = async () => {
+      if (!url || running) return
+      running = true
+      try {
+        const value = await api<T>(url)
+        if (mounted) setData({ url, value })
+      } catch (e) {
+        if (mounted) report(e)
+      } finally {
+        running = false
+      }
+    }
+    void get()
+    const timer = refresh ? window.setInterval(get, refresh) : undefined
+    return () => {
+      mounted = false
+      window.clearInterval(timer)
+    }
+  }, [url, version, refresh, report])
+  return data?.url === url ? data.value : undefined
+}
+type SectionProps = { run: Task; report: Message; version: number; onCartReady?: () => void }
+type Menu = { restaurants: Restaurant[]; dishes: Item[] }
+type ScheduleDish = {
+  id: string
+  name: string
+  date?: string
+  meal?: string
+  source?: 'cart' | 'receipt'
+}
+function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done: () => void }) {
+  const initial =
+    (dish.date ?? today()) +
+    'T' +
+    (dish.meal === 'Breakfast' ? '08:00' : dish.meal === 'Lunch' ? '12:30' : '19:00')
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        const f = formValues(e)
+        run(async () => {
+          await api('reminders', {
+            label: read(f, 'label'),
+            ...(dish.source === 'cart'
+              ? { source: 'cart' }
+              : dish.source === 'receipt'
+                ? { source: 'receipt', order_id: dish.id }
+                : { dish_id: dish.id, quantity: Number(f.get('quantity')) }),
+            due: Date.parse(read(f, 'due') + ':00+05:30'),
+            repeat: read(f, 'repeat'),
+          })
+          done()
+        })
+      }}
+    >
+      <h4>Schedule a draft for {dish.name}</h4>
+      <label>
+        Draft name
+        <input required maxLength={90} name="label" defaultValue={dish.name} />
+      </label>
+      <label>
+        Review time (India)
+        <input required type="datetime-local" name="due" defaultValue={initial} />
+      </label>
+      <div className="row">
+        {!dish.source && (
+          <label>
+            Quantity
+            <input type="number" name="quantity" min={1} max={100} defaultValue={1} required />
+          </label>
+        )}
+        <label>
+          Recurrence
+          <select name="repeat">
+            <option value="once">Once</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+          </select>
+        </label>
+      </div>
+      <button className="primary">Save scheduled draft</button>
+      <button type="button" className="link" onClick={done}>
+        Close scheduling
+      </button>
+    </form>
+  )
+}
+function Meals({ run, report, version, onCartReady }: SectionProps) {
+  const plans = useLoad<Plan[]>('plans', report, version)
+  const [selected, select] = useState(''),
+    [swap, setSwap] = useState<number>(),
+    [schedule, setSchedule] = useState<ScheduleDish>()
+  const plan = plans?.find((p) => p.id === selected) ?? plans?.[0]
+  const choices = useLoad<Item[]>(
+    plan && swap !== undefined ? 'plans/' + plan.id + '/options/' + swap : '',
+    report,
+    version,
+  )
+  return (
+    <div className="stack">
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          const f = formValues(e)
+          run(async () => {
+            const p = await api<Plan>('plans', {
+              name: read(f, 'name'),
+              start: read(f, 'start'),
+              days: Number(f.get('days')),
+              meals: f.getAll('meals'),
+              budget: Number(f.get('budget')),
+            })
+            select(p.id)
+            setSwap(undefined)
+            setSchedule(undefined)
+          })
+        }}
+      >
+        <h3>Build a meal plan</h3>
+        <label>
+          Plan name
+          <input name="name" defaultValue="My meal plan" required maxLength={90} />
+        </label>
+        <div className="row">
+          <label>
+            Start date
+            <input type="date" required name="start" defaultValue={today()} />
+          </label>
+          <label>
+            Duration
+            <select name="days">
+              <option value="1">One day</option>
+              <option value="7">One week</option>
+            </select>
+          </label>
+        </div>
+        <label>
+          Total plan budget (₹)
+          <input name="budget" type="number" min={1} max={1000000} defaultValue={1500} required />
+        </label>
+        <fieldset>
+          <legend>Meals each day</legend>
+          {['Breakfast', 'Lunch', 'Dinner'].map((s) => (
+            <label key={s}>
+              <input type="checkbox" name="meals" value={s} defaultChecked={s === 'Lunch'} />
+              {s}
+            </label>
+          ))}
+        </fieldset>
+        <button className="primary">Generate meal plan</button>
+      </form>
+      {plans?.length ? (
+        <>
+          <label>
+            Saved plans
+            <select
+              value={plan?.id}
+              onChange={(e) => {
+                select(e.target.value)
+                setSwap(undefined)
+                setSchedule(undefined)
+              }}
+            >
+              {plans.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.start}
+                </option>
+              ))}
+            </select>
+          </label>
+          {plan && (
+            <>
+              <h3>{plan.name}</h3>
+              <p>
+                {money(plan.total)} of {money(plan.budget)} · {money(plan.perMeal)} allocated per
+                meal
+              </p>
+              {plan.slots.map((s, i) => (
+                <section key={plan.id + i} className="stack">
+                  <small>
+                    {s.date} · {s.meal}
+                  </small>
+                  <strong>
+                    {s.dish.name} · {money(s.dish.price)}
+                  </strong>
+                  <span>
+                    {s.dish.restaurant} · {s.dish.cuisine}
+                  </span>
+                  {s.blocked && <small>{s.blocked}</small>}
+                  <div className="row">
+                    <button className="outline" onClick={() => setSwap(swap === i ? undefined : i)}>
+                      Substitute
+                    </button>
+                    <button
+                      className="outline"
+                      disabled={!!s.blocked}
+                      onClick={() => {
+                        setSchedule({
+                          id: s.dish.id,
+                          name: s.dish.name,
+                          date: s.date,
+                          meal: s.meal,
+                        })
+                        setSwap(undefined)
+                      }}
+                    >
+                      Schedule draft
+                    </button>
+                    <button
+                      className="outline"
+                      disabled={!!s.blocked}
+                      onClick={() =>
+                        run(async () => {
+                          await api('plans/' + plan.id + '/prepare', { index: i })
+                          onCartReady?.()
+                        })
+                      }
+                    >
+                      Review in cart
+                    </button>
+                  </div>
+                  {swap === i &&
+                    choices &&
+                    (choices.length ? (
+                      <form
+                        className="row"
+                        onSubmit={(e) => {
+                          const f = formValues(e)
+                          run(async () => {
+                            await api('plans/' + plan.id + '/substitute', {
+                              index: i,
+                              dish_id: read(f, 'dish'),
+                            })
+                            setSwap(undefined)
+                          })
+                        }}
+                      >
+                        <label>
+                          Alternative dish
+                          <select name="dish">
+                            {choices.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.name} · {d.restaurant} · {money(d.price)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <button className="outline">Replace meal</button>
+                      </form>
+                    ) : (
+                      <small>No alternatives fit the remaining plan budget.</small>
+                    ))}
+                  {schedule?.id === s.dish.id &&
+                    schedule?.date === s.date &&
+                    schedule?.meal === s.meal && (
+                      <ScheduleForm dish={schedule} run={run} done={() => setSchedule(undefined)} />
+                    )}
+                </section>
+              ))}
+              <form
+                className="row"
+                onSubmit={(e) => {
+                  const f = formValues(e)
+                  run(async () => {
+                    const copied = await api<Plan>('plans/' + plan.id + '/reuse', {
+                      start: read(f, 'start'),
+                    })
+                    select(copied.id)
+                    setSwap(undefined)
+                    setSchedule(undefined)
+                  })
+                }}
+              >
+                <label>
+                  Reuse starting
+                  <input type="date" name="start" required defaultValue={today()} />
+                </label>
+                <button className="outline">Copy plan</button>
+              </form>
+              <button
+                className="link"
+                onClick={() =>
+                  run(async () => {
+                    await api('plans/' + plan.id, undefined, 'DELETE')
+                    setSwap(undefined)
+                    setSchedule(undefined)
+                  })
+                }
+              >
+                Delete this plan
+              </button>
+            </>
+          )}
+        </>
+      ) : (
+        plans && <p>Your saved plans will appear here.</p>
+      )}
+    </div>
+  )
+}
+type ReminderData = {
+  settings: { enabled: boolean; quietStart: number; quietEnd: number }
+  reminders: {
+    id: string
+    dish: string
+    items: { dish_id: string; name: string; quantity: number }[]
+    quantity: number
+    label: string
+    due: number
+    repeat: string
+    status: string
+  }[]
+}
+function Reminders({ run, report, version, onCartReady }: SectionProps) {
+  const data = useLoad<ReminderData>('reminders', report, version, 15000)
+  const basket = useLoad<Cart>('cart', report, version)
+  const orders = useLoad<Order[]>('orders', report, version)
+  const [source, setSource] = useState<ScheduleDish>()
+  if (!data) return <p>Loading scheduled drafts…</p>
+  const p = data.settings
+  return (
+    <div className="stack">
+      <form
+        className="stack"
+        key={JSON.stringify(p)}
+        onSubmit={(e) => {
+          const f = formValues(e)
+          run(async () => {
+            await api(
+              'reminders/settings',
+              {
+                enabled: f.has('enabled'),
+                quietStart: Number(f.get('start')),
+                quietEnd: Number(f.get('end')),
+              },
+              'PUT',
+            )
+          })
+        }}
+      >
+        <h3>Reminder preferences</h3>
+        <label>
+          <input type="checkbox" name="enabled" defaultChecked={p.enabled} />
+          Show due reminders while Twiggy Genie is open
+        </label>
+        <div className="row">
+          {(['start', 'end'] as const).map((key) => (
+            <label key={key}>
+              Quiet hours {key} (India)
+              <select name={key} defaultValue={key === 'start' ? p.quietStart : p.quietEnd}>
+                {Array.from({ length: 24 }, (_, i) => (
+                  <option key={i} value={i}>
+                    {String(i).padStart(2, '0')}:00
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+        <small>Choose the same start and end to allow reminders at any hour.</small>
+        <button className="outline">Save reminder preferences</button>
+      </form>
+      <h3>Prepare a routine order</h3>
+      {basket && basket.items.length > 0 && (
+        <button
+          className="outline"
+          onClick={() =>
+            setSource({ source: 'cart', id: 'cart', name: basket.items[0].restaurant + ' cart' })
+          }
+        >
+          Schedule current cart · {money(basket.total)}
+        </button>
+      )}
+      {!!orders?.filter((o) => o.status !== 'CANCELLED').length && (
+        <form
+          className="row"
+          onSubmit={(e) => {
+            const f = formValues(e)
+            const o = orders.find((o) => o.order_id === f.get('receipt'))
+            if (o)
+              setSource({
+                source: 'receipt',
+                id: o.order_id,
+                name: o.items[0].restaurant + ' order',
+              })
+          }}
+        >
+          <label>
+            Previous order
+            <select name="receipt">
+              {orders
+                .filter((o) => o.status !== 'CANCELLED')
+                .map((o) => (
+                  <option key={o.order_id} value={o.order_id}>
+                    {dateTime(o.created)} · {o.items[0]?.restaurant} · {money(o.total)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <button className="outline">Repeat a previous order</button>
+        </form>
+      )}
+      {source && (
+        <ScheduleForm key={source.id} dish={source} run={run} done={() => setSource(undefined)} />
+      )}
+      <h3>Scheduled drafts</h3>
+      {!data.reminders.length && <p>Choose Schedule draft on a meal in your plan.</p>}
+      {data.reminders.map((r) => (
+        <section key={r.id} className="stack">
+          <strong>{r.label}</strong>
+          <span>
+            {r.items.map((l) => l.quantity + ' × ' + l.name).join(', ')} · {dateTime(r.due)} IST ·{' '}
+            {r.repeat} · {r.status}
+          </span>
+          {r.status === 'active' && (
+            <div className="row">
+              {['prepare', 'snooze', 'skip', 'cancel']
+                .filter((a) => a !== 'snooze' || Date.now() >= r.due)
+                .map((a) => (
+                  <button
+                    key={a}
+                    className="outline"
+                    onClick={() =>
+                      run(async () => {
+                        await api('reminders/' + r.id, { action: a })
+                        if (a === 'prepare') onCartReady?.()
+                      })
+                    }
+                  >
+                    {
+                      {
+                        prepare: 'Review in cart',
+                        snooze: 'Remind in 1 hour',
+                        skip: 'Skip occurrence',
+                        cancel: 'Cancel schedule',
+                      }[a]
+                    }
+                  </button>
+                ))}
+            </div>
+          )}
+        </section>
+      ))}
+    </div>
+  )
+}
+function Groups({ run, report, version, onCartReady }: SectionProps) {
+  const list = useLoad<ReturnType<typeof sharedGroups>>('shared-groups', report, version, 10000)
+  const [selected, select] = useState(''),
+    [key, setKey] = useState(''),
+    [restaurants, setRestaurants] = useState<Restaurant[]>([]),
+    [menu, setMenu] = useState<Item[]>([]),
+    [discard, setDiscard] = useState(false)
+  const gid = selected || list?.[0]?.id || ''
+  const g = useLoad<Group>(gid ? 'shared-groups/' + gid : '', report, version, 4000)
+  useEffect(() => {
+    let active = true
+    api<Menu>('restaurants/search', {})
+      .then((x) => {
+        if (active) setRestaurants(x.restaurants)
+      })
+      .catch(report)
+    return () => {
+      active = false
+    }
+  }, [report])
+  const rid = g?.restaurant.id
+  useEffect(() => {
+    let active = true
+    setMenu([])
+    if (rid)
+      api<Menu>('menu', { restaurant_id: rid, limit: 100 })
+        .then((x) => {
+          if (active) setMenu(x.dishes)
+        })
+        .catch(report)
+    return () => {
+      active = false
+    }
+  }, [rid, report])
+  const choose = (id: string, invite = '') => {
+    select(id)
+    setKey(invite)
+    setDiscard(false)
+  }
+  const action = (body: unknown, cartReady = false) =>
+    run(async () => {
+      const r = await api<{ group: Group; key?: string }>('shared-groups/' + gid, body)
+      if (r.key) setKey(r.key)
+      if (cartReady) onCartReady?.()
+    })
+  const organizer = g?.self === g?.organizer
+  const self = g?.participants.find((m) => m.id === g.self)
+  return (
+    <div className="stack">
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          const f = formValues(e)
+          run(async () => {
+            const r = await api<{ group: Group; key: string }>('shared-groups', {
+              restaurant_id: read(f, 'restaurant'),
+              budget: Number(f.get('budget')),
+            })
+            choose(r.group.id, r.key)
+          })
+        }}
+      >
+        <h3>Start a shared cart</h3>
+        <label>
+          Restaurant
+          <select aria-label="Restaurant" name="restaurant" required>
+            {restaurants.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Your contribution limit (₹)
+          <input required type="number" min={1} max={1000000} name="budget" defaultValue={500} />
+        </label>
+        <button className="primary" disabled={!restaurants.length}>
+          Create group
+        </button>
+      </form>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          const f = formValues(e)
+          run(async () => {
+            const r = await api<Group>('shared-groups/join', {
+              key: read(f, 'key').trim(),
+              budget: Number(f.get('budget')),
+            })
+            choose(r.id)
+          })
+        }}
+      >
+        <h3>Join a group</h3>
+        <label>
+          Invitation code
+          <input name="key" required autoComplete="off" />
+        </label>
+        <label>
+          Joining contribution limit (₹)
+          <input name="budget" type="number" min={1} max={1000000} required defaultValue={500} />
+        </label>
+        <button className="outline">Join group</button>
+      </form>
+      {list?.length ? (
+        <label>
+          Your groups
+          <select value={gid} onChange={(e) => choose(e.target.value)}>
+            {list.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.restaurant} · {r.state}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {g && (
+        <>
+          <h3>
+            {g.restaurant.name} · {money(g.total)}
+          </h3>
+          <p>Shared cart · {g.state}</p>
+          {organizer && g.state === 'open' && (
+            <button className="outline" onClick={() => action({ action: 'renew-invitation' })}>
+              Issue new invitation code
+            </button>
+          )}
+          {key && g.state === 'open' && (
+            <label>
+              Share this code with participants
+              <input readOnly value={key} onFocus={(e) => e.target.select()} />
+            </label>
+          )}
+          <h4>Contributions</h4>
+          {g.participants.map((m) => (
+            <div key={m.id} className="stack">
+              <strong>
+                {m.name}
+                {m.id === g.self ? ' (you)' : ''}
+                {m.id === g.organizer ? ' · organizer' : ''} · {money(m.total)} / {money(m.budget)}
+              </strong>
+              {g.lines
+                .filter((l) => l.participant === m.id)
+                .map((l) => (
+                  <div key={l.dish_id} className="between">
+                    <span>
+                      {l.quantity} × {l.name} · {money(l.subtotal)}
+                    </span>
+                    {g.state === 'open' && m.id === g.self && (
+                      <button
+                        className="link"
+                        onClick={() => action({ action: 'line', dish_id: l.dish_id, quantity: 0 })}
+                      >
+                        Remove dish
+                      </button>
+                    )}
+                  </div>
+                ))}
+              {organizer && m.id !== g.self && g.state === 'open' && (
+                <button
+                  className="link"
+                  onClick={() => action({ action: 'remove', participant: m.id })}
+                >
+                  Remove {m.name}
+                </button>
+              )}
+            </div>
+          ))}
+          {g.state === 'open' && (
+            <>
+              <form
+                className="row"
+                key={g.id + 'budget' + self?.budget}
+                onSubmit={(e) => {
+                  const f = formValues(e)
+                  action({ action: 'budget', budget: Number(f.get('budget')) })
+                }}
+              >
+                <label>
+                  Update your limit (₹)
+                  <input
+                    name="budget"
+                    required
+                    type="number"
+                    min={1}
+                    max={1000000}
+                    defaultValue={self?.budget}
+                  />
+                </label>
+                <button className="outline">Save limit</button>
+              </form>
+              <form
+                className="stack"
+                onSubmit={(e) => {
+                  const f = formValues(e)
+                  action({
+                    action: 'line',
+                    dish_id: read(f, 'dish'),
+                    quantity: Number(f.get('quantity')),
+                  })
+                }}
+              >
+                <label>
+                  Your dish
+                  <select aria-label="Your dish" name="dish" required>
+                    {menu.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} · {money(d.price)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Total quantity for this dish
+                  <input
+                    required
+                    type="number"
+                    name="quantity"
+                    min={1}
+                    max={100}
+                    defaultValue={1}
+                  />
+                </label>
+                <button className="outline" disabled={!menu.length}>
+                  Save contribution
+                </button>
+              </form>
+              {organizer && (
+                <button
+                  className="primary"
+                  disabled={!g.lines.length}
+                  onClick={() => action({ action: 'lock' })}
+                >
+                  Lock shared cart
+                </button>
+              )}
+            </>
+          )}
+          {organizer && (g.state === 'locked' || g.state === 'staged') && (
+            <>
+              <button className="outline" onClick={() => action({ action: 'unlock' })}>
+                Unlock for changes
+              </button>
+              {g.state === 'locked' ? (
+                <button className="primary" onClick={() => action({ action: 'stage' }, true)}>
+                  Review group in cart
+                </button>
+              ) : (
+                <>
+                  <button className="primary" onClick={onCartReady}>
+                    Continue to checkout
+                  </button>
+                  <button
+                    className="link"
+                    onClick={() => {
+                      if (!discard) setDiscard(true)
+                      else
+                        run(async () => {
+                          await api('shared-groups/' + gid + '/discard', { clear_cart: true })
+                          setDiscard(false)
+                        })
+                    }}
+                  >
+                    {discard
+                      ? 'Confirm clearing your current cart and reopening the group'
+                      : 'Discard staged cart'}
+                  </button>
+                </>
+              )}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+type Spend = {
+  period: string
+  start: string
+  end: string
+  total: number
+  previous: number
+  change: number
+  forecast: number
+  orders: number
+  average: number
+  restaurants: { name: string; amount: number }[]
+  cuisines: { name: string; amount: number }[]
+  meals: { order: string; date: string; restaurant: string; total: number; perItem: number }[]
+  allocations: { order_id: string; created: number; amount: number }[]
+  contributionTotal: number
+}
+function Spending({ report, version }: SectionProps) {
+  const [period, setPeriod] = useState('week'),
+    [date, setDate] = useState(today())
+  const s = useLoad<Spend>(
+    date ? 'spending?period=' + period + '&date=' + date : '',
+    report,
+    version,
+  )
+  return (
+    <div className="stack">
+      <h3>Spending insights</h3>
+      <div className="row">
+        <label>
+          Period
+          <select aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <option value="week">Weekly</option>
+            <option value="month">Monthly</option>
+          </select>
+        </label>
+        <label>
+          Date in period
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+      </div>
+      {s && (
+        <>
+          <strong>
+            {money(s.total)} in orders · {s.start} to {s.end}
+          </strong>
+          <p>
+            {s.orders} {s.orders === 1 ? 'order' : 'orders'} · {money(s.average)} average per order
+            · {money(s.previous)} in the preceding {s.period}
+          </p>
+          <p>Projected period spend at the current daily pace: {money(s.forecast)}.</p>
+          {[
+            ['By restaurant', s.restaurants],
+            ['By cuisine', s.cuisines],
+          ].map(([title, rows]) => (
+            <section key={String(title)}>
+              <h4>{String(title)}</h4>
+              {(rows as Spend['cuisines']).length ? (
+                (rows as Spend['cuisines']).map((r) => (
+                  <div key={r.name} className="between">
+                    <span>{r.name}</span>
+                    <b>{money(r.amount)}</b>
+                  </div>
+                ))
+              ) : (
+                <p>No orders in this period.</p>
+              )}
+            </section>
+          ))}
+          <h4>Meal cost comparisons</h4>
+          {s.meals.map((r) => (
+            <div className="between" key={r.order}>
+              <span>
+                {r.date} · {r.restaurant}
+              </span>
+              <span>
+                {money(r.total)} · {money(r.perItem)} per item
+              </span>
+            </div>
+          ))}
+          <h4>Your group contributions · {money(s.contributionTotal)}</h4>
+          <small>
+            Orders paid as organizer are included in spending. Contributions show your allocated
+            share.
+          </small>
+          {s.allocations.map((r) => (
+            <div key={r.order_id} className="between">
+              <span>{dateTime(r.created)}</span>
+              <b>{money(r.amount)}</b>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  )
+}
+export type PlanningTab = 'Meal plans' | 'Scheduled drafts' | 'Shared groups' | 'Spending'
+export default function Planning({
+  onCartReady,
+  initialTab = 'Meal plans',
+}: {
+  onCartReady?: () => void
+  initialTab?: PlanningTab
+}) {
+  const [tab, setTab] = useState<PlanningTab>(initialTab),
+    [version, setVersion] = useState(0),
+    [message, setMessage] = useState(''),
+    [busy, setBusy] = useState(false),
+    locked = useRef(false)
+  const report = React.useCallback(
+    (err: unknown) => setMessage(err instanceof Error ? err.message : String(err)),
+    [],
+  )
+  const run: Task = async (fn) => {
+    if (locked.current) return
+    locked.current = true
+    setBusy(true)
+    setMessage('')
+    try {
+      await fn()
+      setVersion((n) => n + 1)
+    } catch (e) {
+      report(e)
+    } finally {
+      locked.current = false
+      setBusy(false)
+    }
+  }
+  const sections = {
+    'Meal plans': Meals,
+    'Scheduled drafts': Reminders,
+    'Shared groups': Groups,
+    Spending,
+  }
+  const Section = sections[tab as keyof typeof sections]
+  return (
+    <div className="stack">
+      <nav className="row" aria-label="Planning sections" style={{ flexWrap: 'wrap' }}>
+        {Object.keys(sections).map((name) => (
+          <button
+            className={tab === name ? 'primary' : 'outline'}
+            key={name}
+            aria-pressed={tab === name}
+            onClick={() => {
+              setTab(name as PlanningTab)
+              setMessage('')
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </nav>
+      {message && <p role="alert">{message}</p>}
+      <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <Section {...{ run, report, version, onCartReady }} />
+      </fieldset>
+    </div>
+  )
+}

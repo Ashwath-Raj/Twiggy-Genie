@@ -1,4 +1,6 @@
-import { all, one, user, log } from './db.ts'
+import { memory } from './memory.ts'
+export { memory } from './memory.ts'
+import { all, one, log } from './db.ts'
 import { centers, fail, type Dish, type Filters, type Profile, type Restaurant } from './schema.ts'
 import { effective, exclusion } from './policy.ts'
 export { dietary, exclusion } from './policy.ts'
@@ -45,38 +47,7 @@ export function validate(d: Item, p: Profile) {
   const reason = exclusion(d, p)
   if (reason) fail('RESTRICTED', reason)
 }
-export function memory(uid: number) {
-  const receipts = user(uid).memory
-    ? all<{ receipt: string }>(
-        "SELECT receipt FROM orders WHERE uid=? AND status!='CANCELLED' ORDER BY created DESC LIMIT 20",
-        uid,
-      ).map(
-        (r) => JSON.parse(r.receipt) as { items: (Item & { quantity: number })[]; total: number },
-      )
-    : []
-  const items = receipts.flatMap((x) => x.items)
-  function top(keys: string[]) {
-    const counts = new Map<string, number>()
-    for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1)
-    return [...counts]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5)
-      .map((x) => x[0])
-  }
-  return {
-    dishes: top(items.map((d) => d.name)),
-    restaurants: top(items.map((d) => d.restaurant)),
-    cuisines: top(items.map((d) => d.cuisine)),
-    spice: items.length
-      ? Math.round(items.reduce((v, d) => v + d.spice_level, 0) / items.length)
-      : null,
-    typical: receipts.length
-      ? Math.round(receipts.reduce((v, r) => v + r.total, 0) / receipts.length)
-      : null,
-    receipts,
-  }
-}
-export function search(uid: number, f: Filters) {
+export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
   const p = effective(uid),
     m = memory(uid)
   const rs = f.restaurant_id
@@ -162,7 +133,7 @@ export function search(uid: number, f: Filters) {
   log('retrieval', { uid, candidates: found.length, restaurants: restaurants.length })
   return {
     restaurants,
-    dishes: found.slice(0, f.limit ?? 50).map(({ score, ...d }) => d),
+    dishes: found.slice(0, resultLimit).map(({ score, ...d }) => d),
     count: found.length,
     excluded: [...excluded],
   }

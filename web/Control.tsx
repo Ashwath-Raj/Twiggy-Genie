@@ -1,0 +1,371 @@
+import React, { useEffect, useState } from 'react'
+import Memory from './Memory'
+import { Bench } from './panels'
+import { RetrievalExplorer } from './Discovery'
+import { api } from './api'
+import type { ControlData, StepList } from '../server/control.ts'
+import type { ProfileKey } from '../server/control-runtime.ts'
+
+const views = {
+  workflows: 'Workflows',
+  policy: 'Policy decisions',
+  experiments: 'Experiments',
+  registry: 'Model registry',
+  retrieval: 'Retrieval explorer',
+  memory: 'My memory',
+  evaluations: 'Evaluation centre',
+} as const
+type Arm = {
+  variant: ProfileKey
+  workflow: 'single' | 'specialists'
+  reads: 'sequential' | 'parallel'
+}
+function ConfigFields({
+  label,
+  value,
+  onChange,
+  data,
+}: {
+  label: string
+  value: Arm
+  onChange: (v: Arm) => void
+  data: ControlData
+}) {
+  return (
+    <fieldset>
+      <legend>{label}</legend>
+      <label>
+        Search configuration
+        <select
+          value={value.variant}
+          onChange={(e) => onChange({ ...value, variant: e.target.value as ProfileKey })}
+        >
+          {data.profiles.map((p) => (
+            <option key={p.id} value={p.id} disabled={!p.available}>
+              {p.label}
+              {p.available ? '' : ' (unavailable)'}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Planning
+        <select
+          value={value.workflow}
+          onChange={(e) => onChange({ ...value, workflow: e.target.value as Arm['workflow'] })}
+        >
+          <option value="single">Single planner</option>
+          <option value="specialists">Planner and dietary specialist</option>
+        </select>
+      </label>
+      <label>
+        Read scheduling
+        <select
+          value={value.reads}
+          onChange={(e) => onChange({ ...value, reads: e.target.value as Arm['reads'] })}
+        >
+          <option value="sequential">Sequential</option>
+          <option value="parallel">Parallel</option>
+        </select>
+      </label>
+    </fieldset>
+  )
+}
+export default function Control() {
+  const [data, setData] = useState<ControlData>(),
+    [selected, setSelected] = useState(''),
+    [steps, setSteps] = useState<StepList>([])
+  const [page, setPage] = useState<keyof typeof views>('workflows'),
+    [stage, setStage] = useState('')
+  const [baseline, setBaseline] = useState<Arm>({
+      variant: 'catalogue',
+      workflow: 'single',
+      reads: 'sequential',
+    }),
+    [candidate, setCandidate] = useState<Arm>({
+      variant: 'classic',
+      workflow: 'specialists',
+      reads: 'parallel',
+    })
+  const [hosted, setHosted] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [refresh, setRefresh] = useState(0)
+  useEffect(() => {
+    let current = true
+    const load = () =>
+      api<ControlData>('control')
+        .then((d) => {
+          if (current) {
+            setData(d)
+            setError('')
+          }
+        })
+        .catch((e) => {
+          if (current) setError(e.message)
+        })
+    void load()
+    const timer = setInterval(load, 6000)
+    return () => {
+      current = false
+      clearInterval(timer)
+    }
+  }, [refresh])
+  useEffect(() => {
+    let current = true
+    if (selected)
+      api<StepList>('control/workflows/' + selected)
+        .then((s) => {
+          if (current) setSteps(s)
+        })
+        .catch((e) => {
+          if (current) setError(e.message)
+        })
+    return () => {
+      current = false
+    }
+  }, [selected, data])
+  async function act(path: string, body: object) {
+    setBusy(true)
+    setError('')
+    try {
+      await api('control/' + path, body)
+      setRefresh((x) => x + 1)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="stack">
+      {error && <p role="alert">{error}</p>}
+      <nav className="row" aria-label="Control Room views">
+        {(Object.keys(views) as (keyof typeof views)[]).map((p) => (
+          <button key={p} aria-pressed={page === p} onClick={() => setPage(p)}>
+            {views[p]}
+          </button>
+        ))}
+      </nav>
+      {!data ? (
+        <p role="status">{error ? 'Data unavailable.' : 'Loading operator records…'}</p>
+      ) : (
+        <>
+          {page === 'memory' && <Memory />}
+          {page === 'evaluations' && <Bench />}
+          {page === 'retrieval' && <RetrievalExplorer />}
+          {page === 'workflows' && (
+            <>
+              <p>
+                Each turn allows {data.budgets.calls} tool calls, {data.budgets.modelRequests} model
+                request and {data.budgets.durationMs / 1000} seconds.
+              </p>
+              <label>
+                Inspect workflow
+                <select
+                  value={selected}
+                  onChange={(e) => {
+                    setSelected(e.target.value)
+                    setSteps([])
+                  }}
+                >
+                  <option value="">Choose a turn</option>
+                  {data.workflows.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {new Date(f.started).toLocaleString()} · {f.intent ?? 'routing'} · {f.status}{' '}
+                      · {f.calls} calls · {f.retries} repeats ·{' '}
+                      {(f.ended ?? Date.now()) - f.started} ms
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!data.workflows.length && <p>No recorded turns yet.</p>}
+              {selected && (
+                <>
+                  <label>
+                    Stage
+                    <select value={stage} onChange={(e) => setStage(e.target.value)}>
+                      <option value="">All stages</option>
+                      {[...new Set(steps.map((s) => s.stage))].map((s) => (
+                        <option key={s}>{s}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <ol>
+                    {steps
+                      .filter((s) => !stage || s.stage === stage)
+                      .map((s) => (
+                        <li key={s.seq}>
+                          <details>
+                            <summary>
+                              {s.stage} · {s.operation} · {s.duration} ms
+                            </summary>
+                            <dl>
+                              {Object.entries(s.details).map(([k, v]) => (
+                                <React.Fragment key={k}>
+                                  <dt>{k}</dt>
+                                  <dd>
+                                    {Array.isArray(v) ? v.join(', ') : String(v ?? 'unmeasured')}
+                                  </dd>
+                                </React.Fragment>
+                              ))}
+                            </dl>
+                          </details>
+                        </li>
+                      ))}
+                  </ol>
+                </>
+              )}
+            </>
+          )}
+          {page === 'policy' && (
+            <>
+              <h3>Recent policy decisions</h3>
+              {data.policies.length ? (
+                <ol>
+                  {data.policies.map((e) => (
+                    <li key={e.id}>
+                      {new Date(e.at).toLocaleString()} · {e.operation} · {e.decision}
+                      {e.reason ? ' · ' + e.reason : ''}
+                      {e.stage ? ' · ' + e.stage : ''}
+                      {e.amount !== null ? ' · ₹' + e.amount : ''}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p>No recorded tool or authorization events yet.</p>
+              )}
+            </>
+          )}
+          {page === 'registry' && (
+            <>
+              <p>
+                Active search configuration: <strong>{data.active}</strong>
+              </p>
+              {data.profiles.map((p) => (
+                <details key={p.id}>
+                  <summary>
+                    {p.label} · {p.model} · {p.available ? 'available' : 'unavailable'}
+                  </summary>
+                  <p>{p.prompt}</p>
+                  <p>
+                    Permitted output: search hints only. Order approval and policy checks stay on
+                    the server.
+                  </p>
+                </details>
+              ))}
+              <h3>Deployment history</h3>
+              {data.registry.length ? (
+                <ol>
+                  {data.registry.map((v, i) => (
+                    <li key={v.id}>
+                      {new Date(v.created).toLocaleString()} · {v.previous} → {v.variant} ·{' '}
+                      {v.reason}{' '}
+                      {i === 0 && v.reason === 'promotion' && (
+                        <button disabled={busy} onClick={() => act('rollback', { version: v.id })}>
+                          Roll back to {v.previous}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p>No configuration changes recorded.</p>
+              )}
+            </>
+          )}
+          {page === 'experiments' && (
+            <>
+              <ConfigFields label="Baseline" value={baseline} onChange={setBaseline} data={data} />
+              <ConfigFields
+                label="Candidate"
+                value={candidate}
+                onChange={setCandidate}
+                data={data}
+              />
+              {(data.profiles.find((p) => p.id === baseline.variant)?.provider !== 'local' ||
+                data.profiles.find((p) => p.id === candidate.variant)?.provider !== 'local') && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={hosted}
+                    onChange={(e) => setHosted(e.target.checked)}
+                  />
+                  Allow configured hosted inference for this comparison
+                </label>
+              )}
+              <button
+                disabled={busy}
+                onClick={() => act('experiments', { baseline, candidate, allowHosted: hosted })}
+              >
+                {busy ? 'Running…' : 'Run comparison'}
+              </button>
+              {data.experiments.map((x) => (
+                <details key={x.id}>
+                  <summary>
+                    {new Date(x.started).toLocaleString()} · {x.baseline.configuration.variant}{' '}
+                    {x.baseline.passed}/{x.baseline.samples.length} →{' '}
+                    {x.candidate.configuration.variant} {x.candidate.passed}/
+                    {x.candidate.samples.length}
+                  </summary>
+                  <p>
+                    {x.suite} · build {x.build} · dataset {x.dataset}
+                  </p>
+                  <table>
+                    <thead>
+                      <tr>
+                        {['Arm', 'Calls', 'Violations', 'Elapsed', 'Cost USD'].map((v) => (
+                          <th key={v}>{v}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[x.baseline, x.candidate].map((a, i) => (
+                        <tr key={i}>
+                          <th>{i ? 'Candidate' : 'Baseline'}</th>
+                          <td>{a.calls}</td>
+                          <td>{a.violations}</td>
+                          <td>{a.ms} ms</td>
+                          <td>{a.cost ?? 'unmeasured'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <ul>
+                    {x.candidate.samples.map((s, i) => (
+                      <li key={s.id}>
+                        {s.id} · baseline {x.baseline.samples[i].hit ? 'hit' : 'miss'} · candidate{' '}
+                        {s.hit ? 'hit' : 'miss'} · {s.candidates.join(', ') || 'no candidates'}
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    onClick={() => {
+                      const u = URL.createObjectURL(
+                        new Blob([JSON.stringify(x, null, 2)], { type: 'application/json' }),
+                      )
+                      const a = document.createElement('a')
+                      a.href = u
+                      a.download = 'experiment-' + x.id + '.json'
+                      a.click()
+                      setTimeout(() => URL.revokeObjectURL(u), 1000)
+                    }}
+                  >
+                    Export comparison
+                  </button>
+                  {x.eligible &&
+                    x.baseline.configuration.variant === data.active &&
+                    x.candidate.configuration.variant !== data.active && (
+                      <button disabled={busy} onClick={() => act('promote', { id: x.id })}>
+                        Promote search configuration
+                      </button>
+                    )}
+                </details>
+              ))}
+            </>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

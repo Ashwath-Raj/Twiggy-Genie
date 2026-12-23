@@ -74,11 +74,13 @@ export function Preferences({
   save,
   login,
   member,
+  openMemory,
 }: {
   profile: Profile
   save: (p: Profile) => void
   login: () => void
   member: boolean
+  openMemory: () => void
 }) {
   const [p, set] = useState(profile)
   const [mem, setMem] = useState<Omit<ReturnType<typeof memory>, 'receipts'>>()
@@ -278,6 +280,9 @@ export function Preferences({
         />
         Personalize from my last 20 orders
       </label>
+      <button type="button" className="outline" onClick={openMemory}>
+        Inspect or delete preference memory
+      </button>
       {p.memory && mem?.dishes.length ? (
         <small>
           Recent favorites include {mem.dishes.slice(0, 3).join(', ')}. Typical total ₹{mem.typical}

@@ -6,7 +6,9 @@ A six-city food ordering app with an authenticated Commerce API, a Streamable HT
 
 [Watch the 49-second ordering demo](evidence/ordering-demo/Twiggy-Genie-demo.webm). A demo guest creates an account, saves a vegetarian profile, and asks “Find a dosa”, “Add the first one”, then “Make it two”. The [checkout preview](evidence/ordering-demo/preview.png) shows two Masala Dosas at ₹272 each. After explicit confirmation, the simulated order moves from Placed to Accepted and the [saved receipt](evidence/ordering-demo/history.png) shows ₹544.
 
-**Approved local candidate** · `ab93275`. SkyDive verified SD-01 through SD-04 in the packaged image, including the combined dish-removal and dietary-change regression. The final test suite passed 40/40. The official benchmark met 34/40 tasks. Public hosting remains deferred. [Independent verdict and receipts](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Submission artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
+**Previous approved ordering candidate** · `ab93275`. SkyDive verified SD-01 through SD-04 in the packaged image, including the combined dish-removal and dietary-change regression. The final test suite passed 40/40. The official benchmark met 34/40 tasks. Public hosting remains deferred. [Independent verdict and receipts](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Submission artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
+
+**Explore the expanded product.** Open **Tools** for text, photo and menu search, meal plans, scheduled drafts, shared carts, spending and preference memory. Restaurant and platform operators see the consoles granted to their accounts. [Verification and operator setup](PRODUCT_VERIFICATION.md) · [Planning workflows](PLANNING.md) · [Control Room](CONTROL_ROOM.md).
 
 The required MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`.
 
@@ -17,10 +19,13 @@ The required MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `vie
 Use this local repository with Node.js 24.13 or later in the 24.x line and npm. No API key or external database is required. From the repository root on a local filesystem, run
 
 ```sh
-npm ci
+ONNXRUNTIME_NODE_INSTALL_CUDA=skip ONNXRUNTIME_NODE_INSTALL=skip npm ci
+npm run models
 npm run build
 HOST=127.0.0.1 npm start
 ```
+
+The first model setup downloads pinned text, vision and speech weights. Install the `espeak-ng` executable for local speech output or set `ESPEAK_BIN` to its path. The Docker image includes speech synthesis and model weights. Model inference runs on the host CPU.
 
 Open [the app](http://127.0.0.1:3000) and check [health](http://127.0.0.1:3000/health). One process serves the React build, Commerce API, Genie, MCP and simulator. Run the build again after editing the frontend. On exFAT use `npm ci --no-bin-links` and put the SQLite file on local storage. The scripts invoke the installed build tools directly.
 

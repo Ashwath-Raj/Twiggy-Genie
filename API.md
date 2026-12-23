@@ -53,3 +53,11 @@ Use the same bearer that requested review. Every new preview supersedes the acco
 - `GET /api/events` streams the latest five orders, cart version and pending proposals. Use authenticated fetch. This stream stays open.
 - `POST /api/invite` returns a host invitation key for the cart restaurant. `POST /api/group` takes the key. `POST /api/propose` takes key, dish_id and quantity. Only the host can send `id` and `accept` to `POST /api/decide`. Invitations and proposals expire in one hour.
 - `GET /api/runs` and `GET /api/runs/:id` expose synthetic evaluation records only. Query with `baseline`, `q`, `category` and `status` (1 or 0). No customer transcripts are indexed.
+
+## Workspace APIs
+
+All workspace operations require an authenticated bearer. `GET /api/access` returns platform access and restaurant assignments. `POST /api/memory` accepts an explicit `{kind,value}` preference. `GET /api/memory` includes learned and corrected facts with receipt provenance and revision history. `PUT /api/memory/:key` accepts a catalogue value or numeric preference in `{value}`. Delete one fact with `DELETE /api/memory/:key` or clear all learning with `DELETE /api/memory`. Financial receipts stay available in order history.
+
+Restaurant operators read `GET /api/operations/:rid`, edit restaurant details with PATCH, create menu entries with POST to `/menu`, edit entries with PATCH to `/menu/:did`, and set finite or unlimited stock with PUT to `/menu/:did/stock`. Queue transitions use POST to `/orders/:oid` beneath the restaurant route. Mutations generate restaurant-scoped audit events.
+
+`POST /api/voice/transcribe` accepts little-endian mono 16-bit PCM at 16 kHz, up to 30 seconds, with an optional `X-Speech-Language` of `en-IN` or `hi-IN`. The Hindi mode translates into an editable English draft. `POST /api/voice/speak` accepts `{text,lang}` and returns WAV audio. Food discovery, group, planning and operator experiment contracts are linked from [product verification](PRODUCT_VERIFICATION.md).

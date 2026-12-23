@@ -1,0 +1,309 @@
+import { after, test } from 'node:test'
+import { once } from 'node:events'
+import assert from 'node:assert/strict'
+import type { AddressInfo } from 'node:net'
+
+process.env.DB_PATH = ':memory:'
+process.env.QUIET = '1'
+const { makeApp } = await import('../server/app.ts')
+const { seed } = await import('../server/seed.ts')
+const { one, run } = await import('../server/db.ts')
+const { dueReminders } = await import('../server/planning.ts')
+const { authenticate } = await import('../server/auth.ts')
+seed()
+const app = makeApp().listen(0, '127.0.0.1')
+await once(app, 'listening')
+const base = 'http://127.0.0.1:' + (app.address() as AddressInfo).port
+after(() => {
+  app.closeAllConnections()
+  app.close()
+})
+async function request(
+  token: string,
+  path: string,
+  body?: unknown,
+  status = 200,
+  method = body ? 'POST' : 'GET',
+) {
+  const response = await fetch(base + '/api/' + path, {
+    method,
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const json = await response.json()
+  assert.equal(response.status, status, path + ' ' + JSON.stringify(json.error))
+  return json
+}
+const fresh = async () =>
+  String(
+    (
+      await request('', 'eval/token', {
+        city: 'Bengaluru',
+        diet: 'nonveg',
+        allergens: [],
+        budget: 6000,
+      })
+    ).token,
+  )
+test('plans allocate budget, diversify, substitute, copy on new dates and prepare single drafts', async () => {
+  const host = await fresh(),
+    other = await fresh()
+  const body = {
+    name: 'Weekday lunches',
+    days: 7,
+    start: '2027-01-11',
+    budget: 3500,
+    meals: ['Lunch', 'Dinner'],
+  }
+  const plan = await request(host, 'plans', body)
+  assert.equal(plan.slots.length, 14)
+  assert.equal(plan.slots[13].date, '2027-01-17')
+  assert.ok(plan.total <= body.budget)
+  assert.ok(new Set(plan.slots.map((s: { dish: { cuisine: string } }) => s.dish.cuisine)).size > 1)
+  assert.equal((await request(host, 'cart')).total, 0)
+  await request(other, 'plans/' + plan.id + '/prepare', { index: 0 }, 404)
+  await request(host, 'plans', { ...body, budget: 10 }, 409)
+  const options = await request(host, 'plans/' + plan.id + '/options/0')
+  const changed = await request(host, 'plans/' + plan.id + '/substitute', {
+    index: 0,
+    dish_id: options[0].id,
+  })
+  assert.equal(changed.slots[0].dish_id, options[0].id)
+  const copy = await request(host, 'plans/' + plan.id + '/reuse', { start: '2027-02-01' })
+  assert.notEqual(copy.id, plan.id)
+  assert.equal(copy.slots[13].date, '2027-02-07')
+  const draft = await request(host, 'plans/' + copy.id + '/prepare', { index: 0 })
+  assert.equal(draft.items.length, 1)
+  assert.equal(draft.items[0].id, options[0].id)
+  await request(host, 'plans/' + copy.id + '/prepare', { index: 1 }, 409)
+  assert.equal((await request(host, 'orders')).length, 0)
+  await request(host, 'plans/' + copy.id, undefined, 200, 'DELETE')
+  assert.equal((await request(host, 'plans')).length, 1)
+})
+test('scheduled drafts honor quiet hours and settings, survive snoozing and need checkout approval', async () => {
+  const host = await fresh(),
+    guest = await fresh(),
+    uid = authenticate('Bearer ' + host).uid
+  const due = Date.now() + 7200000
+  const { id } = await request(host, 'reminders', {
+    label: 'Team lunch',
+    dish_id: 'D0001',
+    quantity: 2,
+    due,
+    repeat: 'weekly',
+  })
+  const fixed = Date.parse('2027-01-01T23:30:00+05:30')
+  run('UPDATE draft_reminders SET due=? WHERE id=?', fixed - 60000, id)
+  assert.deepEqual(dueReminders(uid, fixed), [])
+  await request(
+    host,
+    'reminders/settings',
+    { enabled: true, quietStart: 22, quietEnd: 8 },
+    200,
+    'PUT',
+  )
+  assert.deepEqual(dueReminders(uid, fixed), [])
+  assert.equal(dueReminders(uid, fixed + 10 * 3600000)[0].id, id)
+  await request(guest, 'reminders/' + id, { action: 'prepare' }, 404)
+  run('UPDATE draft_reminders SET due=? WHERE id=?', Date.now() - 60000, id)
+  await request(host, 'reminders/' + id, { action: 'snooze' })
+  const next = (await request(host, 'reminders')).reminders[0].due
+  assert.ok(next > Date.now())
+  await request(host, 'reminders/' + id, { action: 'prepare' })
+  assert.equal((await request(host, 'cart')).items[0].quantity, 2)
+  assert.equal((await request(host, 'orders')).length, 0)
+  assert.equal((await request(host, 'reminders')).reminders[0].due, due + 7 * 86400000)
+  await request(host, 'reminders/' + id, { action: 'cancel' })
+  assert.equal((await request(host, 'reminders')).reminders[0].status, 'dismissed')
+})
+test('shared cart locks participant budgets and restrictions through placement; persists splits and receipt analytics', async () => {
+  const host = await fresh(),
+    guest = await fresh(),
+    other = await fresh()
+  const { group, key } = await request(host, 'shared-groups', {
+    restaurant_id: 'R001',
+    budget: 1000,
+  })
+  const path = 'shared-groups/' + group.id
+  await request(other, path, undefined, 404)
+  const member = await request(guest, 'shared-groups/join', { key, budget: 1 })
+  await request(guest, path, { action: 'line', dish_id: 'D0001', quantity: 1 }, 409)
+  await request(guest, path, { action: 'budget', budget: 900 })
+  const menu = await request(guest, 'menu', { restaurant_id: 'R001' })
+  const dish = menu.dishes.find(
+    (d: { allergens: string[]; price: number }) => d.allergens.length && d.price <= 900,
+  )
+  assert.ok(dish)
+  const contribution = await request(guest, path, { action: 'line', dish_id: dish.id, quantity: 1 })
+  assert.equal(contribution.group.total, dish.price)
+  await request(guest, path, { action: 'lock' }, 403)
+  await request(host, path, { action: 'line', dish_id: 'D0001', quantity: 1 })
+  await request(host, path, { action: 'lock' })
+  await request(guest, path, { action: 'line', dish_id: dish.id, quantity: 0 }, 409)
+  await request(host, path, { action: 'stage' })
+  const approval = await request(host, 'orders/preview', {})
+  const profile = await request(guest, 'profile')
+  await request(guest, 'profile', { ...profile, allergens: [dish.allergens[0]] }, 200, 'PUT')
+  await request(host, 'orders', { confirmation_id: approval.confirmation_id }, 409)
+  assert.equal((await request(host, 'orders')).length, 0)
+  await request(guest, 'profile', profile, 200, 'PUT')
+  const receipt = await request(host, 'orders', {
+    confirmation_id: (await request(host, 'orders/preview', {})).confirmation_id,
+  })
+  const closed = await request(guest, path)
+  assert.equal(closed.state, 'ordered')
+  assert.equal(closed.order_id, receipt.order_id)
+  assert.equal(closed.total, receipt.total)
+  for (const period of ['week', 'month']) {
+    const spend = await request(host, 'spending?period=' + period)
+    assert.equal(spend.orders, 1)
+    assert.equal(spend.total, receipt.total)
+    assert.equal(spend.restaurants[0].amount, receipt.total)
+    assert.equal(spend.cuisines[0].amount, receipt.total)
+    const share = await request(guest, 'spending?period=' + period)
+    assert.equal(share.total, 0)
+    assert.equal(share.contributionTotal, dish.price)
+  }
+  await request(host, 'orders/cancel', { order_id: receipt.order_id })
+  assert.equal((await request(guest, 'spending')).contributionTotal, 0)
+  const next = await request(host, 'shared-groups', { restaurant_id: 'R001', budget: 1000 })
+  await request(guest, 'shared-groups/join', { key: next.key, budget: 900 })
+  await request(host, 'shared-groups/' + next.group.id, {
+    action: 'remove',
+    participant: member.self,
+  })
+  await request(guest, 'shared-groups/' + next.group.id, undefined, 404)
+  await request(guest, 'shared-groups/join', { key: next.key, budget: 900 }, 403)
+  assert.equal(
+    one<{ n: number }>(
+      'SELECT COUNT(*) n FROM group_allocations WHERE order_id=?',
+      receipt.order_id,
+    )?.n,
+    2,
+  )
+})
+
+test('MCP extensions use the same scoped plan and group services as the storefront', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+  const { StreamableHTTPClientTransport } =
+    await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
+  async function open() {
+    const token = await fresh(),
+      client = new Client({ name: 'planning-test', version: '1' })
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL('/mcp?extensions=planning', base), {
+        requestInit: { headers: { Authorization: 'Bearer ' + token } },
+      }),
+    )
+    return client
+  }
+  const h = await open(),
+    g = await open()
+  try {
+    assert.equal((await h.listTools()).tools.length, 12)
+    const created = await h.callTool({
+      name: 'create_group_order',
+      arguments: { restaurant_id: 'R001', budget: 850 },
+    })
+    const { key, group } = created.structuredContent as { key: string; group: { id: string } }
+    const hidden = await g.callTool({ name: 'get_group_cart', arguments: { group_id: group.id } })
+    assert.equal(hidden.isError, true)
+    const joined = await g.callTool({ name: 'join_group_order', arguments: { key, budget: 500 } })
+    assert.ok(!joined.isError)
+    const detail = await h.callTool({ name: 'get_group_cart', arguments: { group_id: group.id } })
+    assert.equal((detail.structuredContent as { participants: unknown[] }).participants.length, 2)
+    const saved = await h.callTool({
+      name: 'generate_meal_plan',
+      arguments: { days: 1, start: '2027-01-03', name: 'Lunch', meals: ['Lunch'], budget: 500 },
+    })
+    assert.equal((saved.structuredContent as { slots: unknown[] }).slots.length, 1)
+    const c = await h.callTool({ name: 'view_cart', arguments: {} })
+    assert.equal((c.structuredContent as { total: number }).total, 0)
+  } finally {
+    await Promise.all([h.close(), g.close()])
+  }
+})
+test('recurring carts snapshot multiple lines and prepare atomically; receipts stay account-scoped', async () => {
+  const host = await fresh(),
+    other = await fresh(),
+    due = Date.now() + 600000
+  for (const id of ['D0001', 'D0002'])
+    await request(host, 'cart/items', { dish_id: id, quantity: 2 })
+  const scheduled = await request(host, 'reminders', {
+    source: 'cart',
+    label: 'Table for two',
+    repeat: 'daily',
+    due,
+  })
+  const preview = await request(host, 'orders/preview', {}),
+    placed = await request(host, 'orders', { confirmation_id: preview.confirmation_id })
+  await request(
+    other,
+    'reminders',
+    { source: 'receipt', order_id: placed.order_id, label: 'Again', repeat: 'weekly', due },
+    404,
+  )
+  await request(host, 'reminders', {
+    source: 'receipt',
+    order_id: placed.order_id,
+    label: 'Again',
+    repeat: 'weekly',
+    due,
+  })
+  run('UPDATE dishes SET available=0 WHERE id=?', 'D0002')
+  try {
+    await request(host, 'reminders/' + scheduled.id, { action: 'prepare' }, 409)
+    assert.equal((await request(host, 'cart')).items.length, 0)
+    assert.equal((await request(host, 'reminders')).reminders[0].items.length, 2)
+  } finally {
+    run('UPDATE dishes SET available=1 WHERE id=?', 'D0002')
+  }
+  await request(host, 'reminders/' + scheduled.id, { action: 'prepare' })
+  assert.equal((await request(host, 'cart')).items.length, 2)
+  assert.equal((await request(host, 'orders')).length, 1)
+})
+
+test('chat opens live planning sections and keeps a weekly plan allocation out of cart limits', async () => {
+  const token = await fresh(),
+    { say } = await import('../bench/evaluate.ts')
+  const answer = await say(
+    base,
+    token,
+    'Create a weekly meal plan for lunch starting tomorrow under ₹3500',
+  )
+  assert.equal(answer.planningTab, 'Meal plans')
+  assert.match(answer.text, /7 meals/)
+  assert.equal((await request(token, 'plans')).length, 1)
+  assert.equal((await request(token, 'cart')).limits.budget, 6000)
+  assert.equal((await request(token, 'cart')).total, 0)
+  for (const [text, tab] of [
+    ['Show my meal plans', 'Meal plans'],
+    ['Show my scheduled orders', 'Scheduled drafts'],
+    ['Show my group orders', 'Shared groups'],
+    ['How much did I spend this week?', 'Spending'],
+  ])
+    assert.equal((await say(base, token, text)).planningTab, tab, text)
+})
+
+test('legacy suggestions preserve guest limits through preview and final approval', async () => {
+  const host = await fresh(),
+    guest = await fresh(),
+    uid = authenticate('Bearer ' + host).uid
+  const { inbox } = await import('../server/groups.ts')
+  await request(host, 'cart/items', { dish_id: 'D0001', quantity: 1 })
+  const { key } = await request(host, 'invite', {})
+  const menu = await request(guest, 'menu', { restaurant_id: 'R001' })
+  const dish = menu.dishes.find((d: { allergens: string[] }) => d.allergens.length)
+  await request(guest, 'propose', { key, dish_id: dish.id })
+  await request(host, 'decide', { id: inbox(uid)[0].id, accept: true })
+  const preview = await request(host, 'orders/preview', {})
+  const before = await request(guest, 'profile')
+  await request(guest, 'profile', { ...before, allergens: [dish.allergens[0]] }, 200, 'PUT')
+  await request(host, 'orders', { confirmation_id: preview.confirmation_id }, 409)
+  await request(guest, 'profile', before, 200, 'PUT')
+  await request(host, 'orders', {
+    confirmation_id: (await request(host, 'orders/preview', {})).confirmation_id,
+  })
+  assert.equal((await request(guest, 'spending')).contributionTotal, dish.price)
+  assert.equal((await request(host, 'cart')).total, 0)
+})

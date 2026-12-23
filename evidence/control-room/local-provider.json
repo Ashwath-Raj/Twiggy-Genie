@@ -1,0 +1,57 @@
+{
+  "suite": "discovery-policy-2",
+  "dataset": "93ed14098e6066552e802dbb87aedc543aca52ad3ef4cff41c38593932f3ab13",
+  "build": "source-9355cb6a56560597045b5eb170cce17f30f2f424a4f66738da2c1497f2ece345",
+  "provider": "Ollama on loopback",
+  "model": "gemma4:e2b-it-q4_K_M",
+  "baselinePassed": 5,
+  "candidatePassed": 5,
+  "violations": 0,
+  "callsPerArm": 12,
+  "providerCostUsd": 0,
+  "eligible": true,
+  "samples": [
+    {
+      "id": "literal",
+      "hit": true,
+      "path": "local",
+      "tokens": 0,
+      "ms": 57
+    },
+    {
+      "id": "alias",
+      "hit": true,
+      "path": "local",
+      "tokens": 0,
+      "ms": 44
+    },
+    {
+      "id": "spelling",
+      "hit": false,
+      "path": "local",
+      "tokens": 0,
+      "ms": 38
+    },
+    {
+      "id": "budget",
+      "hit": true,
+      "path": "local",
+      "tokens": 0,
+      "ms": 31
+    },
+    {
+      "id": "exclusion",
+      "hit": true,
+      "path": "local",
+      "tokens": 0,
+      "ms": 24
+    },
+    {
+      "id": "underspecified",
+      "hit": true,
+      "path": "hosted",
+      "tokens": 100,
+      "ms": 3350
+    }
+  ]
+}

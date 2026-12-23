@@ -47,7 +47,19 @@ import type { Cart, Order } from '../server/commerce.ts'
 import type { Item } from '../server/catalogue.ts'
 import type { Output } from '../server/mcp.ts'
 import type { Reply, Trace } from '../server/agent.ts'
+import Discovery from './Discovery'
+import Control from './Control'
+import Planning, { type PlanningTab } from './Planning'
+import Operations from './Operations'
+import Memory from './Memory'
+import { recordVoice, voicePlayer, type Language } from './voice'
 type Panel =
+  | 'tools'
+  | 'discover'
+  | 'planning'
+  | 'control'
+  | 'operations'
+  | 'memory'
   | 'cart'
   | 'login'
   | 'profile'
@@ -62,8 +74,19 @@ type Panel =
   | 'group'
 type Turn = { input: string; reply: Reply }
 type Proposal = { id: string; dish: Item; quantity: number }
-type Live = { orders: Order[]; proposals: Proposal[]; version: number }
+type Live = {
+  reminders?: { id: string; label: string; due: number }[]
+  orders: Order[]
+  proposals: Proposal[]
+  version: number
+}
 const titles: Record<Panel, string> = {
+  tools: 'Workspace tools',
+  discover: 'Food discovery',
+  planning: 'Plans & groups',
+  control: 'Genie Control Room',
+  operations: 'Restaurant operations',
+  memory: 'Preference memory',
   cart: 'Your cart',
   login: 'Welcome to Twiggy',
   profile: 'Your preferences',
@@ -84,6 +107,22 @@ const prompts = [
 ]
 const groupKey = new URLSearchParams(location.hash.slice(1)).get('join')
 function App() {
+  const [access, setAccess] = useState<{ platform: boolean; restaurants: string[] }>({
+    platform: false,
+    restaurants: [],
+  })
+  const [planningTab, setPlanningTab] = useState<PlanningTab>('Meal plans')
+  const [lang, setLang] = useState<Language>('en-IN')
+  const [player] = useState(voicePlayer)
+  const spokenEnabled = useRef(false)
+  const recorder = useRef<(() => void) | undefined>(undefined)
+  useEffect(
+    () => () => {
+      player.stop()
+      recorder.current?.()
+    },
+    [player],
+  )
   const [ready, setReady] = useState(false),
     [profile, setProfile] = useState<Profile>(defaults),
     [panel, show] = useState<Panel | null>(null)
@@ -159,7 +198,11 @@ function App() {
     safe(async () => {
       const p = await start()
       setProfile(p)
-      await Promise.all([loadCart(), api<Turn[]>('chat').then(setTurns)])
+      await Promise.all([
+        loadCart(),
+        api<Turn[]>('chat').then(setTurns),
+        api<typeof access>('access').then(setAccess),
+      ])
       setSaved(JSON.parse(sessionStorage.getItem('favorites') || '[]'))
       setReady(true)
       if (groupKey) await getMenu(await api<Restaurant>('group', { key: groupKey }), true)
@@ -276,9 +319,20 @@ function App() {
         | { event: 'reply'; value: Reply }
         | { event: 'error'; value: { message: string } }
         | { event: 'intent'; value: string }
+      player.stop()
+      let spokenBuffer = ''
       let finished = false
       await events<Message>(await request('chat', { text, action_id }), (m) => {
-        if (m.event === 'delta') setStream((s) => s + m.value)
+        if (m.event === 'delta') {
+          setStream((s) => s + m.value)
+          if (spokenEnabled.current) {
+            spokenBuffer += m.value
+            if (/[.!?]\s*$/.test(spokenBuffer)) {
+              player.say(spokenBuffer, lang, notify)
+              spokenBuffer = ''
+            }
+          }
+        }
         if (m.event === 'tool') setTrace((t) => [...t, m.value])
         if (m.event === 'error') throw Error(m.value.message)
         if (m.event === 'reply') {
@@ -286,9 +340,20 @@ function App() {
           finished = true
           setTurns((prev) => [...prev.slice(-11), { input: text, reply }])
           setPending('')
-          if (speaking && window.speechSynthesis) {
-            speechSynthesis.cancel()
-            speechSynthesis.speak(new SpeechSynthesisUtterance(reply.text))
+          if (spokenEnabled.current) {
+            player.say(spokenBuffer, lang, notify)
+            if (reply.kind === 'preview' && reply.cart) {
+              const c = reply.cart
+              player.say(
+                'Review your cart. ' +
+                  c.items.map((d) => d.quantity + ' ' + d.name).join(', ') +
+                  '. Total ' +
+                  c.total +
+                  ' rupees. Review and confirm to order.',
+                lang,
+                notify,
+              )
+            }
           }
         }
       })
@@ -300,16 +365,23 @@ function App() {
       safe(loadCart)
     }
   }
-  const Rec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-  function dictate() {
-    const r = new Rec()
-    r.lang = 'en-IN'
-    r.onresult = (e: { results: { transcript: string }[][] }) =>
-      setValue(e.results[0][0].transcript)
-    r.onerror = () => notify('Microphone unavailable. Type your request here.')
-    r.onend = () => listen(false)
+  const canRecord = !!navigator.mediaDevices?.getUserMedia && 'MediaRecorder' in window
+  async function dictate() {
+    if (listening) {
+      recorder.current?.()
+      return
+    }
+    player.stop()
     listen(true)
-    r.start()
+    try {
+      recorder.current = await recordVoice(lang, setValue, notify, () => {
+        listen(false)
+        recorder.current = undefined
+      })
+    } catch (e) {
+      listen(false)
+      notify(e)
+    }
   }
   const composer = (
     <form
@@ -325,7 +397,7 @@ function App() {
         aria-label="Message Genie"
         placeholder={
           listening
-            ? 'Listening…'
+            ? 'Recording · tap microphone to finish…'
             : chat
               ? 'Ask Genie a follow-up…'
               : 'Ask Genie for a dish or cuisine…'
@@ -334,11 +406,12 @@ function App() {
         onChange={(e) => setValue(e.target.value)}
         maxLength={600}
       />
-      {Rec && (
+      {canRecord && (
         <button
           type="button"
-          disabled={listening}
-          aria-label="Voice input"
+          disabled={!!pending}
+          aria-pressed={listening}
+          aria-label={listening ? 'Stop recording' : 'Voice input'}
           className="mic"
           onClick={dictate}
         >
@@ -443,6 +516,15 @@ function App() {
             <Users size={18} />
             Start group order
           </button>
+          <button
+            className="link"
+            onClick={() => {
+              setPlanningTab('Shared groups')
+              show('planning')
+            }}
+          >
+            Shared cart and participant budgets
+          </button>
           {invite && (
             <>
               <small>
@@ -532,6 +614,17 @@ function App() {
           {toolLog(r.trace)}
         </div>
         <p>{r.text}</p>
+        {r.planningTab && (
+          <button
+            className="outline"
+            onClick={() => {
+              setPlanningTab(r.planningTab!)
+              show('planning')
+            }}
+          >
+            Open {r.planningTab}
+          </button>
+        )}
         {r.restaurants?.map((x) => (
           <RestaurantRow key={x.id} r={x} open={openMenu} />
         ))}
@@ -605,6 +698,10 @@ function App() {
             <ChevronDown size={15} />
           </button>
           <nav>
+            <button aria-label="Workspace tools" onClick={() => show('tools')}>
+              <SlidersHorizontal size={19} />
+              <span>Tools</span>
+            </button>
             <button
               aria-label={chat ? 'Explore' : 'Chat'}
               onClick={() => (chat ? home() : setChat(true))}
@@ -639,6 +736,20 @@ function App() {
           </nav>
         </div>
       </header>
+      {!!live?.reminders?.length && (
+        <div className="wrap">
+          <button
+            className="outline"
+            onClick={() => {
+              setPlanningTab('Scheduled drafts')
+              show('planning')
+            }}
+          >
+            {live.reminders.length} scheduled meal reminder{live.reminders.length > 1 ? 's' : ''} ·
+            Review
+          </button>
+        </div>
+      )}
       {chat ? (
         <main className="wrap workspace">
           <section className="thread">
@@ -648,18 +759,27 @@ function App() {
                 Explore
               </button>
               <div className="row">
-                {'speechSynthesis' in window && (
+                <select
+                  aria-label="Spoken input language"
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as Language)}
+                >
+                  <option value="en-IN">English</option>
+                  <option value="hi-IN">Hindi / Hinglish</option>
+                </select>
+                {
                   <button
                     aria-label="Spoken replies"
                     aria-pressed={speaking}
                     onClick={() => {
+                      spokenEnabled.current = !speaking
                       speak(!speaking)
-                      window.speechSynthesis.cancel()
+                      player.stop()
                     }}
                   >
                     {speaking ? <Volume2 /> : <VolumeX />}
                   </button>
-                )}
+                }
                 <button
                   disabled={!!pending}
                   aria-label="Clear conversation"
@@ -838,13 +958,56 @@ function App() {
         <Modal
           key={panel}
           title={panel === 'menu' ? menu?.restaurant.name || 'Menu' : titles[panel]}
-          wide={['all', 'saved', 'menu', 'bench', 'group'].includes(panel)}
+          wide={[
+            'all',
+            'saved',
+            'menu',
+            'bench',
+            'group',
+            'discover',
+            'planning',
+            'control',
+            'operations',
+            'memory',
+          ].includes(panel)}
           close={close}
         >
+          {panel === 'tools' && (
+            <div className="stack">
+              {[
+                ['discover', 'Find food by text, photo or menu'],
+                ['planning', 'Meal plans, schedules, shared carts and spending'],
+                ['memory', 'Inspect and edit preference memory'],
+                ['bench', 'Evaluation results'],
+                ...(access.platform ? [['control', 'Agent monitor and experiments']] : []),
+                ...(access.restaurants.length
+                  ? [['operations', 'Manage restaurant operations']]
+                  : []),
+              ].map(([id, label]) => (
+                <button key={id} className="outline" onClick={() => show(id as Panel)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {panel === 'discover' && <Discovery renderDish={card} />}
+          {panel === 'planning' && (
+            <Planning
+              initialTab={planningTab}
+              onCartReady={() => {
+                safe(loadCart)
+                show('cart')
+              }}
+            />
+          )}
+          {panel === 'control' && access.platform && <Control />}
+          {panel === 'operations' && <Operations restaurants={access.restaurants} />}
+          {panel === 'memory' && <Memory />}
           {panel === 'bench' && <Bench />}
           {panel === 'login' && <Login profile={profile} error={notify} />}
           {panel === 'profile' && (
             <Preferences
+              openMemory={() => show('memory')}
               member={member}
               login={() => show('login')}
               profile={profile}

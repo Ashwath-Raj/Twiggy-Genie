@@ -1,13 +1,10 @@
 # Release status
 
-**Current local release** · SkyDive approved `ab93275` for SD-01 through SD-04. Earlier release entries below retain their historical measurements. [Independent report](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
+**Expanded local candidate, 23 December 2026.** The storefront now includes Food discovery, Plans & groups, Preference memory and role-gated operations and experiment consoles. Current evidence and setup are in [Product verification](PRODUCT_VERIFICATION.md). The [release checklist](completion_checklist_rules.md) and [public release gates](FINAL_RELEASE_GATES.md) remain separate from feature verification.
 
-**Previous candidate, 22 December 2026.** [Release verification for aad164a](SAFETY_RELEASE.md) records the three SD fixes, browser, HTTP and Docker results, latest evaluation and remaining checklist gates. The earlier candidate results below are historical.
+## Historical core ordering evidence
 
-
-This is the evidence ledger for the supplied [feature vision](features.md), [release checklist](completion_checklist_rules.md) and [problem statement](problem_statement.md). The source checklist is retained verbatim. A verification claim here is limited to the path and evidence listed.
-
-The active local candidate is `d9c37576895cef1149b49356e58860813033a146`. [Release gates and exact build](RELEASE_CANDIDATE_REPORT.md) · [Safety ledger](SAFETY_REGRESSION_REPORT.md) · [Root causes](REMEDIATION_REPORT.md) · [Changelog](CHANGELOG_REMEDIATION.md). The public repository and previous CI results predate this revision.
+SkyDive approved the ordering runtime at `ab93275` for SD-01 through SD-04. Its image, media scan and approval are specific to that runtime. The table records earlier checks, including those at `d9c3757`. [Independent report](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
 
 | Area | Status | Evidence or boundary |
 | --- | --- | --- |
@@ -39,6 +36,6 @@ The active local candidate is `d9c37576895cef1149b49356e58860813033a146`. [Relea
 - The [evaluation](EVALUATION.md) reports observed failures. A case with an unavailable dish can be handled appropriately and still fail the requested outcome.
 - There is no live URL to submit. A future release requires authorized persistent hosting, TLS, an external Inspector session, fresh browser verification and an uptime plan through 2 February. Verify competition eligibility and the required build window separately.
 
-## Handoff
+## Historical handoff
 
-Use the revision-tagged archive alongside the local checkout. The candidate is ready for independent verification. Public release remains deferred. Follow the [verification commands](RELEASE_CANDIDATE_REPORT.md#independent-verification) on disposable data.
+Use the revision-tagged archive alongside the local checkout. The expanded candidate requires its own independent verification. Public release remains deferred. Follow the [verification commands](RELEASE_CANDIDATE_REPORT.md#independent-verification) on disposable data.

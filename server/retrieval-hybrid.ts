@@ -1,0 +1,249 @@
+import { PGlite } from '@electric-sql/pglite'
+import { vector } from '@electric-sql/pglite-pgvector'
+import { all, hash } from './db.ts'
+import { search, type Item } from './catalogue.ts'
+import type { Filters } from './schema.ts'
+import {
+  description,
+  familyName,
+  normalizeTerms,
+  translate,
+  transliterationMatch,
+} from './retrieval-ontology.ts'
+import { encodeTexts } from './retrieval-model.ts'
+
+type Signal = {
+  lexicalRank: number | null
+  semanticRank: number | null
+  cosine: number
+  fusion: number
+  nameMatch: boolean
+}
+type Family = { family: string; score: number; signals: Signal }
+export type Hit = Family & { dish: Item }
+
+const vectorLiteral = (v: number[]) => JSON.stringify(v)
+async function openIndex() {
+  const pg = new PGlite({ extensions: { vector } })
+  await pg.exec(`CREATE EXTENSION vector;
+    CREATE TABLE food_terms(family text PRIMARY KEY, document tsvector NOT NULL, embedding vector(384) NOT NULL);
+    CREATE INDEX food_words ON food_terms USING gin(document);
+    CREATE INDEX food_neighbors ON food_terms USING hnsw(embedding vector_cosine_ops);`)
+  return pg
+}
+let catalogIndex: ReturnType<typeof openIndex> | undefined
+const indexed = new Set<string>()
+let pending = Promise.resolve()
+async function index(names: string[]) {
+  catalogIndex ??= openIndex().catch((e) => {
+    catalogIndex = undefined
+    throw e
+  })
+  const pg = await catalogIndex
+  if (names.some((n) => !indexed.has(n))) {
+    const update = pending.then(async () => {
+      const missing = names.filter((n) => !indexed.has(n))
+      for (let i = 0; i < missing.length; i += 16) {
+        const batch = missing.slice(i, i + 16)
+        const documents = batch.map((n) => n + '. ' + description(n))
+        const embeddings = await encodeTexts(documents)
+        await pg.transaction(async (transaction) => {
+          for (const [j, n] of batch.entries())
+            await transaction.query(
+              "INSERT INTO food_terms VALUES ($1,to_tsvector('english',$2),$3::vector)",
+              [n, documents[j], vectorLiteral(embeddings[j])],
+            )
+        })
+        batch.forEach((n) => indexed.add(n))
+      }
+    })
+    pending = update.catch(() => {})
+    await update
+  }
+  return pg
+}
+
+const stop = new Set(
+  'i a an the for or of want some me show could please dish meal something any would like with to find looking is served get my food'.split(
+    ' ',
+  ),
+)
+const tokens = (s: string) =>
+  normalizeTerms(s)
+    .split(' ')
+    .filter((t) => t && !stop.has(t))
+const queryCache = new Map<string, number[]>()
+async function queryVector(query: string) {
+  const key = hash(query)
+  const cached = queryCache.get(key)
+  if (cached) return cached
+  const [embedding] = await encodeTexts([query])
+  if (queryCache.size >= 128) queryCache.delete(queryCache.keys().next().value!)
+  queryCache.set(key, embedding)
+  return embedding
+}
+export async function rankFamilies(raw: string, names: string[]): Promise<Family[]> {
+  const query = translate(raw)
+  const words = tokens(query)
+  if (!names.length || !words.length) return []
+  const pg = await index(names)
+  const filter = JSON.stringify(names)
+  const result = await pg.query<{
+    family: string
+    similarity: number
+    lexicalRank: number | null
+    semanticRank: number | null
+  }>(
+    `
+    WITH scope AS MATERIALIZED (
+      SELECT * FROM food_terms WHERE family IN (SELECT jsonb_array_elements_text($2::jsonb))
+    ), semantic AS (
+      SELECT family,row_number() OVER (ORDER BY embedding <=> $1::vector,family)::int rank
+      FROM scope ORDER BY rank LIMIT 60
+    ), q AS (SELECT to_tsquery('english',$3) phrase), lexical AS (
+      SELECT family,row_number() OVER (ORDER BY ts_rank_cd(document,phrase) DESC,family)::int rank
+      FROM scope,q WHERE document @@ phrase ORDER BY rank LIMIT 60
+    ), fused AS (SELECT family FROM semantic UNION SELECT family FROM lexical)
+    SELECT s.family,1-(s.embedding <=> $1::vector) similarity,
+      lexical.rank AS "lexicalRank", semantic.rank AS "semanticRank"
+    FROM fused JOIN scope s USING(family)
+    LEFT JOIN semantic USING(family) LEFT JOIN lexical USING(family)`,
+    [vectorLiteral(await queryVector(query)), filter, words.join(' | ')],
+  )
+  return result.rows
+    .map(({ family, similarity, lexicalRank, semanticRank }) => {
+      const canonical = normalizeTerms(family)
+      const nameMatch = words.every(
+        (w) => canonical.split(' ').includes(w) || translate(family).split(' ').includes(w),
+      )
+      const fusion =
+        (semanticRank ? 1 / (60 + semanticRank) : 0) + (lexicalRank ? 1 / (60 + lexicalRank) : 0)
+      const phonetic = /[\u0900-\u0d7f]/u.test(raw) ? transliterationMatch(query, family) : 0
+      const score =
+        (phonetic > 0.45 ? phonetic * 1.5 : 0) +
+        fusion * 18 +
+        similarity * 0.75 +
+        (nameMatch ? 0.8 : 0) +
+        (query === canonical ? 0.6 : 0)
+      return {
+        family,
+        score,
+        signals: { lexicalRank, semanticRank, cosine: similarity, fusion, nameMatch, phonetic },
+      }
+    })
+    .filter(
+      (r) =>
+        r.signals.lexicalRank ||
+        r.signals.nameMatch ||
+        r.signals.cosine >= 0.29 ||
+        r.signals.phonetic >= 0.55,
+    )
+    .sort((a, b) => b.score - a.score || a.family.localeCompare(b.family))
+}
+function candidates(uid: number, filters: Filters) {
+  return search(uid, { ...filters, query: undefined }, Number.MAX_SAFE_INTEGER)
+}
+export async function discover(uid: number, query: string, filters: Filters = {}, limit = 12) {
+  const eligible = candidates(uid, filters)
+  const byFamily = new Map<string, Item[]>()
+  for (const d of eligible.dishes) {
+    const family = familyName(d.name)
+    const items = byFamily.get(family) ?? []
+    items.push(d)
+    byFamily.set(family, items)
+  }
+  const ranked = await rankFamilies(query, [...byFamily.keys()])
+  // Models run asynchronously. Re-read the policy and live inventory after inference.
+  const now = new Map(candidates(uid, filters).dishes.map((d) => [d.id, d]))
+  const hits: Hit[] = []
+  for (const match of ranked) {
+    const dish = byFamily
+      .get(match.family)
+      ?.map((d) => now.get(d.id))
+      .find(Boolean)
+    if (dish) hits.push({ ...match, dish })
+    if (hits.length >= limit) break
+  }
+  return {
+    hits,
+    query,
+    translated: translate(query),
+    backend: 'postgresql-pgvector',
+    eligibleFamilies: byFamily.size,
+    excluded: eligible.excluded,
+  }
+}
+export async function hybridSearch(uid: number, f: Filters) {
+  if (!f.query?.trim()) return search(uid, f)
+  const raw = f.query
+  const exact = search(uid, f, Number.MAX_SAFE_INTEGER)
+  const eligible = candidates(uid, f)
+  const options = exact.dishes.length ? exact.dishes : eligible.dishes
+  const ranked = await rankFamilies(raw, [...new Set(options.map((d) => familyName(d.name)))])
+  const scores = new Map(ranked.map((r) => [r.family, r.score]))
+  // Exact dish, restaurant and ID requests preserve their original match set.
+  const live = exact.dishes.length ? search(uid, f, Number.MAX_SAFE_INTEGER) : candidates(uid, f)
+  const matches = live.dishes.filter((d) => exact.dishes.length || scores.has(familyName(d.name)))
+  if (!f.sort || f.sort === 'recommended')
+    matches.sort(
+      (a, b) => (scores.get(familyName(b.name)) ?? 0) - (scores.get(familyName(a.name)) ?? 0),
+    )
+  const counts = new Map<string, number>()
+  for (const d of matches) counts.set(d.restaurant_id, (counts.get(d.restaurant_id) ?? 0) + 1)
+  return {
+    ...live,
+    restaurants: live.restaurants
+      .filter((r) => counts.has(r.id))
+      .map((r) => ({ ...r, matches: counts.get(r.id)! })),
+    dishes: matches.slice(0, f.limit ?? 50),
+    count: matches.length,
+  }
+}
+export function knownFamilies() {
+  return [
+    ...new Set(
+      all<{ name: string }>("SELECT DISTINCT json_extract(body,'$.name') AS name FROM dishes").map(
+        (r) => familyName(r.name),
+      ),
+    ),
+  ]
+}
+
+// Short account-scoped documents live only in this request. PostgreSQL evaluates full-text
+// and pgvector evidence over parameters; neither the documents nor their vectors are persisted.
+export type SearchDocument = { id: string; text: string }
+export async function rankDocuments(query: string, documents: SearchDocument[]) {
+  if (!documents.length) return []
+  const pg = await index([])
+  const texts = documents.map((doc) => doc.text.slice(0, 500))
+  const encoded: number[][] = []
+  for (let i = 0; i < texts.length; i += 16)
+    encoded.push(...(await encodeTexts(texts.slice(i, i + 16))))
+  const [q] = await encodeTexts([translate(query)])
+  const records = documents.map((d, i) => ({ ...d, embedding: vectorLiteral(encoded[i]) }))
+  const queryTerms = tokens(translate(query))
+  if (!queryTerms.length) return []
+  const ranks = await pg.query<{ id: string; text: string; cosine: number; lexical: number }>(
+    `
+    WITH candidates AS (
+      SELECT id,text,embedding::vector embedding FROM jsonb_to_recordset($1::jsonb) AS x(id text,text text,embedding text)
+    ), q AS (SELECT to_tsquery('english',$3) phrase)
+    SELECT id,text,1-(embedding <=> $2::vector) cosine,
+      ts_rank_cd(to_tsvector('english',text),q.phrase) lexical FROM candidates,q`,
+    [JSON.stringify(records), vectorLiteral(q), queryTerms.join(' | ')],
+  )
+  const semantic = [...ranks.rows].sort((a, b) => b.cosine - a.cosine || a.id.localeCompare(b.id))
+  const lexical = [...ranks.rows]
+    .filter((r) => r.lexical > 0)
+    .sort((a, b) => b.lexical - a.lexical || a.id.localeCompare(b.id))
+  const lexicalRanks = new Map(lexical.map((r, i) => [r.id, i + 1]))
+  return semantic
+    .map((r, i) => {
+      const lexicalRank = lexicalRanks.get(r.id) ?? null
+      const fusion = 1 / (61 + i) + (lexicalRank ? 1 / (60 + lexicalRank) : 0)
+      return { ...r, lexicalRank, semanticRank: i + 1, score: fusion * 18 + 0.75 * r.cosine }
+    })
+    .filter((r) => r.lexicalRank || r.cosine >= 0.29)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 12)
+}

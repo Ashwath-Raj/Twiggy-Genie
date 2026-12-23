@@ -1,0 +1,6209 @@
+{
+  "method": "All available exact catalogue families by city, and Wikidata development labels for pre-mapped dish concepts. Each sampled source label is evaluated once in an eligible city. Binary relevance at distinct dish-family level.",
+  "groups": {
+    "catalogue": {
+      "n": 179,
+      "hitAt1": 1,
+      "hitAt5": 1,
+      "mrrAt5": 1,
+      "ndcgAt5": 1
+    },
+    "wikidata": {
+      "n": 138,
+      "hitAt1": 0.8188,
+      "hitAt5": 0.9203,
+      "mrrAt5": 0.8607,
+      "ndcgAt5": 0.8758
+    }
+  },
+  "languages": {
+    "en": {
+      "n": 17,
+      "hitAt1": 1,
+      "hitAt5": 1,
+      "mrrAt5": 1,
+      "ndcgAt5": 1
+    },
+    "ta": {
+      "n": 15,
+      "hitAt1": 0.6,
+      "hitAt5": 0.8,
+      "mrrAt5": 0.6833,
+      "ndcgAt5": 0.7128
+    },
+    "ml": {
+      "n": 12,
+      "hitAt1": 0.5833,
+      "hitAt5": 0.75,
+      "mrrAt5": 0.6528,
+      "ndcgAt5": 0.6776
+    },
+    "mr": {
+      "n": 11,
+      "hitAt1": 1,
+      "hitAt5": 1,
+      "mrrAt5": 1,
+      "ndcgAt5": 1
+    },
+    "kn": {
+      "n": 17,
+      "hitAt1": 0.8235,
+      "hitAt5": 0.9412,
+      "mrrAt5": 0.8676,
+      "ndcgAt5": 0.886
+    },
+    "pa": {
+      "n": 14,
+      "hitAt1": 0.8571,
+      "hitAt5": 1,
+      "mrrAt5": 0.8893,
+      "ndcgAt5": 0.9155
+    },
+    "hi": {
+      "n": 16,
+      "hitAt1": 0.875,
+      "hitAt5": 1,
+      "mrrAt5": 0.9375,
+      "ndcgAt5": 0.9539
+    },
+    "bn": {
+      "n": 16,
+      "hitAt1": 0.625,
+      "hitAt5": 0.8125,
+      "mrrAt5": 0.7188,
+      "ndcgAt5": 0.7433
+    },
+    "te": {
+      "n": 11,
+      "hitAt1": 0.9091,
+      "hitAt5": 0.9091,
+      "mrrAt5": 0.9091,
+      "ndcgAt5": 0.9091
+    },
+    "gu": {
+      "n": 9,
+      "hitAt1": 1,
+      "hitAt5": 1,
+      "mrrAt5": 1,
+      "ndcgAt5": 1
+    }
+  },
+  "results": [
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Mysore Masala Dosa",
+      "source": "official menu",
+      "relevant": [
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Paneer Butter Masala",
+        "Medu Vada",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Chettinad Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Chettinad Chicken"
+      ],
+      "matches": [
+        "Chettinad Chicken",
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Chicken Kathi Roll",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Rava Upma",
+      "source": "official menu",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Idli Sambar",
+      "source": "official menu",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Jeera Rice",
+        "Kadai Paneer",
+        "Dabeli",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Medu Vada",
+      "source": "official menu",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Vada Pav",
+        "Jeera Rice",
+        "Rava Upma",
+        "Mysore Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Masala Dosa",
+      "source": "official menu",
+      "relevant": [
+        "Masala Dosa"
+      ],
+      "matches": [
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Paneer Butter Masala",
+        "Jeera Rice",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Lemon Rice",
+      "source": "official menu",
+      "relevant": [
+        "Lemon Rice"
+      ],
+      "matches": [
+        "Lemon Rice",
+        "Jeera Rice",
+        "Egg Fried Rice",
+        "Schezwan Fried Rice",
+        "Idli Sambar"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Rasmalai",
+      "source": "official menu",
+      "relevant": [
+        "Rasmalai"
+      ],
+      "matches": [
+        "Rasmalai",
+        "Mysore Masala Dosa",
+        "Rogan Josh",
+        "Jeera Rice",
+        "Butter Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Fruit Custard",
+      "source": "official menu",
+      "relevant": [
+        "Fruit Custard"
+      ],
+      "matches": [
+        "Fruit Custard",
+        "Gulab Jamun",
+        "Mysore Masala Dosa",
+        "Peanut Chikki",
+        "Pani Puri"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Peanut Chikki",
+      "source": "official menu",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Peanut Chikki",
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Chettinad Chicken",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Gulab Jamun",
+      "source": "official menu",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Dabeli",
+        "Bhel Puri",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Chocolate Brownie",
+      "source": "official menu",
+      "relevant": [
+        "Chocolate Brownie"
+      ],
+      "matches": [
+        "Chocolate Brownie",
+        "Chole Bhature",
+        "Rasmalai",
+        "Peanut Chikki",
+        "Kadai Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Veg Hakka Noodles",
+      "source": "official menu",
+      "relevant": [
+        "Veg Hakka Noodles"
+      ],
+      "matches": [
+        "Veg Hakka Noodles",
+        "Veg Manchurian",
+        "Kung Pao Chicken",
+        "Egg Fried Rice",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Schezwan Fried Rice",
+      "source": "official menu",
+      "relevant": [
+        "Schezwan Fried Rice"
+      ],
+      "matches": [
+        "Schezwan Fried Rice",
+        "Egg Fried Rice",
+        "Jeera Rice",
+        "Medu Vada",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Kung Pao Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Kung Pao Chicken"
+      ],
+      "matches": [
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Chettinad Chicken",
+        "Chicken Kathi Roll",
+        "Dal Makhani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Veg Manchurian",
+      "source": "official menu",
+      "relevant": [
+        "Veg Manchurian"
+      ],
+      "matches": [
+        "Veg Manchurian",
+        "Veg Hakka Noodles",
+        "Kung Pao Chicken",
+        "Egg Fried Rice",
+        "Chilli Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Chilli Paneer",
+      "source": "official menu",
+      "relevant": [
+        "Chilli Paneer"
+      ],
+      "matches": [
+        "Chilli Paneer",
+        "Kadai Paneer",
+        "Paneer Butter Masala",
+        "Chole Bhature",
+        "Chettinad Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Egg Fried Rice",
+      "source": "official menu",
+      "relevant": [
+        "Egg Fried Rice"
+      ],
+      "matches": [
+        "Egg Fried Rice",
+        "Schezwan Fried Rice",
+        "Lemon Rice",
+        "Chilli Paneer",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Kadai Paneer",
+      "source": "official menu",
+      "relevant": [
+        "Kadai Paneer"
+      ],
+      "matches": [
+        "Kadai Paneer",
+        "Paneer Butter Masala",
+        "Chilli Paneer",
+        "Aloo Paratha",
+        "Idli Sambar"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Paneer Butter Masala",
+      "source": "official menu",
+      "relevant": [
+        "Paneer Butter Masala"
+      ],
+      "matches": [
+        "Paneer Butter Masala",
+        "Butter Chicken",
+        "Kadai Paneer",
+        "Chilli Paneer",
+        "Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Aloo Paratha",
+      "source": "official menu",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Vada Pav",
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Dal Makhani",
+      "source": "official menu",
+      "relevant": [
+        "Dal Makhani"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Butter Chicken",
+        "Paneer Butter Masala",
+        "Dabeli",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Jeera Rice",
+      "source": "official menu",
+      "relevant": [
+        "Jeera Rice"
+      ],
+      "matches": [
+        "Jeera Rice",
+        "Lemon Rice",
+        "Egg Fried Rice",
+        "Idli Sambar",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Chole Bhature",
+      "source": "official menu",
+      "relevant": [
+        "Chole Bhature"
+      ],
+      "matches": [
+        "Chole Bhature",
+        "Bhel Puri",
+        "Pani Puri",
+        "Peanut Chikki",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Rogan Josh",
+      "source": "official menu",
+      "relevant": [
+        "Rogan Josh"
+      ],
+      "matches": [
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Butter Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [
+        "Butter Chicken",
+        "Chettinad Chicken",
+        "Kung Pao Chicken",
+        "Paneer Butter Masala",
+        "Chicken Kathi Roll"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Pav Bhaji",
+      "source": "official menu",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Kung Pao Chicken",
+        "Rava Upma",
+        "Butter Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Dabeli",
+      "source": "official menu",
+      "relevant": [
+        "Dabeli"
+      ],
+      "matches": [
+        "Dabeli",
+        "Jeera Rice",
+        "Kadai Paneer",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Chicken Kathi Roll",
+      "source": "official menu",
+      "relevant": [
+        "Chicken Kathi Roll"
+      ],
+      "matches": [
+        "Chicken Kathi Roll",
+        "Pav Bhaji",
+        "Butter Chicken",
+        "Chettinad Chicken",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Vada Pav",
+      "source": "official menu",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Medu Vada",
+        "Pav Bhaji",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Pani Puri",
+      "source": "official menu",
+      "relevant": [
+        "Pani Puri"
+      ],
+      "matches": [
+        "Pani Puri",
+        "Bhel Puri",
+        "Rava Upma",
+        "Dal Makhani",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Bhel Puri",
+      "source": "official menu",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Vada Pav",
+        "Pav Bhaji",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "dosa",
+      "source": "Q920940",
+      "relevant": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1,
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "ta",
+      "query": "தோசை",
+      "source": "Q920940",
+      "relevant": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1,
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "ml",
+      "query": "ഗുലാബ് ജാമുൻ",
+      "source": "Q1554207",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "mr",
+      "query": "गुलाबजांब",
+      "source": "Q1554207",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Rava Upma",
+        "Rasmalai"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "kn",
+      "query": "ಗುಲಾಬ್ ಜಾಮುನ್",
+      "source": "Q1554207",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Dabeli",
+        "Bhel Puri",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Vada pav",
+      "source": "Q2985347",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Medu Vada",
+        "Pav Bhaji",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "pa",
+      "query": "ਵਡਾ ਪਾਵ",
+      "source": "Q2985347",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Medu Vada",
+        "Pav Bhaji",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "mr",
+      "query": "पाव भाजी",
+      "source": "Q3629971",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Kung Pao Chicken",
+        "Rava Upma",
+        "Butter Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "kn",
+      "query": "ಪಾವ್ ಭಾಜಿ",
+      "source": "Q3629971",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Kung Pao Chicken",
+        "Rava Upma",
+        "Butter Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "hi",
+      "query": "छोले भटूरे",
+      "source": "Q2451463",
+      "relevant": [
+        "Chole Bhature"
+      ],
+      "matches": [
+        "Chole Bhature",
+        "Bhel Puri",
+        "Pani Puri",
+        "Peanut Chikki",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "bn",
+      "query": "ছোলা ভাটোরা",
+      "source": "Q2451463",
+      "relevant": [
+        "Chole Bhature"
+      ],
+      "matches": [
+        "Chole Bhature",
+        "Chocolate Brownie",
+        "Rava Upma",
+        "Rasmalai",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "idli",
+      "source": "Q956595",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Dabeli",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "mr",
+      "query": "इडली",
+      "source": "Q956595",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Dabeli",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Ras malai",
+      "source": "Q5656299",
+      "relevant": [
+        "Rasmalai"
+      ],
+      "matches": [
+        "Rasmalai",
+        "Mysore Masala Dosa",
+        "Rogan Josh",
+        "Jeera Rice",
+        "Butter Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "kn",
+      "query": "ರಸ್ ಮಲಾಯಿ",
+      "source": "Q5656299",
+      "relevant": [
+        "Rasmalai"
+      ],
+      "matches": [
+        "Rasmalai",
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Paneer Butter Masala",
+        "Butter Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "te",
+      "query": "రస్ మలై",
+      "source": "Q5656299",
+      "relevant": [
+        "Rasmalai"
+      ],
+      "matches": [
+        "Rasmalai",
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Paneer Butter Masala",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "ml",
+      "query": "ദാൽ മഖനി",
+      "source": "Q58610",
+      "relevant": [
+        "Dal Makhani"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Butter Chicken",
+        "Paneer Butter Masala",
+        "Dabeli",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "hi",
+      "query": "दाल मखानी",
+      "source": "Q58610",
+      "relevant": [
+        "Dal Makhani"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Medu Vada",
+        "Butter Chicken",
+        "Idli Sambar",
+        "Paneer Butter Masala"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "ta",
+      "query": "ஆலூ பரத்தா",
+      "source": "Q2839298",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Jeera Rice",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "ml",
+      "query": "ആലൂ പൊറോട്ട",
+      "source": "Q2839298",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "pa",
+      "query": "ਆਲੂ ਪਰਾਂਠਾ",
+      "source": "Q2839298",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Medu Vada",
+        "Jeera Rice",
+        "Mysore Masala Dosa",
+        "Dal Makhani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "ml",
+      "query": "ബട്ടർ ചിക്കൻ",
+      "source": "Q1322549",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "kn",
+      "query": "ಬಟರ್ ಚಿಕನ್",
+      "source": "Q1322549",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Vada Pav",
+        "Rava Upma",
+        "Butter Chicken",
+        "Mysore Masala Dosa"
+      ],
+      "ranks": [
+        4
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "ta",
+      "query": "பட்டர் சிக்கன்",
+      "source": "Q1322549",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Butter Chicken",
+        "Kadai Paneer",
+        "Dal Makhani",
+        "Dabeli"
+      ],
+      "ranks": [
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "ml",
+      "query": "കപ്പലണ്ടി മിഠായി",
+      "source": "Q3535125",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Kadai Paneer",
+        "Chilli Paneer",
+        "Dabeli",
+        "Jeera Rice"
+      ],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "hi",
+      "query": "चिक्की",
+      "source": "Q3535125",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Peanut Chikki",
+        "Dal Makhani",
+        "Kadai Paneer",
+        "Butter Chicken",
+        "Chettinad Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "mr",
+      "query": "भेळ",
+      "source": "Q2721562",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "ml",
+      "query": "ഭേൽപൂരി",
+      "source": "Q2721562",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "ta",
+      "query": "பேல் பூரி",
+      "source": "Q2721562",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Dal Makhani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "te",
+      "query": "ఉప్మా",
+      "source": "Q2721584",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Butter Chicken",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "bn",
+      "query": "উপমা",
+      "source": "Q2721584",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Aloo Paratha",
+        "Dal Makhani",
+        "Medu Vada",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "gu",
+      "query": "મેદુવડાં",
+      "source": "Q25302803",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "te",
+      "query": "మినప గారెలు",
+      "source": "Q25302803",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Kung Pao Chicken",
+        "Rava Upma",
+        "Butter Chicken"
+      ],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "hi",
+      "query": "दाबेली",
+      "source": "Q5207457",
+      "relevant": [
+        "Dabeli"
+      ],
+      "matches": [
+        "Dabeli",
+        "Bhel Puri",
+        "Jeera Rice",
+        "Kadai Paneer",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Paneer makhani",
+      "source": "Q28172393",
+      "relevant": [
+        "Paneer Butter Masala"
+      ],
+      "matches": [
+        "Paneer Butter Masala",
+        "Kadai Paneer",
+        "Butter Chicken",
+        "Dal Makhani",
+        "Chilli Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "pa",
+      "query": "ਪਨੀਰ ਮੱਖਣੀ",
+      "source": "Q28172393",
+      "relevant": [
+        "Paneer Butter Masala"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Pani Puri",
+        "Kadai Paneer",
+        "Butter Chicken",
+        "Paneer Butter Masala"
+      ],
+      "ranks": [
+        5
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "en",
+      "query": "Rogan josh",
+      "source": "Q1135831",
+      "relevant": [
+        "Rogan Josh"
+      ],
+      "matches": [
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Bengaluru",
+      "language": "pa",
+      "query": "ਰੋਗਨ ਜੋਸ਼",
+      "source": "Q1135831",
+      "relevant": [
+        "Rogan Josh"
+      ],
+      "matches": [
+        "Rogan Josh",
+        "Rava Upma",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Sprouts Chaat",
+      "source": "official menu",
+      "relevant": [
+        "Sprouts Chaat"
+      ],
+      "matches": [
+        "Sprouts Chaat",
+        "Chilli Paneer",
+        "Mysore Masala Dosa",
+        "Paneer Biryani",
+        "Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Paneer Tikka Salad",
+      "source": "official menu",
+      "relevant": [
+        "Paneer Tikka Salad"
+      ],
+      "matches": [
+        "Paneer Tikka Salad",
+        "Chilli Paneer",
+        "Quinoa Salad",
+        "Paneer Biryani",
+        "Sprouts Chaat"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Millet Khichdi",
+      "source": "official menu",
+      "relevant": [
+        "Millet Khichdi"
+      ],
+      "matches": [
+        "Millet Khichdi",
+        "Mutton Biryani",
+        "Veg Thali",
+        "Paneer Biryani",
+        "Veg Manchurian"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Grilled Chicken Bowl",
+      "source": "official menu",
+      "relevant": [
+        "Grilled Chicken Bowl"
+      ],
+      "matches": [
+        "Grilled Chicken Bowl",
+        "Paneer Tikka Salad",
+        "Chettinad Chicken",
+        "Kung Pao Chicken",
+        "Hyderabadi Chicken Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Quinoa Salad",
+      "source": "official menu",
+      "relevant": [
+        "Quinoa Salad"
+      ],
+      "matches": [
+        "Quinoa Salad",
+        "Paneer Tikka Salad",
+        "Sprouts Chaat",
+        "Chilli Paneer",
+        "Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Hyderabadi Chicken Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Hyderabadi Chicken Biryani"
+      ],
+      "matches": [
+        "Hyderabadi Chicken Biryani",
+        "Chettinad Chicken",
+        "Paneer Biryani",
+        "Veg Dum Biryani",
+        "Mutton Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Egg Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Egg Biryani"
+      ],
+      "matches": [
+        "Egg Biryani",
+        "Paneer Biryani",
+        "Hyderabadi Chicken Biryani",
+        "Veg Dum Biryani",
+        "Mutton Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Veg Dum Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Veg Dum Biryani"
+      ],
+      "matches": [
+        "Veg Dum Biryani",
+        "Paneer Biryani",
+        "Hyderabadi Chicken Biryani",
+        "Mutton Biryani",
+        "Veg Hakka Noodles"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Paneer Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Paneer Biryani"
+      ],
+      "matches": [
+        "Paneer Biryani",
+        "Chilli Paneer",
+        "Paneer Tikka Salad",
+        "Veg Dum Biryani",
+        "Mutton Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Mutton Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Mutton Biryani"
+      ],
+      "matches": [
+        "Mutton Biryani",
+        "Paneer Biryani",
+        "Hyderabadi Chicken Biryani",
+        "Veg Dum Biryani",
+        "Egg Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Chettinad Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Chettinad Chicken"
+      ],
+      "matches": [
+        "Chettinad Chicken",
+        "Hyderabadi Chicken Biryani",
+        "Kung Pao Chicken",
+        "Grilled Chicken Bowl",
+        "Prawn Curry"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Rava Upma",
+      "source": "official menu",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Lemon Rice",
+      "source": "official menu",
+      "relevant": [
+        "Lemon Rice"
+      ],
+      "matches": [
+        "Lemon Rice",
+        "Egg Fried Rice",
+        "Schezwan Fried Rice",
+        "Idli Sambar",
+        "Egg Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Mysore Masala Dosa",
+      "source": "official menu",
+      "relevant": [
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Crab Masala",
+        "Medu Vada",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Medu Vada",
+      "source": "official menu",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Rava Upma",
+        "Mysore Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Idli Sambar",
+      "source": "official menu",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Veg Thali",
+        "Hyderabadi Chicken Biryani",
+        "Lemon Rice",
+        "Paneer Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Masala Dosa",
+      "source": "official menu",
+      "relevant": [
+        "Masala Dosa"
+      ],
+      "matches": [
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Crab Masala",
+        "Rava Upma",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Crab Masala",
+      "source": "official menu",
+      "relevant": [
+        "Crab Masala"
+      ],
+      "matches": [
+        "Crab Masala",
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Prawn Curry",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Veg Thali",
+      "source": "official menu",
+      "relevant": [
+        "Veg Thali"
+      ],
+      "matches": [
+        "Veg Thali",
+        "Veg Hakka Noodles",
+        "Veg Dum Biryani",
+        "Veg Manchurian",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Prawn Curry",
+      "source": "official menu",
+      "relevant": [
+        "Prawn Curry"
+      ],
+      "matches": [
+        "Prawn Curry",
+        "Crab Masala",
+        "Chettinad Chicken",
+        "Kung Pao Chicken",
+        "Paneer Tikka Salad"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Fish Fry",
+      "source": "official menu",
+      "relevant": [
+        "Fish Fry"
+      ],
+      "matches": [
+        "Fish Fry",
+        "Egg Fried Rice",
+        "Chilli Paneer",
+        "Veg Manchurian",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Chilli Paneer",
+      "source": "official menu",
+      "relevant": [
+        "Chilli Paneer"
+      ],
+      "matches": [
+        "Chilli Paneer",
+        "Paneer Tikka Salad",
+        "Paneer Biryani",
+        "Chettinad Chicken",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Veg Hakka Noodles",
+      "source": "official menu",
+      "relevant": [
+        "Veg Hakka Noodles"
+      ],
+      "matches": [
+        "Veg Hakka Noodles",
+        "Veg Thali",
+        "Veg Manchurian",
+        "Veg Dum Biryani",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Kung Pao Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Kung Pao Chicken"
+      ],
+      "matches": [
+        "Kung Pao Chicken",
+        "Chettinad Chicken",
+        "Hyderabadi Chicken Biryani",
+        "Grilled Chicken Bowl",
+        "Chilli Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Veg Manchurian",
+      "source": "official menu",
+      "relevant": [
+        "Veg Manchurian"
+      ],
+      "matches": [
+        "Veg Manchurian",
+        "Veg Hakka Noodles",
+        "Veg Dum Biryani",
+        "Veg Thali",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Schezwan Fried Rice",
+      "source": "official menu",
+      "relevant": [
+        "Schezwan Fried Rice"
+      ],
+      "matches": [
+        "Schezwan Fried Rice",
+        "Egg Fried Rice",
+        "Medu Vada",
+        "Masala Dosa",
+        "Chilli Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Chennai",
+      "language": "en",
+      "query": "Egg Fried Rice",
+      "source": "official menu",
+      "relevant": [
+        "Egg Fried Rice"
+      ],
+      "matches": [
+        "Egg Fried Rice",
+        "Egg Biryani",
+        "Schezwan Fried Rice",
+        "Lemon Rice",
+        "Chilli Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Chennai",
+      "language": "gu",
+      "query": "ઢોસા",
+      "source": "Q920940",
+      "relevant": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1,
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Chennai",
+      "language": "te",
+      "query": "దోసె",
+      "source": "Q920940",
+      "relevant": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1,
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Chennai",
+      "language": "gu",
+      "query": "ઈડલી",
+      "source": "Q956595",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Veg Thali"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Chennai",
+      "language": "ta",
+      "query": "இட்லி",
+      "source": "Q956595",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Veg Thali"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Chennai",
+      "language": "kn",
+      "query": "ಉಪ್ಪಿಟ್ಟು",
+      "source": "Q2721584",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Chennai",
+      "language": "hi",
+      "query": "उपमा",
+      "source": "Q2721584",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Medu Vada",
+        "Crab Masala"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Chennai",
+      "language": "ta",
+      "query": "மெது வடை",
+      "source": "Q25302803",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Rava Upma",
+        "Mysore Masala Dosa",
+        "Crab Masala",
+        "Paneer Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Veg Manchurian",
+      "source": "official menu",
+      "relevant": [
+        "Veg Manchurian"
+      ],
+      "matches": [
+        "Veg Manchurian",
+        "Veg Hakka Noodles",
+        "Veg Thali",
+        "Kung Pao Chicken",
+        "Egg Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Kung Pao Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Kung Pao Chicken"
+      ],
+      "matches": [
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Grilled Chicken Bowl",
+        "Chicken Kathi Roll",
+        "Dal Makhani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Chilli Paneer",
+      "source": "official menu",
+      "relevant": [
+        "Chilli Paneer"
+      ],
+      "matches": [
+        "Chilli Paneer",
+        "Kadai Paneer",
+        "Paneer Tikka Salad",
+        "Paneer Butter Masala",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Schezwan Fried Rice",
+      "source": "official menu",
+      "relevant": [
+        "Schezwan Fried Rice"
+      ],
+      "matches": [
+        "Schezwan Fried Rice",
+        "Egg Fried Rice",
+        "Jeera Rice",
+        "Veg Manchurian",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Egg Fried Rice",
+      "source": "official menu",
+      "relevant": [
+        "Egg Fried Rice"
+      ],
+      "matches": [
+        "Egg Fried Rice",
+        "Schezwan Fried Rice",
+        "Chilli Paneer",
+        "Jeera Rice",
+        "Veg Hakka Noodles"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Veg Hakka Noodles",
+      "source": "official menu",
+      "relevant": [
+        "Veg Hakka Noodles"
+      ],
+      "matches": [
+        "Veg Hakka Noodles",
+        "Veg Thali",
+        "Veg Manchurian",
+        "Kung Pao Chicken",
+        "Egg Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Jeera Rice",
+      "source": "official menu",
+      "relevant": [
+        "Jeera Rice"
+      ],
+      "matches": [
+        "Jeera Rice",
+        "Veg Thali",
+        "Egg Fried Rice",
+        "Schezwan Fried Rice",
+        "Bhel Puri"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Chole Bhature",
+      "source": "official menu",
+      "relevant": [
+        "Chole Bhature"
+      ],
+      "matches": [
+        "Chole Bhature",
+        "Bhel Puri",
+        "Pani Puri",
+        "Peanut Chikki",
+        "Sprouts Chaat"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Dal Makhani",
+      "source": "official menu",
+      "relevant": [
+        "Dal Makhani"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Butter Chicken",
+        "Veg Thali",
+        "Paneer Butter Masala",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Aloo Paratha",
+      "source": "official menu",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Vada Pav",
+        "Dabeli",
+        "Jeera Rice",
+        "Bhel Puri"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Rogan Josh",
+      "source": "official menu",
+      "relevant": [
+        "Rogan Josh"
+      ],
+      "matches": [
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Butter Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [
+        "Butter Chicken",
+        "Grilled Chicken Bowl",
+        "Kung Pao Chicken",
+        "Paneer Butter Masala",
+        "Chicken Kathi Roll"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Paneer Butter Masala",
+      "source": "official menu",
+      "relevant": [
+        "Paneer Butter Masala"
+      ],
+      "matches": [
+        "Paneer Butter Masala",
+        "Butter Chicken",
+        "Kadai Paneer",
+        "Crab Masala",
+        "Chilli Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Kadai Paneer",
+      "source": "official menu",
+      "relevant": [
+        "Kadai Paneer"
+      ],
+      "matches": [
+        "Kadai Paneer",
+        "Paneer Butter Masala",
+        "Chilli Paneer",
+        "Paneer Tikka Salad",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Veg Thali",
+      "source": "official menu",
+      "relevant": [
+        "Veg Thali"
+      ],
+      "matches": [
+        "Veg Thali",
+        "Veg Hakka Noodles",
+        "Veg Manchurian",
+        "Dabeli",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Fish Fry",
+      "source": "official menu",
+      "relevant": [
+        "Fish Fry"
+      ],
+      "matches": [
+        "Fish Fry",
+        "Egg Fried Rice",
+        "Chilli Paneer",
+        "Veg Manchurian",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Crab Masala",
+      "source": "official menu",
+      "relevant": [
+        "Crab Masala"
+      ],
+      "matches": [
+        "Crab Masala",
+        "Paneer Butter Masala",
+        "Prawn Curry",
+        "Dal Makhani",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Prawn Curry",
+      "source": "official menu",
+      "relevant": [
+        "Prawn Curry"
+      ],
+      "matches": [
+        "Prawn Curry",
+        "Rogan Josh",
+        "Crab Masala",
+        "Kadai Paneer",
+        "Butter Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Bhel Puri",
+      "source": "official menu",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Vada Pav",
+        "Pav Bhaji",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Dabeli",
+      "source": "official menu",
+      "relevant": [
+        "Dabeli"
+      ],
+      "matches": [
+        "Dabeli",
+        "Jeera Rice",
+        "Kadai Paneer",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Chicken Kathi Roll",
+      "source": "official menu",
+      "relevant": [
+        "Chicken Kathi Roll"
+      ],
+      "matches": [
+        "Chicken Kathi Roll",
+        "Pav Bhaji",
+        "Butter Chicken",
+        "Kung Pao Chicken",
+        "Grilled Chicken Bowl"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Pav Bhaji",
+      "source": "official menu",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Kadai Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Vada Pav",
+      "source": "official menu",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Pav Bhaji"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Pani Puri",
+      "source": "official menu",
+      "relevant": [
+        "Pani Puri"
+      ],
+      "matches": [
+        "Pani Puri",
+        "Bhel Puri",
+        "Dal Makhani",
+        "Dabeli",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Sprouts Chaat",
+      "source": "official menu",
+      "relevant": [
+        "Sprouts Chaat"
+      ],
+      "matches": [
+        "Sprouts Chaat",
+        "Bhel Puri",
+        "Chole Bhature",
+        "Chilli Paneer",
+        "Vada Pav"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Grilled Chicken Bowl",
+      "source": "official menu",
+      "relevant": [
+        "Grilled Chicken Bowl"
+      ],
+      "matches": [
+        "Grilled Chicken Bowl",
+        "Paneer Tikka Salad",
+        "Butter Chicken",
+        "Kung Pao Chicken",
+        "Quinoa Salad"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Millet Khichdi",
+      "source": "official menu",
+      "relevant": [
+        "Millet Khichdi"
+      ],
+      "matches": [
+        "Millet Khichdi",
+        "Dabeli",
+        "Kadai Paneer",
+        "Aloo Paratha",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Quinoa Salad",
+      "source": "official menu",
+      "relevant": [
+        "Quinoa Salad"
+      ],
+      "matches": [
+        "Quinoa Salad",
+        "Paneer Tikka Salad",
+        "Sprouts Chaat",
+        "Chilli Paneer",
+        "Kadai Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Paneer Tikka Salad",
+      "source": "official menu",
+      "relevant": [
+        "Paneer Tikka Salad"
+      ],
+      "matches": [
+        "Paneer Tikka Salad",
+        "Kadai Paneer",
+        "Chilli Paneer",
+        "Quinoa Salad",
+        "Paneer Butter Masala"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Fruit Custard",
+      "source": "official menu",
+      "relevant": [
+        "Fruit Custard"
+      ],
+      "matches": [
+        "Fruit Custard",
+        "Gulab Jamun",
+        "Peanut Chikki",
+        "Pani Puri",
+        "Rasmalai"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Gulab Jamun",
+      "source": "official menu",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Dabeli",
+        "Bhel Puri",
+        "Jeera Rice",
+        "Millet Khichdi"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Rasmalai",
+      "source": "official menu",
+      "relevant": [
+        "Rasmalai"
+      ],
+      "matches": [
+        "Rasmalai",
+        "Rogan Josh",
+        "Jeera Rice",
+        "Butter Chicken",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Chocolate Brownie",
+      "source": "official menu",
+      "relevant": [
+        "Chocolate Brownie"
+      ],
+      "matches": [
+        "Chocolate Brownie",
+        "Chole Bhature",
+        "Rasmalai",
+        "Peanut Chikki",
+        "Kadai Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Peanut Chikki",
+      "source": "official menu",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Peanut Chikki",
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Chole Bhature",
+        "Rasmalai"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "gu",
+      "query": "ગુલાબ જાંબુ",
+      "source": "Q1554207",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Dabeli",
+        "Peanut Chikki"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "bn",
+      "query": "কালোজাম",
+      "source": "Q1554207",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Dal Makhani",
+        "Butter Chicken",
+        "Pav Bhaji",
+        "Dabeli"
+      ],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "te",
+      "query": "గులాబ్ జామ్",
+      "source": "Q1554207",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "ta",
+      "query": "குலாப் ஜாமுன்",
+      "source": "Q1554207",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Dabeli",
+        "Bhel Puri",
+        "Jeera Rice",
+        "Millet Khichdi"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "ta",
+      "query": "வடா பாவ்",
+      "source": "Q2985347",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Pav Bhaji",
+        "Prawn Curry"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "ml",
+      "query": "വടാ പാവ്",
+      "source": "Q2985347",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Pav Bhaji",
+        "Prawn Curry"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "en",
+      "query": "pav bhaji",
+      "source": "Q3629971",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Kadai Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "bn",
+      "query": "পাও ভাজি",
+      "source": "Q3629971",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Kung Pao Chicken",
+        "Dal Makhani",
+        "Bhel Puri",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "en",
+      "query": "Chole bhature",
+      "source": "Q2451463",
+      "relevant": [
+        "Chole Bhature"
+      ],
+      "matches": [
+        "Chole Bhature",
+        "Bhel Puri",
+        "Pani Puri",
+        "Peanut Chikki",
+        "Sprouts Chaat"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "pa",
+      "query": "ਛੋਲੇ ਭਟੂਰੇ",
+      "source": "Q2451463",
+      "relevant": [
+        "Chole Bhature"
+      ],
+      "matches": [
+        "Chole Bhature",
+        "Bhel Puri",
+        "Pani Puri",
+        "Peanut Chikki",
+        "Sprouts Chaat"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "ta",
+      "query": "சோலா பட்டுரா",
+      "source": "Q2451463",
+      "relevant": [
+        "Chole Bhature"
+      ],
+      "matches": [
+        "Fruit Custard",
+        "Rasmalai",
+        "Gulab Jamun",
+        "Chilli Paneer",
+        "Kadai Paneer"
+      ],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "hi",
+      "query": "रसमलाई",
+      "source": "Q5656299",
+      "relevant": [
+        "Rasmalai"
+      ],
+      "matches": [
+        "Rasmalai",
+        "Paneer Butter Masala",
+        "Crab Masala",
+        "Rogan Josh",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "mr",
+      "query": "रसमलाई",
+      "source": "Q5656299",
+      "relevant": [
+        "Rasmalai"
+      ],
+      "matches": [
+        "Rasmalai",
+        "Paneer Butter Masala",
+        "Crab Masala",
+        "Rogan Josh",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "pa",
+      "query": "ਦਾਲ ਮੱਖਣੀ",
+      "source": "Q58610",
+      "relevant": [
+        "Dal Makhani"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Veg Thali",
+        "Aloo Paratha",
+        "Butter Chicken",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "kn",
+      "query": "ದಾಲ್ ಮಖನಿ",
+      "source": "Q58610",
+      "relevant": [
+        "Dal Makhani"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Butter Chicken",
+        "Veg Thali",
+        "Paneer Butter Masala",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "ta",
+      "query": "தால் மக்கானி",
+      "source": "Q58610",
+      "relevant": [
+        "Dal Makhani"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Butter Chicken",
+        "Paneer Butter Masala",
+        "Aloo Paratha",
+        "Kadai Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "mr",
+      "query": "आलू पराठा",
+      "source": "Q2839298",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Vada Pav",
+        "Dabeli",
+        "Jeera Rice",
+        "Bhel Puri"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "kn",
+      "query": "ಆಲೂ ಪರೋಟ",
+      "source": "Q2839298",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "en",
+      "query": "butter chicken",
+      "source": "Q1322549",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [
+        "Butter Chicken",
+        "Grilled Chicken Bowl",
+        "Kung Pao Chicken",
+        "Paneer Butter Masala",
+        "Chicken Kathi Roll"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "bn",
+      "query": "বাটার চিকেন",
+      "source": "Q1322549",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Jeera Rice",
+        "Dabeli"
+      ],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "te",
+      "query": "బటర్ చికెన్",
+      "source": "Q1322549",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [
+        "Butter Chicken",
+        "Kung Pao Chicken",
+        "Grilled Chicken Bowl",
+        "Chicken Kathi Roll",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "en",
+      "query": "chikki",
+      "source": "Q3535125",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Peanut Chikki",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "te",
+      "query": "చిక్కీ",
+      "source": "Q3535125",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Peanut Chikki",
+        "Dal Makhani",
+        "Kadai Paneer",
+        "Butter Chicken",
+        "Prawn Curry"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "bn",
+      "query": "গুড়-বাদাম",
+      "source": "Q3535125",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Jeera Rice",
+        "Pav Bhaji",
+        "Aloo Paratha",
+        "Dabeli"
+      ],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "gu",
+      "query": "ભેળપૂરી",
+      "source": "Q2721562",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Chole Bhature",
+        "Rogan Josh",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "bn",
+      "query": "ভেলপুরি",
+      "source": "Q2721562",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Chole Bhature",
+        "Rogan Josh",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "kn",
+      "query": "ದಾಬೇಲಿ",
+      "source": "Q5207457",
+      "relevant": [
+        "Dabeli"
+      ],
+      "matches": [
+        "Dabeli",
+        "Bhel Puri",
+        "Jeera Rice",
+        "Kadai Paneer",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "kn",
+      "query": "ಪನೀರ್ ಮಖನಿ",
+      "source": "Q28172393",
+      "relevant": [
+        "Paneer Butter Masala"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Paneer Butter Masala",
+        "Kadai Paneer",
+        "Chilli Paneer",
+        "Paneer Tikka Salad"
+      ],
+      "ranks": [
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "hi",
+      "query": "पनीर मखनी",
+      "source": "Q28172393",
+      "relevant": [
+        "Paneer Butter Masala"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Paneer Butter Masala",
+        "Kadai Paneer",
+        "Chilli Paneer",
+        "Paneer Tikka Salad"
+      ],
+      "ranks": [
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "hi",
+      "query": "रोग़न जोश",
+      "source": "Q1135831",
+      "relevant": [
+        "Rogan Josh"
+      ],
+      "matches": [
+        "Rogan Josh",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Delhi",
+      "language": "kn",
+      "query": "ರೋಗನ್ ಜೋಶ್",
+      "source": "Q1135831",
+      "relevant": [
+        "Rogan Josh"
+      ],
+      "matches": [
+        "Rogan Josh",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Paneer Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Paneer Biryani"
+      ],
+      "matches": [
+        "Paneer Biryani",
+        "Paneer Tikka Salad",
+        "Mutton Biryani",
+        "Veg Dum Biryani",
+        "Hyderabadi Chicken Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Egg Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Egg Biryani"
+      ],
+      "matches": [
+        "Egg Biryani",
+        "Paneer Biryani",
+        "Hyderabadi Chicken Biryani",
+        "Veg Dum Biryani",
+        "Mutton Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Veg Dum Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Veg Dum Biryani"
+      ],
+      "matches": [
+        "Veg Dum Biryani",
+        "Paneer Biryani",
+        "Hyderabadi Chicken Biryani",
+        "Mutton Biryani",
+        "Veg Thali"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Mutton Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Mutton Biryani"
+      ],
+      "matches": [
+        "Mutton Biryani",
+        "Paneer Biryani",
+        "Hyderabadi Chicken Biryani",
+        "Veg Dum Biryani",
+        "Egg Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Hyderabadi Chicken Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Hyderabadi Chicken Biryani"
+      ],
+      "matches": [
+        "Hyderabadi Chicken Biryani",
+        "Chettinad Chicken",
+        "Paneer Biryani",
+        "Veg Dum Biryani",
+        "Mutton Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Medu Vada",
+      "source": "official menu",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Rava Upma",
+        "Mysore Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Chettinad Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Chettinad Chicken"
+      ],
+      "matches": [
+        "Chettinad Chicken",
+        "Hyderabadi Chicken Biryani",
+        "Grilled Chicken Bowl",
+        "Prawn Curry",
+        "Crab Masala"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Rava Upma",
+      "source": "official menu",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Lemon Rice",
+      "source": "official menu",
+      "relevant": [
+        "Lemon Rice"
+      ],
+      "matches": [
+        "Lemon Rice",
+        "Idli Sambar",
+        "Egg Biryani",
+        "Hyderabadi Chicken Biryani",
+        "Veg Dum Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Idli Sambar",
+      "source": "official menu",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Veg Thali",
+        "Hyderabadi Chicken Biryani",
+        "Lemon Rice",
+        "Paneer Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Mysore Masala Dosa",
+      "source": "official menu",
+      "relevant": [
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Crab Masala",
+        "Medu Vada",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Masala Dosa",
+      "source": "official menu",
+      "relevant": [
+        "Masala Dosa"
+      ],
+      "matches": [
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Crab Masala",
+        "Rava Upma",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Veg Thali",
+      "source": "official menu",
+      "relevant": [
+        "Veg Thali"
+      ],
+      "matches": [
+        "Veg Thali",
+        "Veg Dum Biryani",
+        "Medu Vada",
+        "Idli Sambar",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Prawn Curry",
+      "source": "official menu",
+      "relevant": [
+        "Prawn Curry"
+      ],
+      "matches": [
+        "Prawn Curry",
+        "Crab Masala",
+        "Chettinad Chicken",
+        "Paneer Tikka Salad",
+        "Hyderabadi Chicken Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Fish Fry",
+      "source": "official menu",
+      "relevant": [
+        "Fish Fry"
+      ],
+      "matches": [
+        "Fish Fry",
+        "Medu Vada",
+        "Prawn Curry",
+        "Crab Masala",
+        "Grilled Chicken Bowl"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Crab Masala",
+      "source": "official menu",
+      "relevant": [
+        "Crab Masala"
+      ],
+      "matches": [
+        "Crab Masala",
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Prawn Curry",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Quinoa Salad",
+      "source": "official menu",
+      "relevant": [
+        "Quinoa Salad"
+      ],
+      "matches": [
+        "Quinoa Salad",
+        "Paneer Tikka Salad",
+        "Sprouts Chaat",
+        "Masala Dosa",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Grilled Chicken Bowl",
+      "source": "official menu",
+      "relevant": [
+        "Grilled Chicken Bowl"
+      ],
+      "matches": [
+        "Grilled Chicken Bowl",
+        "Paneer Tikka Salad",
+        "Chettinad Chicken",
+        "Hyderabadi Chicken Biryani",
+        "Quinoa Salad"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Sprouts Chaat",
+      "source": "official menu",
+      "relevant": [
+        "Sprouts Chaat"
+      ],
+      "matches": [
+        "Sprouts Chaat",
+        "Mysore Masala Dosa",
+        "Paneer Biryani",
+        "Masala Dosa",
+        "Mutton Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Paneer Tikka Salad",
+      "source": "official menu",
+      "relevant": [
+        "Paneer Tikka Salad"
+      ],
+      "matches": [
+        "Paneer Tikka Salad",
+        "Paneer Biryani",
+        "Quinoa Salad",
+        "Sprouts Chaat",
+        "Chettinad Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Millet Khichdi",
+      "source": "official menu",
+      "relevant": [
+        "Millet Khichdi"
+      ],
+      "matches": [
+        "Millet Khichdi",
+        "Mutton Biryani",
+        "Veg Thali",
+        "Paneer Biryani",
+        "Veg Dum Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Hyderabad",
+      "language": "hi",
+      "query": "दोसा",
+      "source": "Q920940",
+      "relevant": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa"
+      ],
+      "ranks": [
+        1,
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Hyderabad",
+      "language": "pa",
+      "query": "ਡੋਸਾ",
+      "source": "Q920940",
+      "relevant": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa"
+      ],
+      "ranks": [
+        1,
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Hyderabad",
+      "language": "hi",
+      "query": "इडली",
+      "source": "Q956595",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Veg Thali"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Hyderabad",
+      "language": "te",
+      "query": "ఇడ్లీ",
+      "source": "Q956595",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Veg Thali"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Hyderabad",
+      "language": "ml",
+      "query": "ഉപ്പുമാവ്",
+      "source": "Q2721584",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Hyderabad",
+      "language": "en",
+      "query": "Upma",
+      "source": "Q2721584",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Hyderabad",
+      "language": "bn",
+      "query": "মেদু বড়া",
+      "source": "Q25302803",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Rava Upma",
+        "Hyderabadi Chicken Biryani",
+        "Veg Dum Biryani",
+        "Mysore Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Chettinad Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Chettinad Chicken"
+      ],
+      "matches": [
+        "Chettinad Chicken",
+        "Hyderabadi Chicken Biryani",
+        "Kung Pao Chicken",
+        "Grilled Chicken Bowl",
+        "Chicken Kathi Roll"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Medu Vada",
+      "source": "official menu",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Vada Pav",
+        "Rava Upma",
+        "Mysore Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Idli Sambar",
+      "source": "official menu",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Veg Thali",
+        "Hyderabadi Chicken Biryani",
+        "Dabeli",
+        "Lemon Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Lemon Rice",
+      "source": "official menu",
+      "relevant": [
+        "Lemon Rice"
+      ],
+      "matches": [
+        "Lemon Rice",
+        "Egg Fried Rice",
+        "Schezwan Fried Rice",
+        "Idli Sambar",
+        "Egg Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Mysore Masala Dosa",
+      "source": "official menu",
+      "relevant": [
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Crab Masala",
+        "Medu Vada",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Rava Upma",
+      "source": "official menu",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Masala Dosa",
+      "source": "official menu",
+      "relevant": [
+        "Masala Dosa"
+      ],
+      "matches": [
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Crab Masala",
+        "Rava Upma",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Bhel Puri",
+      "source": "official menu",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Vada Pav",
+        "Pav Bhaji",
+        "Hyderabadi Chicken Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Chicken Kathi Roll",
+      "source": "official menu",
+      "relevant": [
+        "Chicken Kathi Roll"
+      ],
+      "matches": [
+        "Chicken Kathi Roll",
+        "Pav Bhaji",
+        "Chettinad Chicken",
+        "Kung Pao Chicken",
+        "Hyderabadi Chicken Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Dabeli",
+      "source": "official menu",
+      "relevant": [
+        "Dabeli"
+      ],
+      "matches": [
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Vada Pav",
+      "source": "official menu",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Medu Vada",
+        "Pav Bhaji",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Pav Bhaji",
+      "source": "official menu",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Kung Pao Chicken",
+        "Hyderabadi Chicken Biryani",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Pani Puri",
+      "source": "official menu",
+      "relevant": [
+        "Pani Puri"
+      ],
+      "matches": [
+        "Pani Puri",
+        "Bhel Puri",
+        "Rava Upma",
+        "Dabeli",
+        "Idli Sambar"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Millet Khichdi",
+      "source": "official menu",
+      "relevant": [
+        "Millet Khichdi"
+      ],
+      "matches": [
+        "Millet Khichdi",
+        "Dabeli",
+        "Mutton Biryani",
+        "Veg Thali",
+        "Bhel Puri"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Grilled Chicken Bowl",
+      "source": "official menu",
+      "relevant": [
+        "Grilled Chicken Bowl"
+      ],
+      "matches": [
+        "Grilled Chicken Bowl",
+        "Paneer Tikka Salad",
+        "Chettinad Chicken",
+        "Kung Pao Chicken",
+        "Hyderabadi Chicken Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Sprouts Chaat",
+      "source": "official menu",
+      "relevant": [
+        "Sprouts Chaat"
+      ],
+      "matches": [
+        "Sprouts Chaat",
+        "Bhel Puri",
+        "Chilli Paneer",
+        "Mysore Masala Dosa",
+        "Vada Pav"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Quinoa Salad",
+      "source": "official menu",
+      "relevant": [
+        "Quinoa Salad"
+      ],
+      "matches": [
+        "Quinoa Salad",
+        "Paneer Tikka Salad",
+        "Sprouts Chaat",
+        "Chilli Paneer",
+        "Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Paneer Tikka Salad",
+      "source": "official menu",
+      "relevant": [
+        "Paneer Tikka Salad"
+      ],
+      "matches": [
+        "Paneer Tikka Salad",
+        "Chilli Paneer",
+        "Quinoa Salad",
+        "Paneer Biryani",
+        "Sprouts Chaat"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Mutton Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Mutton Biryani"
+      ],
+      "matches": [
+        "Mutton Biryani",
+        "Paneer Biryani",
+        "Hyderabadi Chicken Biryani",
+        "Veg Dum Biryani",
+        "Egg Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Egg Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Egg Biryani"
+      ],
+      "matches": [
+        "Egg Biryani",
+        "Paneer Biryani",
+        "Hyderabadi Chicken Biryani",
+        "Veg Dum Biryani",
+        "Mutton Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Hyderabadi Chicken Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Hyderabadi Chicken Biryani"
+      ],
+      "matches": [
+        "Hyderabadi Chicken Biryani",
+        "Chettinad Chicken",
+        "Paneer Biryani",
+        "Veg Dum Biryani",
+        "Mutton Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Veg Dum Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Veg Dum Biryani"
+      ],
+      "matches": [
+        "Veg Dum Biryani",
+        "Paneer Biryani",
+        "Hyderabadi Chicken Biryani",
+        "Mutton Biryani",
+        "Veg Hakka Noodles"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Paneer Biryani",
+      "source": "official menu",
+      "relevant": [
+        "Paneer Biryani"
+      ],
+      "matches": [
+        "Paneer Biryani",
+        "Chilli Paneer",
+        "Paneer Tikka Salad",
+        "Veg Dum Biryani",
+        "Mutton Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Veg Thali",
+      "source": "official menu",
+      "relevant": [
+        "Veg Thali"
+      ],
+      "matches": [
+        "Veg Thali",
+        "Veg Hakka Noodles",
+        "Veg Dum Biryani",
+        "Veg Manchurian",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Fish Fry",
+      "source": "official menu",
+      "relevant": [
+        "Fish Fry"
+      ],
+      "matches": [
+        "Fish Fry",
+        "Egg Fried Rice",
+        "Chilli Paneer",
+        "Veg Manchurian",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Crab Masala",
+      "source": "official menu",
+      "relevant": [
+        "Crab Masala"
+      ],
+      "matches": [
+        "Crab Masala",
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Prawn Curry",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Prawn Curry",
+      "source": "official menu",
+      "relevant": [
+        "Prawn Curry"
+      ],
+      "matches": [
+        "Prawn Curry",
+        "Crab Masala",
+        "Chettinad Chicken",
+        "Pav Bhaji",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Egg Fried Rice",
+      "source": "official menu",
+      "relevant": [
+        "Egg Fried Rice"
+      ],
+      "matches": [
+        "Egg Fried Rice",
+        "Egg Biryani",
+        "Schezwan Fried Rice",
+        "Lemon Rice",
+        "Chilli Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Veg Hakka Noodles",
+      "source": "official menu",
+      "relevant": [
+        "Veg Hakka Noodles"
+      ],
+      "matches": [
+        "Veg Hakka Noodles",
+        "Veg Thali",
+        "Veg Manchurian",
+        "Veg Dum Biryani",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Chilli Paneer",
+      "source": "official menu",
+      "relevant": [
+        "Chilli Paneer"
+      ],
+      "matches": [
+        "Chilli Paneer",
+        "Paneer Tikka Salad",
+        "Paneer Biryani",
+        "Chettinad Chicken",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Veg Manchurian",
+      "source": "official menu",
+      "relevant": [
+        "Veg Manchurian"
+      ],
+      "matches": [
+        "Veg Manchurian",
+        "Veg Hakka Noodles",
+        "Veg Dum Biryani",
+        "Veg Thali",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Schezwan Fried Rice",
+      "source": "official menu",
+      "relevant": [
+        "Schezwan Fried Rice"
+      ],
+      "matches": [
+        "Schezwan Fried Rice",
+        "Egg Fried Rice",
+        "Medu Vada",
+        "Masala Dosa",
+        "Chilli Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Kung Pao Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Kung Pao Chicken"
+      ],
+      "matches": [
+        "Kung Pao Chicken",
+        "Chettinad Chicken",
+        "Hyderabadi Chicken Biryani",
+        "Grilled Chicken Bowl",
+        "Chicken Kathi Roll"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "kn",
+      "query": "ದೋಸೆ",
+      "source": "Q920940",
+      "relevant": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1,
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "bn",
+      "query": "ধোসা",
+      "source": "Q920940",
+      "relevant": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Dabeli",
+        "Pav Bhaji",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1,
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "hi",
+      "query": "वड़ापाव",
+      "source": "Q2985347",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Vada Pav"
+      ],
+      "ranks": [
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "gu",
+      "query": "વડાપાવ",
+      "source": "Q2985347",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "bn",
+      "query": "বড়া পাও",
+      "source": "Q2985347",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Kung Pao Chicken",
+        "Vada Pav",
+        "Hyderabadi Chicken Biryani",
+        "Rava Upma",
+        "Medu Vada"
+      ],
+      "ranks": [
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "gu",
+      "query": "પાવભાજી",
+      "source": "Q3629971",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Rava Upma",
+        "Kung Pao Chicken",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "pa",
+      "query": "ਪਾਵ ਭਾਜੀ",
+      "source": "Q3629971",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Kung Pao Chicken",
+        "Hyderabadi Chicken Biryani",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "kn",
+      "query": "ಇಡ್ಲಿ",
+      "source": "Q956595",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Veg Thali",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "pa",
+      "query": "ਇਡਲੀ",
+      "source": "Q956595",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Veg Thali",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Bhelpuri",
+      "source": "Q2721562",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Paneer Biryani",
+        "Dabeli",
+        "Veg Dum Biryani",
+        "Pav Bhaji"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "pa",
+      "query": "ਭੇਲਪੁਰੀ",
+      "source": "Q2721562",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Mutton Biryani",
+        "Paneer Biryani",
+        "Egg Biryani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "mr",
+      "query": "उप्पीट",
+      "source": "Q2721584",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "ta",
+      "query": "உப்புமா",
+      "source": "Q2721584",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Pani Puri"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "medu vada",
+      "source": "Q25302803",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Vada Pav",
+        "Rava Upma",
+        "Mysore Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "mr",
+      "query": "मेदूवडा",
+      "source": "Q25302803",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Vada Pav",
+        "Rava Upma",
+        "Crab Masala",
+        "Mysore Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "en",
+      "query": "Dabeli",
+      "source": "Q5207457",
+      "relevant": [
+        "Dabeli"
+      ],
+      "matches": [
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Mumbai",
+      "language": "pa",
+      "query": "ਦਾਬੇਲੀ",
+      "source": "Q5207457",
+      "relevant": [
+        "Dabeli"
+      ],
+      "matches": [
+        "Dabeli",
+        "Bhel Puri"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Pav Bhaji",
+      "source": "official menu",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Kung Pao Chicken",
+        "Rava Upma",
+        "Butter Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Vada Pav",
+      "source": "official menu",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Medu Vada",
+        "Pav Bhaji",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Pani Puri",
+      "source": "official menu",
+      "relevant": [
+        "Pani Puri"
+      ],
+      "matches": [
+        "Pani Puri",
+        "Bhel Puri",
+        "Rava Upma",
+        "Dal Makhani",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Dabeli",
+      "source": "official menu",
+      "relevant": [
+        "Dabeli"
+      ],
+      "matches": [
+        "Dabeli",
+        "Jeera Rice",
+        "Kadai Paneer",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Bhel Puri",
+      "source": "official menu",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Vada Pav",
+        "Pav Bhaji",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Chicken Kathi Roll",
+      "source": "official menu",
+      "relevant": [
+        "Chicken Kathi Roll"
+      ],
+      "matches": [
+        "Chicken Kathi Roll",
+        "Pav Bhaji",
+        "Butter Chicken",
+        "Chettinad Chicken",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Veg Manchurian",
+      "source": "official menu",
+      "relevant": [
+        "Veg Manchurian"
+      ],
+      "matches": [
+        "Veg Manchurian",
+        "Veg Hakka Noodles",
+        "Kung Pao Chicken",
+        "Egg Fried Rice",
+        "Chilli Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Egg Fried Rice",
+      "source": "official menu",
+      "relevant": [
+        "Egg Fried Rice"
+      ],
+      "matches": [
+        "Egg Fried Rice",
+        "Schezwan Fried Rice",
+        "Lemon Rice",
+        "Chilli Paneer",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Schezwan Fried Rice",
+      "source": "official menu",
+      "relevant": [
+        "Schezwan Fried Rice"
+      ],
+      "matches": [
+        "Schezwan Fried Rice",
+        "Egg Fried Rice",
+        "Jeera Rice",
+        "Medu Vada",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Chilli Paneer",
+      "source": "official menu",
+      "relevant": [
+        "Chilli Paneer"
+      ],
+      "matches": [
+        "Chilli Paneer",
+        "Kadai Paneer",
+        "Paneer Butter Masala",
+        "Chole Bhature",
+        "Chettinad Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Kung Pao Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Kung Pao Chicken"
+      ],
+      "matches": [
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Chettinad Chicken",
+        "Chicken Kathi Roll",
+        "Dal Makhani"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Veg Hakka Noodles",
+      "source": "official menu",
+      "relevant": [
+        "Veg Hakka Noodles"
+      ],
+      "matches": [
+        "Veg Hakka Noodles",
+        "Veg Manchurian",
+        "Kung Pao Chicken",
+        "Egg Fried Rice",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Aloo Paratha",
+      "source": "official menu",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Vada Pav",
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Chole Bhature",
+      "source": "official menu",
+      "relevant": [
+        "Chole Bhature"
+      ],
+      "matches": [
+        "Chole Bhature",
+        "Bhel Puri",
+        "Pani Puri",
+        "Peanut Chikki",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Rogan Josh",
+      "source": "official menu",
+      "relevant": [
+        "Rogan Josh"
+      ],
+      "matches": [
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Jeera Rice",
+      "source": "official menu",
+      "relevant": [
+        "Jeera Rice"
+      ],
+      "matches": [
+        "Jeera Rice",
+        "Lemon Rice",
+        "Egg Fried Rice",
+        "Idli Sambar",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Dal Makhani",
+      "source": "official menu",
+      "relevant": [
+        "Dal Makhani"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Butter Chicken",
+        "Paneer Butter Masala",
+        "Dabeli",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Kadai Paneer",
+      "source": "official menu",
+      "relevant": [
+        "Kadai Paneer"
+      ],
+      "matches": [
+        "Kadai Paneer",
+        "Paneer Butter Masala",
+        "Chilli Paneer",
+        "Aloo Paratha",
+        "Idli Sambar"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Paneer Butter Masala",
+      "source": "official menu",
+      "relevant": [
+        "Paneer Butter Masala"
+      ],
+      "matches": [
+        "Paneer Butter Masala",
+        "Butter Chicken",
+        "Kadai Paneer",
+        "Chilli Paneer",
+        "Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Butter Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [
+        "Butter Chicken",
+        "Chettinad Chicken",
+        "Kung Pao Chicken",
+        "Paneer Butter Masala",
+        "Chicken Kathi Roll"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Peanut Chikki",
+      "source": "official menu",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Peanut Chikki",
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Chettinad Chicken",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Rasmalai",
+      "source": "official menu",
+      "relevant": [
+        "Rasmalai"
+      ],
+      "matches": [
+        "Rasmalai",
+        "Mysore Masala Dosa",
+        "Rogan Josh",
+        "Jeera Rice",
+        "Butter Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Chocolate Brownie",
+      "source": "official menu",
+      "relevant": [
+        "Chocolate Brownie"
+      ],
+      "matches": [
+        "Chocolate Brownie",
+        "Chole Bhature",
+        "Rasmalai",
+        "Peanut Chikki",
+        "Kadai Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Gulab Jamun",
+      "source": "official menu",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Dabeli",
+        "Bhel Puri",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Fruit Custard",
+      "source": "official menu",
+      "relevant": [
+        "Fruit Custard"
+      ],
+      "matches": [
+        "Fruit Custard",
+        "Gulab Jamun",
+        "Mysore Masala Dosa",
+        "Peanut Chikki",
+        "Pani Puri"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Rava Upma",
+      "source": "official menu",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Masala Dosa",
+      "source": "official menu",
+      "relevant": [
+        "Masala Dosa"
+      ],
+      "matches": [
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Paneer Butter Masala",
+        "Jeera Rice",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Chettinad Chicken",
+      "source": "official menu",
+      "relevant": [
+        "Chettinad Chicken"
+      ],
+      "matches": [
+        "Chettinad Chicken",
+        "Kung Pao Chicken",
+        "Butter Chicken",
+        "Chicken Kathi Roll",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Lemon Rice",
+      "source": "official menu",
+      "relevant": [
+        "Lemon Rice"
+      ],
+      "matches": [
+        "Lemon Rice",
+        "Jeera Rice",
+        "Egg Fried Rice",
+        "Schezwan Fried Rice",
+        "Idli Sambar"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Idli Sambar",
+      "source": "official menu",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Idli Sambar",
+        "Jeera Rice",
+        "Kadai Paneer",
+        "Dabeli",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Medu Vada",
+      "source": "official menu",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Vada Pav",
+        "Jeera Rice",
+        "Rava Upma",
+        "Mysore Masala Dosa"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "catalogue",
+      "city": "Pune",
+      "language": "en",
+      "query": "Mysore Masala Dosa",
+      "source": "official menu",
+      "relevant": [
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Paneer Butter Masala",
+        "Medu Vada",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "ml",
+      "query": "ദോശ",
+      "source": "Q920940",
+      "relevant": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa"
+      ],
+      "ranks": [
+        1,
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "mr",
+      "query": "डोसा",
+      "source": "Q920940",
+      "relevant": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "matches": [
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Kung Pao Chicken"
+      ],
+      "ranks": [
+        1,
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "en",
+      "query": "gulab jamun",
+      "source": "Q1554207",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Dabeli",
+        "Bhel Puri",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "hi",
+      "query": "गुलाब जामुन",
+      "source": "Q1554207",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Dabeli",
+        "Bhel Puri",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "pa",
+      "query": "ਗੁਲਾਬ ਜਾਮਨ",
+      "source": "Q1554207",
+      "relevant": [
+        "Gulab Jamun"
+      ],
+      "matches": [
+        "Gulab Jamun",
+        "Dabeli",
+        "Jeera Rice",
+        "Medu Vada",
+        "Kadai Paneer"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "mr",
+      "query": "वडापाव",
+      "source": "Q2985347",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Medu Vada",
+        "Pav Bhaji",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "kn",
+      "query": "ವಡಾ ಪಾವ್",
+      "source": "Q2985347",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Medu Vada",
+        "Pav Bhaji",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "te",
+      "query": "వడాపావ్",
+      "source": "Q2985347",
+      "relevant": [
+        "Vada Pav"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Medu Vada"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "hi",
+      "query": "पाव भाजी",
+      "source": "Q3629971",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Pav Bhaji",
+        "Vada Pav",
+        "Kung Pao Chicken",
+        "Rava Upma",
+        "Butter Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "ta",
+      "query": "பாவ் பாச்சி",
+      "source": "Q3629971",
+      "relevant": [
+        "Pav Bhaji"
+      ],
+      "matches": [
+        "Vada Pav",
+        "Pav Bhaji"
+      ],
+      "ranks": [
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "te",
+      "query": "చోళే భటూర్",
+      "source": "Q2451463",
+      "relevant": [
+        "Chole Bhature"
+      ],
+      "matches": [
+        "Chole Bhature",
+        "Bhel Puri"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "kn",
+      "query": "ಛೋಲೆ ಭಟೂರೆ",
+      "source": "Q2451463",
+      "relevant": [
+        "Chole Bhature"
+      ],
+      "matches": [
+        "Chole Bhature",
+        "Bhel Puri",
+        "Pani Puri",
+        "Peanut Chikki",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "ml",
+      "query": "ഇഡ്ഡലി",
+      "source": "Q956595",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Idli Sambar",
+        "Dabeli"
+      ],
+      "ranks": [
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "bn",
+      "query": "ইডলি",
+      "source": "Q956595",
+      "relevant": [
+        "Idli Sambar"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Idli Sambar",
+        "Dabeli",
+        "Jeera Rice"
+      ],
+      "ranks": [
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "bn",
+      "query": "রসমালাই",
+      "source": "Q5656299",
+      "relevant": [
+        "Rasmalai"
+      ],
+      "matches": [
+        "Rasmalai",
+        "Mysore Masala Dosa",
+        "Paneer Butter Masala",
+        "Masala Dosa",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "ta",
+      "query": "ரசமலாய்",
+      "source": "Q5656299",
+      "relevant": [
+        "Rasmalai"
+      ],
+      "matches": [
+        "Rogan Josh"
+      ],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "en",
+      "query": "Dal makhani",
+      "source": "Q58610",
+      "relevant": [
+        "Dal Makhani"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Butter Chicken",
+        "Paneer Butter Masala",
+        "Dabeli",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "bn",
+      "query": "ডাল মাখনি",
+      "source": "Q58610",
+      "relevant": [
+        "Dal Makhani"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Butter Chicken",
+        "Paneer Butter Masala",
+        "Dabeli",
+        "Aloo Paratha"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "en",
+      "query": "aloo paratha",
+      "source": "Q2839298",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Vada Pav",
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "bn",
+      "query": "আলু পরোটা",
+      "source": "Q2839298",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Medu Vada",
+        "Jeera Rice",
+        "Dabeli",
+        "Rava Upma"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "hi",
+      "query": "आलू पराठा",
+      "source": "Q2839298",
+      "relevant": [
+        "Aloo Paratha"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Vada Pav",
+        "Mysore Masala Dosa",
+        "Masala Dosa",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "hi",
+      "query": "चिकन मखानी",
+      "source": "Q1322549",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [
+        "Butter Chicken",
+        "Kung Pao Chicken",
+        "Chettinad Chicken",
+        "Dal Makhani",
+        "Chicken Kathi Roll"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "pa",
+      "query": "ਬਟਰ ਚਿਕਨ",
+      "source": "Q1322549",
+      "relevant": [
+        "Butter Chicken"
+      ],
+      "matches": [
+        "Medu Vada",
+        "Vada Pav",
+        "Rava Upma",
+        "Butter Chicken",
+        "Mysore Masala Dosa"
+      ],
+      "ranks": [
+        4
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "ta",
+      "query": "கடலை மிட்டாய்",
+      "source": "Q3535125",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Jeera Rice",
+        "Kadai Paneer",
+        "Dabeli"
+      ],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "kn",
+      "query": "ಚಿಕ್ಕಿ",
+      "source": "Q3535125",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Peanut Chikki",
+        "Dal Makhani",
+        "Kadai Paneer",
+        "Butter Chicken",
+        "Chettinad Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "mr",
+      "query": "चिक्की",
+      "source": "Q3535125",
+      "relevant": [
+        "Peanut Chikki"
+      ],
+      "matches": [
+        "Peanut Chikki",
+        "Dal Makhani",
+        "Kadai Paneer",
+        "Butter Chicken",
+        "Chettinad Chicken"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "hi",
+      "query": "भेलपूरी",
+      "source": "Q2721562",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Chole Bhature",
+        "Rogan Josh",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "kn",
+      "query": "ಭೇಲ್ ಪುರಿ",
+      "source": "Q2721562",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Vada Pav",
+        "Pav Bhaji",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "te",
+      "query": "భేల్ పూరి",
+      "source": "Q2721562",
+      "relevant": [
+        "Bhel Puri"
+      ],
+      "matches": [
+        "Bhel Puri",
+        "Pani Puri",
+        "Vada Pav",
+        "Pav Bhaji",
+        "Chole Bhature"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "gu",
+      "query": "ઉપમા",
+      "source": "Q2721584",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Aloo Paratha",
+        "Dal Makhani",
+        "Medu Vada",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "pa",
+      "query": "ਉਪਮਾ",
+      "source": "Q2721584",
+      "relevant": [
+        "Rava Upma"
+      ],
+      "matches": [
+        "Rava Upma",
+        "Aloo Paratha",
+        "Dal Makhani",
+        "Medu Vada",
+        "Dabeli"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "ml",
+      "query": "ഉഴുന്നുവട",
+      "source": "Q25302803",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Aloo Paratha",
+        "Rava Upma",
+        "Medu Vada",
+        "Kadai Paneer",
+        "Dabeli"
+      ],
+      "ranks": [
+        3
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "kn",
+      "query": "ಉದ್ದಿನ ವಡೆ",
+      "source": "Q25302803",
+      "relevant": [
+        "Medu Vada"
+      ],
+      "matches": [
+        "Vada Pav"
+      ],
+      "ranks": []
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "gu",
+      "query": "દાબેલી",
+      "source": "Q5207457",
+      "relevant": [
+        "Dabeli"
+      ],
+      "matches": [
+        "Dabeli",
+        "Bhel Puri",
+        "Jeera Rice",
+        "Kadai Paneer",
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "ta",
+      "query": "தாபேலி",
+      "source": "Q5207457",
+      "relevant": [
+        "Dabeli"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Idli Sambar",
+        "Jeera Rice",
+        "Dabeli",
+        "Medu Vada"
+      ],
+      "ranks": [
+        4
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "bn",
+      "query": "পনির মাখনি",
+      "source": "Q28172393",
+      "relevant": [
+        "Paneer Butter Masala"
+      ],
+      "matches": [
+        "Dal Makhani",
+        "Paneer Butter Masala",
+        "Kadai Paneer",
+        "Chilli Paneer",
+        "Pani Puri"
+      ],
+      "ranks": [
+        2
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "ml",
+      "query": "രോഗൻ ജോഷ്",
+      "source": "Q1135831",
+      "relevant": [
+        "Rogan Josh"
+      ],
+      "matches": [
+        "Rogan Josh"
+      ],
+      "ranks": [
+        1
+      ]
+    },
+    {
+      "group": "wikidata",
+      "city": "Pune",
+      "language": "bn",
+      "query": "রোগন জোশ",
+      "source": "Q1135831",
+      "relevant": [
+        "Rogan Josh"
+      ],
+      "matches": [
+        "Rogan Josh",
+        "Rava Upma",
+        "Schezwan Fried Rice"
+      ],
+      "ranks": [
+        1
+      ]
+    }
+  ]
+}

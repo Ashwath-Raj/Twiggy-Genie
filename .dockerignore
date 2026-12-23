@@ -9,3 +9,8 @@
 !tsconfig.json
 !evidence/
 !evidence/official.json
+
+!scripts/
+scripts/*
+!scripts/discovery-model.mjs
+!scripts/voice-model.mjs

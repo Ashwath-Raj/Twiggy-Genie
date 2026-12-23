@@ -984,8 +984,9 @@ summary {
   .city svg {
     width: 15px;
   }
-  nav button:first-child,
-  nav button:nth-child(3),
+  nav button[aria-label="Chat"],
+  nav button[aria-label="Explore"],
+  nav button[aria-label="Saved dishes"],
   nav .cartBtn span {
     display: none;
   }

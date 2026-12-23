@@ -1,3 +1,10 @@
+import { mountDiscovery } from './discovery.ts'
+import { mountPlanning, dueReminders } from './planning.ts'
+import { recordSecurityEvent } from './control-runtime.ts'
+import { mountControl } from './control.ts'
+import { mountOperations } from './operations.ts'
+import { mountVoice } from './voice.ts'
+import { addMemory, clearMemory, editMemory } from './memory.ts'
 import { effective, endOrder } from './policy.ts'
 import { compare } from '../bench/evaluate.ts'
 import { chat, turns, reset } from './agent.ts'
@@ -21,7 +28,7 @@ export function makeApp() {
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy':
-        "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'",
     })
     if (req.path.startsWith('/api') || req.path.startsWith('/mcp')) {
       res.set('Cache-Control', 'no-store')
@@ -67,6 +74,27 @@ export function makeApp() {
   app.use(['/api', '/mcp'], (req, res, next) => {
     Object.assign(res.locals, authenticate(req.get('Authorization')))
     next()
+  })
+  mountOperations(app)
+  mountControl(app)
+  mountDiscovery(app)
+  mountPlanning(app)
+  mountVoice(app)
+  app.post('/api/memory', (req, res) => {
+    addMemory(res.locals.uid, req.body)
+    res.status(201).json({ ok: true })
+  })
+  app.delete('/api/memory', (_, res) => {
+    clearMemory(res.locals.uid)
+    res.json({ ok: true })
+  })
+  app.delete('/api/memory/:key', (req, res) => {
+    editMemory(res.locals.uid, req.params.key)
+    res.json({ ok: true })
+  })
+  app.put('/api/memory/:key', (req, res) => {
+    editMemory(res.locals.uid, req.params.key, req.body)
+    res.json({ ok: true })
   })
   app.all('/mcp', serveMcp)
   app.get('/api/runs', (_, res) =>
@@ -130,6 +158,7 @@ export function makeApp() {
         const body = JSON.stringify({
           orders: history(uid).slice(0, 5),
           proposals: inbox(uid),
+          reminders: dueReminders(uid),
           version: tools.view_cart.invoke(uid, {}, res.locals.session).version,
         })
         if (body !== previous) {
@@ -159,8 +188,8 @@ export function makeApp() {
     cancel_order: 'orders/cancel',
   }
   for (const [name, tool] of Object.entries(tools))
-    app.post('/api/' + paths[name as keyof typeof tools], (req, res) =>
-      res.json(tool.invoke(res.locals.uid, req.body ?? {}, res.locals.session)),
+    app.post('/api/' + paths[name as keyof typeof tools], async (req, res) =>
+      res.json(await tool.invoke(res.locals.uid, req.body ?? {}, res.locals.session)),
     )
   app.get('/api/cart', (_, res) =>
     res.json(tools.view_cart.invoke(res.locals.uid, {}, res.locals.session)),
@@ -178,6 +207,7 @@ export function makeApp() {
     )
       e = new Fault('JSON', 'Invalid request body.', 400)
     const error = errorResult(e)
+    if (e instanceof Fault && [401, 403].includes(e.status)) recordSecurityEvent(error.code)
     if (error.code === 'INTERNAL')
       log('internal', { type: e instanceof Error ? e.name : 'unknown' })
     res.status(e instanceof Fault ? e.status : e instanceof z.ZodError ? 400 : 500).json({ error })

@@ -1,3 +1,6 @@
+import { memory } from './memory.ts'
+import { manualFulfillment, checkStock, allocate, restoreStock } from './inventory.ts'
+import { verifyGroupCheckout, recordGroupOrder } from './groups.ts'
 import { changed, effective, restrictions } from './policy.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -36,6 +39,7 @@ export function cart(uid: number, strict = false) {
     let blocked: string | undefined
     try {
       validate(d, p)
+      checkStock(did, qty)
     } catch (e) {
       if (strict) throw e
       blocked = (e as Error).message
@@ -148,6 +152,7 @@ export function preview(uid: number, session: string, renew?: string) {
   return tx(() => {
     verifySession(uid, session)
     const c = cart(uid, true)
+    verifyGroupCheckout(uid, c)
     if (!c.items.length) fail('EMPTY', 'Add a dish before checking out.')
     if (renew) {
       const row = check(uid, session, renew, c)
@@ -182,8 +187,9 @@ export type Order = Cart & {
 export function placeOrder(uid: number, session: string, confirmation: string) {
   const result = tx(() => {
     verifySession(uid, session)
-    const c = cart(uid, true),
-      row = check(uid, session, confirmation, c)
+    const c = cart(uid, true)
+    verifyGroupCheckout(uid, c)
+    const row = check(uid, session, confirmation, c)
     if (c.total > 2000 && !row.renewed)
       fail(
         'RENEW',
@@ -209,6 +215,9 @@ export function placeOrder(uid: number, session: string, confirmation: string) {
       now,
       hash(confirmation),
     )
+    if (user(uid).memory) memory(uid)
+    allocate(id, c.items)
+    recordGroupOrder(uid, id)
     run('DELETE FROM cart WHERE uid=?', uid)
     run('DELETE FROM order_policy WHERE uid=?', uid)
     run('DELETE FROM dialogue WHERE uid=?', uid)
@@ -249,6 +258,7 @@ export function transition(uid: number, id: string, from: Order['status'], to: O
 const step = Math.max(1000, Number(process.env.STEP_MS) || 30000)
 export function track(uid: number, id: string) {
   const o = readOrder(uid, id)
+  if (o.items.length && manualFulfillment(o.items[0].restaurant_id)) return o
   const target = Math.min(4, Math.floor((Date.now() - o.created) / step))
   while (o.status !== 'CANCELLED' && stages.indexOf(o.status) < target) {
     const next = stages[stages.indexOf(o.status) + 1]
@@ -269,6 +279,10 @@ export const history = (uid: number) =>
   )
 export function cancel(uid: number, id: string) {
   const o = track(uid, id)
-  transition(uid, id, o.status, 'CANCELLED')
+  tx(() => {
+    transition(uid, id, o.status, 'CANCELLED')
+    restoreStock(id)
+    memory(uid)
+  })
   return readOrder(uid, id)
 }
