@@ -6,7 +6,7 @@ import type { Item } from './catalogue.ts'
 import { fail } from './schema.ts'
 
 const retention = 90 * 86400000
-const category = z.enum(['dish', 'restaurant', 'cuisine', 'spice', 'typical'])
+const category = z.enum(['dish', 'restaurant', 'cuisine', 'spice', 'typical', 'price_range'])
 type Kind = z.infer<typeof category>
 type Receipt = { items: (Item & { quantity: number })[]; total: number }
 type Entry = { seq: number; id: string; receipt: Receipt; created: number }
@@ -15,6 +15,7 @@ export type Fact = {
   kind: Kind
   value: string
   source: 'receipt' | 'user'
+  origin?: 'chat' | 'inspector'
   confidence: number
   orderIds: string[]
   updated: number
@@ -40,7 +41,8 @@ if (!one("SELECT 1 FROM meta WHERE key='memory-migrated-v1'"))
     )
     run("INSERT INTO meta VALUES('memory-migrated-v1','1')")
   })
-const keyFor = (kind: Kind, value: string) => hash(kind + '|' + value.toLowerCase())
+const keyFor = (kind: Kind, value: string) =>
+  hash(kind + '|' + (kind === 'price_range' ? '' : value.toLowerCase()))
 function revision(uid: number, key: string | null, action: string, detail: string | null = null) {
   run(
     'INSERT INTO memory_revisions(uid,key,action,at,detail) VALUES(?,?,?,?,?)',
@@ -186,6 +188,7 @@ function snapshot(uid: number) {
     cuisines: top('cuisine'),
     spice: average('spice'),
     typical: average('typical'),
+    priceRange: parsePriceRange(selected('price_range')[0]?.value),
     receipts,
     facts,
     enabled,
@@ -200,40 +203,84 @@ export function memory(uid: number) {
   return db.isTransaction ? snapshot(uid) : tx(() => snapshot(uid))
 }
 const memoryValue = z.string().trim().min(1).max(80)
-function validateValue(kind: Kind, value: string) {
+function parsePriceRange(value?: string) {
+  const match = value?.match(/^(\d{1,7}) *[-–] *(\d{1,7})$/)
+  if (!match) return null
+  const min = Number(match[1]),
+    max = Number(match[2])
+  return min > 0 && max >= min && max <= 1000000 ? { min, max } : null
+}
+function normalizedValue(kind: Kind, value: string) {
+  if (kind === 'price_range') {
+    const range = parsePriceRange(value)
+    if (!range) fail('VALUE', 'Enter two whole amounts in ascending order, such as 200–350.', 400)
+    return range.min + '–' + range.max
+  }
   if (kind === 'spice' || kind === 'typical') {
     if (!/^\d+$/.test(value) || Number(value) > (kind === 'spice' ? 5 : 1000000))
       fail('VALUE', 'Enter a valid preference.', 400)
-  } else {
-    const sql =
-      kind === 'dish'
-        ? "SELECT 1 FROM dishes WHERE json_extract(body,'$.name')=?"
-        : kind === 'restaurant'
-          ? "SELECT 1 FROM restaurants WHERE json_extract(body,'$.name')=?"
-          : "SELECT 1 FROM restaurants WHERE json_extract(body,'$.cuisine')=?"
-    if (!one(sql, value)) fail('VALUE', 'Choose a name from the catalogue.', 400)
+    return String(Number(value))
   }
+  const table = kind === 'dish' ? 'dishes' : 'restaurants'
+  const field = kind === 'cuisine' ? '$.cuisine' : '$.name'
+  const found = one<{ value: string }>(
+    'SELECT json_extract(body,?) value FROM ' +
+      table +
+      ' WHERE LOWER(json_extract(body,?))=LOWER(?) ORDER BY id LIMIT 1',
+    field,
+    field,
+    value,
+  )
+  if (!found) fail('VALUE', 'Choose a name from the catalogue.', 400)
+  return found.value
 }
-export function addMemory(uid: number, input: unknown) {
-  const { kind, value } = z.strictObject({ kind: category, value: memoryValue }).parse(input)
+export function preferenceRequest(text: string): { kind: Kind; value: string } | null {
+  const price = text.match(
+    /^remember (?:that )?my preferred price range is (?:₹|rs\.? *)?(\d{1,7}) *(?:to|[-–]) *(?:₹|rs\.? *)?(\d{1,7})[.!]?$/i,
+  )
+  if (price) return { kind: 'price_range', value: price[1] + '–' + price[2] }
+  const favorite = text.match(
+    /^remember (?:that )?my favou?rite (cuisine|dish|restaurant) is ([\p{L}\p{N} .()&'-]{1,80}?)[.!]?$/iu,
+  )
+  if (favorite)
+    return { kind: category.parse(favorite[1].toLowerCase()), value: favorite[2].trim() }
+  return null
+}
+export function addMemory(uid: number, input: unknown, origin: 'chat' | 'inspector' = 'inspector') {
+  const { kind, value: entered } = z
+    .strictObject({ kind: category, value: memoryValue })
+    .parse(input)
   return tx(() => {
+    if (origin === 'chat' && !user(uid).memory)
+      fail(
+        'MEMORY_PAUSED',
+        'Turn on preference memory in your profile before saving preferences from chat.',
+      )
+    const value = normalizedValue(kind, entered)
     const key = keyFor(kind, value)
     const facts = memory(uid).facts
-    if (facts.some((f) => f.source === 'user' && f.key === key)) return
-    if (facts.filter((f) => f.source === 'user').length >= 50)
+    const previous = facts.find((f) => f.key === key)
+    if (previous?.source === 'user' && previous.value === value) return previous
+    if (previous?.source !== 'user' && facts.filter((f) => f.source === 'user').length >= 50)
       fail('LIMIT', 'Remove a saved preference before adding another.')
-    validateValue(kind, value)
     const fact: Fact = {
       key,
       kind,
       value,
       source: 'user',
+      origin,
       confidence: 1,
       updated: Date.now(),
       orderIds: [],
     }
     run('INSERT OR REPLACE INTO memory_facts VALUES(?,?,?)', uid, key, JSON.stringify(fact))
-    revision(uid, key, 'user preference saved', value)
+    revision(
+      uid,
+      key,
+      previous?.source === 'user' ? 'user preference updated' : 'user preference saved',
+      previous?.source === 'user' ? previous.value + ' → ' + value : value,
+    )
+    return fact
   })
 }
 const keySchema = z.string().regex(/^[0-9a-f]{64}$/)
@@ -256,9 +303,9 @@ export function editMemory(uid: number, key: string, input?: unknown) {
       revision(uid, null, 'preference deleted')
       return
     }
-    const { value } = z.strictObject({ value: memoryValue }).parse(input)
+    const { value: entered } = z.strictObject({ value: memoryValue }).parse(input)
     const kind = old.kind
-    validateValue(kind, value)
+    const value = normalizedValue(kind, entered)
     const next = keyFor(kind, value)
     if (next !== key) forget(uid, key)
     const fact: Fact = {
@@ -266,6 +313,7 @@ export function editMemory(uid: number, key: string, input?: unknown) {
       kind,
       value,
       source: 'user',
+      origin: 'inspector',
       confidence: 1,
       updated: Date.now(),
       orderIds: [],

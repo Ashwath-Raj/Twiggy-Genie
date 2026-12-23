@@ -90,6 +90,7 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
                 cuisine: f.get('cuisine'),
                 open_hours: f.get('hours'),
                 is_open: f.has('open'),
+                enforce_hours: f.has('enforce_hours'),
                 manual: f.has('manual'),
                 simulation: {
                   preparation: Number(f.get('prepare_delay')),
@@ -111,9 +112,30 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
               <input name="hours" defaultValue={board.restaurant.open_hours} required />
             </label>
             <label>
-              <input name="open" type="checkbox" defaultChecked={board.restaurant.is_open} /> Accept
-              orders
+              <input
+                name="open"
+                type="checkbox"
+                defaultChecked={board.restaurant.availability.accepts_orders}
+              />{' '}
+              Accept orders
             </label>
+            <label>
+              <input
+                name="enforce_hours"
+                type="checkbox"
+                defaultChecked={board.restaurant.availability.status_basis === 'daily_hours'}
+              />{' '}
+              Enforce daily hours in India time
+            </label>
+            <p>
+              Effective checkout: <strong>{board.restaurant.is_open ? 'Open' : 'Closed'}</strong>
+              {' · '}
+              {board.restaurant.availability.listed_hours_open === null
+                ? 'Listed hours unavailable'
+                : board.restaurant.availability.listed_hours_open
+                  ? 'Within listed hours'
+                  : 'Outside listed hours'}
+            </p>
             <label>
               <input type="checkbox" name="manual" defaultChecked={board.manualFulfillment} />{' '}
               Advance orders manually

@@ -106,6 +106,25 @@ test('simulated outage, kitchen rejection and customer retry report committed re
   }
 })
 
+test('the isolated overnight fixture closes exactly at 02:00 India time', async () => {
+  const operator = evaluation(shopper).token
+  run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + operator).uid)
+  const response = await api('simulation/runs', operator, { scenario: 'hours', shopper, seed: 81 })
+  assert.equal(response.status, 201)
+  const report = (await response.json()) as SimulationReport
+  const r = report.results[0]
+  assert.equal(r.passed, true, JSON.stringify(r.trace))
+  assert.equal(r.receipts, 0)
+  assert.ok(
+    r.trace.some((t) => t.operation === 'Opening-hours event' && t.evidence.includes('02:00 IST')),
+  )
+  assert.ok(
+    r.trace.some(
+      (t) => t.operation === 'place_order' && t.decision === 'blocked' && t.evidence === 'CLOSED',
+    ),
+  )
+})
+
 test('restaurant can adjust simulated delays and reject an unaccepted ticket within its scope', async () => {
   const searchResult = await (await api('restaurants/search', user, { limit: 1 })).json()
   const { restaurant_id: rid, id } = searchResult.dishes[0]

@@ -53,7 +53,7 @@ class Demo:
         if self.token:
             self.context.add_init_script("sessionStorage.setItem('twiggy', " + json.dumps(self.token) +
                                          "); sessionStorage.setItem('member','yes')")
-        self.page.goto(base, wait_until="domcontentloaded")
+        self.page.goto(base, wait_until="domcontentloaded", timeout=30000)
         expect(self.page.locator(".dish").first).to_be_visible(timeout=20000)
         self.step(title)
 
@@ -147,7 +147,7 @@ def encode(chapter, title, output, duration, audio=None, audio_at=None):
            "-c:a","aac","-b:a","96k","-ac","1","-movflags", "+faststart", output)
 
 
-def run_parts(browser, hindi_browser, base, database, output, work, parts):
+def run_parts(browser, base, database, output, work, parts):
     logs = []
     for part, scenes in enumerate(SECTIONS, 1):
         if part not in parts:
@@ -157,7 +157,7 @@ def run_parts(browser, hindi_browser, base, database, output, work, parts):
         for num, label, description, scene, flags in scenes:
             chapter = work / f"feature-{num:02}.mp4"
             print(f"Recording F{num:02} {label}", flush=True)
-            demo = Demo(hindi_browser if num == 26 else browser, base, database, work, num, label, **flags)
+            demo = Demo(browser, base, database, work, num, label, **flags)
             try:
                 scene(demo)
                 demo.hold(1250)
@@ -184,7 +184,19 @@ def run_parts(browser, hindi_browser, base, database, output, work, parts):
         listing = work / f"part-{part:02}.txt"
         listing.write_text("".join(f"file '{f.name}'\n" for f in manifest))
         result = output / f"Twiggy-Genie-Part-{part:02}.mp4"
-        ffmpeg("-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", "-movflags", "+faststart", result)
+        concatenated = work / f"combined-{part:02}.mp4"
+        ffmpeg("-f", "concat", "-safe", "0", "-i", listing, "-c", "copy", concatenated)
+        rows = [row for row in logs if row["part"] == part]
+        metadata = work / "chapter-metadata.txt"
+        marks = [";FFMETADATA1", f"title=Twiggy Genie · Product Showcase · Part {part:02}"]
+        for row in rows:
+            start = round(row["start_seconds"] * 1000)
+            end = start + round(row["duration_seconds"] * 1000)
+            title = (row["id"] + " · " + row["feature"]).replace("=", "\\=").replace(";", "\\;").replace("#", "\\#")
+            marks.extend(["[CHAPTER]", "TIMEBASE=1/1000", f"START={start}", f"END={end}", f"title={title}"])
+        metadata.write_text("\n".join(marks) + "\n")
+        ffmpeg("-i", concatenated, "-f", "ffmetadata", "-i", metadata, "-map", "0:v", "-map", "0:a",
+               "-map_metadata", "1", "-map_chapters", "1", "-c", "copy", "-movflags", "+faststart", result)
         total = media_length(result)
         assert total < 180, (result.name, total)
         print(f"Saved {result.name} ({total:.1f} s)", flush=True)
@@ -233,19 +245,21 @@ def main():
                         f.setparams(params);f.writeframes(bytes(params.framerate*params.sampwidth//3)+payload+bytes(params.framerate*params.sampwidth*2))
                     return speech
                 english=input_file("Please show me a chocolate brownie.","en-IN","english.wav")
-                hindi=input_file("मुझे मसाला डोसा दिखाओ","hi-IN","hindi.wav") if 7 in parts else None
+                if 7 in parts:
+                    input_file("मुझे मसाला डोसा दिखाओ", "hi-IN", "hindi.wav")
                 with sync_playwright() as pw:
                     def capture(wav):
                         return pw.chromium.launch(slow_mo=135,args=["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--use-file-for-fake-audio-capture="+str(wav),"--autoplay-policy=no-user-gesture-required"])
                     browser=capture(english)
-                    hindi_browser=capture(hindi) if hindi else browser
-                    run_parts(browser, hindi_browser, base, database, args.out, work, parts)
-                    if hindi:
-                        hindi_browser.close()
+                    run_parts(browser, base, database, args.out, work, parts)
                     browser.close()
             finally:
                 server.terminate()
-                server.wait(timeout=8)
+                try:
+                    server.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+                    server.wait()
 
 
 if __name__ == "__main__":

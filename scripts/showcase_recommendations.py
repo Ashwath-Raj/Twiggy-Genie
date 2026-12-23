@@ -6,6 +6,7 @@ from playwright.sync_api import expect
 
 
 def recommendations(d):
+    d.api("memory",{"kind":"price_range","value":"120–500"})
     d.tool("Meal recommendations")
     dialog = d.page.get_by_role("dialog", name="Meal recommendations")
     dialog.get_by_role("combobox",name="Meal",exact=True).select_option("lunch")
@@ -20,7 +21,8 @@ def recommendations(d):
     expect(summary).not_to_contain_text(re.compile(r"^0 recommendations"))
     card = dialog.locator("article.order").first
     expect(card.get_by_text("for 2 portions", exact=False)).to_be_visible()
-    d.step("Compare live prices and reasons", "Context ranks dishes after diet, availability and budget checks.")
+    expect(dialog.get_by_text("Within your saved dish-price range.",exact=False).first).to_be_visible()
+    d.step("Compare live prices and reasons", "A saved price range helps ranking. The order budget still sets the ceiling.")
     d.hold(1600)
 
     card.get_by_role("button", name="Helpful", exact=True).click()

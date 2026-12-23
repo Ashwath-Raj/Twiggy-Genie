@@ -4,6 +4,16 @@
 
 Open any dish's details to see the simulated delivery range, current preparation time, travel minutes and distance. Travel time uses straight-line distance at 25 km/h. It uses the saved delivery location when available, and the city centre otherwise. A simulator operator can add preparation or travel delay. The range adds a wider allowance when the app is using the city centre. Catalogue filters continue to use the central estimate. Delivery coverage means the restaurant and delivery address are in the same active city.
 
+## Opening hours and order acceptance
+
+The supplied catalogue's open flag remains the default simulated availability. A restaurant operator can turn on **Enforce daily hours in India time**. Checkout then requires both the acceptance toggle and the current time inside the published window. Overnight hours such as `18:00-02:00` remain open through midnight and close at 02:00. Use `00:00-24:00` for all day. The availability API reports the published schedule, effective status, time zone, manual acceptance flag and reason for closure separately.
+
+A changed price, menu availability or operating state revokes affected checkout previews. Restoring the previous value still requires a fresh review. Agent and store purchases revalidate the current schedule and verified catalogue in the same transaction as receipt creation.
+
+## Retry-safe cart edits
+
+For a relative edit over HTTP, send an `Idempotency-Key` header on `POST /api/cart/items` and repeat that key with the same body if the response is interrupted. For 24 hours, the server applies that edit once per account and reports retries with `Idempotency-Replayed: true` and the current cart. Reusing a key for different inputs returns 409. Failed edits do not spend a key. The keys do not authorize purchases. MCP and browser absolute quantity edits can also be safely repeated at the same quantity.
+
 ## Receipt, timeline and reorder
 
 Open **Orders** and select **View order timeline**. SQLite records placement and each actual status change in the same transaction as the order update. Existing receipts show an imported snapshot of their last known stage. The receipt preserves its original quantities and prices. The timeline shows subsequent simulated preparation and travel delays.

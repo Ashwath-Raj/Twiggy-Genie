@@ -1,6 +1,6 @@
 # Release status
 
-**Expanded local candidate, 23 December 2026.** The storefront now includes Food discovery, Plans & groups, Preference memory and role-gated operations and experiment consoles. Current evidence is in [Product verification](PRODUCT_VERIFICATION.md) and [Feature coverage](FEATURE_COVERAGE.md). The [release checklist](completion_checklist_rules.md) and [public release gates](FINAL_RELEASE_GATES.md) remain separate from feature verification.
+**Local product audit, 23 December 2026.** The current candidate passed 86 integration tests and the checked Chromium, Firefox and WebKit flows. The official dataset scored 34/40 with zero recorded policy violations. The [full specification audit](FEATURE_COVERAGE.md) records implemented, partial and deferred requirements. The [updated video showcase](evidence/feature-showcase/README.md) contains 30 feature chapters. The [release checklist](completion_checklist_rules.md) and [public release gates](FINAL_RELEASE_GATES.md) track submission qualification.
 
 ## Historical core ordering evidence
 

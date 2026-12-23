@@ -436,6 +436,50 @@ export function Bench({ operator = false }: { operator?: boolean }) {
     [q, search] = useState(''),
     [status, setStatus] = useState('')
   const [cases, setCases] = useState<ReturnType<typeof compare>>([])
+  const [archive, setArchive] = useState<{ engine: string; durable: boolean; cases: number }>()
+  const [summary, setSummary] = useState<{
+    paired: number
+    reason: string
+    deltas: {
+      label: string
+      unit: string
+      previous: number | null
+      current: number | null
+      change: number | null
+    }[]
+  }>()
+  const [similarQuery, setSimilarQuery] = useState('')
+  const [similar, setSimilar] = useState<{
+    engine: string
+    rows: { id: number; failure: string; similarity: number | null }[]
+  }>()
+  const [similarBusy, setSimilarBusy] = useState(false)
+  const [caseTarget, setCaseTarget] = useState<number>()
+  useEffect(() => {
+    if (!caseTarget || !cases.some((c) => c.id === caseTarget)) return
+    const detail = document.getElementById(
+      'bench-case-' + run + '-' + caseTarget,
+    ) as HTMLDetailsElement | null
+    if (detail) {
+      detail.open = true
+      detail.scrollIntoView({ block: 'nearest' })
+      detail.querySelector('summary')?.focus()
+      setCaseTarget(undefined)
+    }
+  }, [caseTarget, cases, run])
+
+  async function findFailures() {
+    setSimilarBusy(true)
+    setFailure('')
+    setSimilar(undefined)
+    try {
+      setSimilar(await api('bench/similar', { runId: run, query: similarQuery.trim() }))
+    } catch (e) {
+      setFailure((e as Error).message)
+    } finally {
+      setSimilarBusy(false)
+    }
+  }
   async function replay(id: number) {
     setBusy(true)
     setFailure('')
@@ -470,24 +514,64 @@ export function Bench({ operator = false }: { operator?: boolean }) {
     }
   }
   useEffect(() => {
-    api<Run[]>('runs').then((r) => {
-      setRuns(r)
-      setRun(r[0]?.id || '')
-      setBase(r[1]?.id || '')
-    })
+    api<Run[]>('runs')
+      .then((r) => {
+        setRuns(r)
+        setRun(r[0]?.id || '')
+        setBase(r[1]?.id || '')
+      })
+      .catch((e: Error) => setFailure(e.message))
   }, [])
   useEffect(() => {
     let current = true
     if (run)
       api<typeof cases>(
         'runs/' + run + '?' + new URLSearchParams({ baseline, category, q, status }),
-      ).then((c) => {
-        if (current) setCases(c)
-      })
+      )
+        .then((c) => {
+          if (current) setCases(c)
+        })
+        .catch((e: Error) => {
+          if (current) setFailure(e.message)
+        })
     return () => {
       current = false
     }
   }, [run, baseline, category, q, status])
+  useEffect(() => {
+    if (!run) return
+    let current = true
+    setArchive(undefined)
+    setSimilar(undefined)
+    api<NonNullable<typeof archive>>('bench/archive/' + run)
+      .then((a) => {
+        if (current) setArchive(a)
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [run])
+  useEffect(() => {
+    if (!run || !baseline || run === baseline) {
+      setSummary(undefined)
+      return
+    }
+    let current = true
+    setSummary(undefined)
+    api<NonNullable<typeof summary>>(
+      'bench/comparison/' + run + '?' + new URLSearchParams({ baseline }),
+    )
+      .then((s) => {
+        if (current) setSummary(s)
+      })
+      .catch((e: Error) => {
+        if (current) setFailure(e.message)
+      })
+    return () => {
+      current = false
+    }
+  }, [run, baseline])
   const opts = runs.map((r) => (
     <option key={r.id} value={r.id}>
       {new Date(r.started).toLocaleString()} · {r.build} · {r.metrics.passed}/{r.metrics.n}
@@ -495,15 +579,18 @@ export function Bench({ operator = false }: { operator?: boolean }) {
   ))
   const m = runs.find((r) => r.id === run)?.metrics
   return !m ? (
-    <p>
-      No recorded runs. Run <code>npm run bench</code> on this server to index the official cases.
-    </p>
+    <div className="stack">
+      {failure && <p role="alert">{failure}</p>}
+      <p>
+        No recorded runs. Run <code>npm run bench</code> on this server to index the official cases.
+      </p>
+    </div>
   ) : (
     <div className="stack bench">
       <div className="row">
         <label>
           Evaluation run
-          <select value={run} onChange={(e) => setRun(e.target.value)}>
+          <select value={run} disabled={similarBusy} onChange={(e) => setRun(e.target.value)}>
             {opts}
           </select>
         </label>
@@ -527,6 +614,54 @@ export function Bench({ operator = false }: { operator?: boolean }) {
           {m.medianMs} ms median · {m.p95Ms} ms p95 · {m.prematurePlacement} premature placements
         </p>
       )}
+      {archive && (
+        <small>
+          {archive.engine} · {archive.cases} indexed scenarios{' '}
+          {archive.durable ? '· on disk' : '· in memory'}
+        </small>
+      )}
+      {m.extraction && (
+        <p title={m.extraction.source}>
+          Constraint extraction{' '}
+          {m.extraction.labels
+            ? m.extraction.correct + '/' + m.extraction.labels + ' annotated labels'
+            : 'unmeasured for this run'}
+        </p>
+      )}
+      {m.recovery && (
+        <p title={m.recovery.source}>
+          Read recovery{' '}
+          {m.recovery.attempts
+            ? m.recovery.recovered + '/' + m.recovery.attempts + ' attempted'
+            : 'no observed tool outages'}
+        </p>
+      )}
+      {summary && summary.paired > 0 && (
+        <details>
+          <summary>
+            Compare {summary.paired} matched {summary.paired === 1 ? 'scenario' : 'scenarios'}
+          </summary>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Metric</th>
+                <th scope="col">Baseline</th>
+                <th scope="col">Selected</th>
+              </tr>
+            </thead>
+            <tbody>
+              {summary.deltas.map((d) => (
+                <tr key={d.label}>
+                  <th scope="row">{d.label}</th>
+                  <td>{d.previous === null ? 'Unmeasured' : d.previous + ' ' + d.unit}</td>
+                  <td>{d.current === null ? 'Unmeasured' : d.current + ' ' + d.unit}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+      {summary && !summary.paired && <p>{summary.reason}</p>}
       {failure && <p role="alert">{failure}</p>}
       <button className="outline" type="button" onClick={exportRun}>
         Export evaluation run
@@ -559,21 +694,101 @@ export function Bench({ operator = false }: { operator?: boolean }) {
           <option value="0">Fail</option>
         </select>
       </div>
+      {operator && (
+        <details>
+          <summary>Find similar failures</summary>
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void findFailures()
+            }}
+          >
+            <label>
+              Failure description
+              <input
+                value={similarQuery}
+                onChange={(e) => setSimilarQuery(e.target.value)}
+                maxLength={120}
+                required
+              />
+            </label>
+            <button
+              className="outline"
+              type="submit"
+              disabled={similarBusy || similarQuery.trim().length < 2}
+            >
+              {similarBusy ? 'Searching…' : 'Search related failures'}
+            </button>
+          </form>
+          {similar && (
+            <div aria-live="polite" className="stack">
+              <small>
+                {similar.engine} · {similar.rows.length} matching failures
+              </small>
+              {similar.rows.map((row) => (
+                <button
+                  type="button"
+                  className="link"
+                  key={row.id}
+                  onClick={() => {
+                    setCategory('')
+                    search('')
+                    setStatus('')
+                    setCaseTarget(row.id)
+                  }}
+                >
+                  Case #{row.id} · {row.failure}{' '}
+                  {row.similarity === null ? '' : '· similarity ' + row.similarity.toFixed(2)}
+                </button>
+              ))}
+            </div>
+          )}
+        </details>
+      )}
       {cases.map((c) => (
-        <details key={c.id}>
+        <details id={'bench-case-' + run + '-' + c.id} key={run + '-' + c.id}>
           <summary>
             <b className={c.passed ? 'good' : 'bad'}>
               {c.passed ? 'Pass' : 'Fail'} {c.change}
             </b>{' '}
             · #{c.id} {c.input}
           </summary>
-          {c.explanation}
+          <p>{c.explanation}</p>
+          {c.turns?.length ? (
+            <div className="stack">
+              {c.turns.map((turn, i) => (
+                <details key={i}>
+                  <summary>
+                    Turn {i + 1} · {turn.plan.intent} · {turn.operations.length} recorded steps
+                  </summary>
+                  <p>
+                    Effective policy · {turn.applied.diet} · ₹{turn.applied.budget} ·{' '}
+                    {turn.applied.allergens.join(', ') || 'no allergen exclusions in the fixture'}
+                  </p>
+                  <ol>
+                    {turn.operations.map((op) => (
+                      <li key={op.seq}>
+                        {op.stage} · {op.operation} · {op.duration} ms{' '}
+                        {op.details.outcome ? '· ' + op.details.outcome : ''}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              ))}
+            </div>
+          ) : (
+            <p>This run predates structured turn evidence.</p>
+          )}
           {operator && (
             <button type="button" className="outline" disabled={busy} onClick={() => replay(c.id)}>
               {busy ? 'Replaying…' : 'Replay with isolated test account'}
             </button>
           )}
-          <pre>{JSON.stringify(c, null, 2)}</pre>
+          <details>
+            <summary>Structured evidence JSON</summary>
+            <pre>{JSON.stringify(c, null, 2)}</pre>
+          </details>
         </details>
       ))}
     </div>

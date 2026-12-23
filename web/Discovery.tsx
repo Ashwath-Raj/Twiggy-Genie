@@ -1,5 +1,6 @@
-import React, { useState, type ReactNode } from 'react'
+import React, { useEffect, useState, type ReactNode } from 'react'
 import type { Item } from '../server/catalogue.ts'
+import type { MenuLanguage } from '../server/discovery-ocr.ts'
 import { api, apiRaw } from './api.ts'
 import { Photo } from './cards.tsx'
 
@@ -7,23 +8,58 @@ type Hit = {
   family: string
   dish: Item
   score: number
+  evidence?: { kind: 'vision_reference'; similarity: number } | { kind: 'ocr_name'; line: string }
   signals?: {
     lexicalRank: number | null
     semanticRank: number | null
     cosine: number
+    fusion: number
     nameMatch: boolean
   }
 }
-type Results = { hits: Hit[]; text?: string; backend: string; excluded?: string[] }
+type Results = {
+  hits: Hit[]
+  text?: string
+  ocr?: { scripts: string[]; confidence: number; language: MenuLanguage }
+  backend: string
+  excluded?: string[]
+  unknownReason?: string
+}
+const ocrChoices: Record<MenuLanguage, string> = {
+  auto: 'Automatic · supported scripts',
+  eng: 'English',
+  hin: 'Hindi',
+  tam: 'Tamil',
+  kan: 'Kannada',
+  tel: 'Telugu',
+  mar: 'Marathi',
+  ben: 'Bengali',
+}
 type Graph = {
   family: string
   edges: { from: string; relation: string; to: string; source: string; sourceUrl?: string }[]
   ingredientEvidence: string
+  dietaryDefinitions: Record<string, string>
 }
 export default function Discovery({ renderDish }: { renderDish?: (d: Item) => ReactNode }) {
   const [mode, setMode] = useState<'text' | 'photo' | 'menu'>('text')
+  const [language, setLanguage] = useState<MenuLanguage>('auto')
   const [query, setQuery] = useState('')
   const [file, setFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState('')
+  useEffect(() => {
+    if (
+      !file ||
+      file.size > 4 * 1024 * 1024 ||
+      !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
+    ) {
+      setPreview('')
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
   const [result, setResult] = useState<Results | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -39,7 +75,8 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
       else {
         if (!file || file.size > 4 * 1024 * 1024)
           throw Error('Choose a PNG, JPEG or WebP under 4 MB.')
-        const r = await apiRaw('discovery/image/' + mode, {
+        const route = 'discovery/image/' + mode + (mode === 'menu' ? '?language=' + language : '')
+        const r = await apiRaw(route, {
           method: 'POST',
           headers: { 'Content-Type': file.type },
           body: file,
@@ -103,9 +140,40 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
             <small>
               {mode === 'photo'
                 ? 'Compares the photo with catalogue pictures.'
-                : 'Reads English menu text and matches named dishes.'}{' '}
+                : 'Reads menu text locally and finds names on your current catalogue.'}{' '}
               PNG, JPEG or WebP, up to 4 MB.
             </small>
+          </label>
+        )}
+        {preview && mode !== 'text' && (
+          <img
+            src={preview}
+            alt={mode === 'menu' ? 'Uploaded menu screenshot' : 'Uploaded food photo'}
+            style={{
+              alignSelf: 'start',
+              height: 'min(24vh,210px)',
+              width: 'auto',
+              maxWidth: '100%',
+              objectFit: 'contain',
+              borderRadius: '10px',
+            }}
+          />
+        )}
+        {mode === 'menu' && (
+          <label>
+            Menu text language
+            <select
+              aria-label="Menu text language"
+              value={language}
+              disabled={busy}
+              onChange={(e) => setLanguage(e.target.value as MenuLanguage)}
+            >
+              {Object.entries(ocrChoices).map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </label>
         )}
         <button disabled={busy} className="primary">
@@ -118,7 +186,7 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
           <p role="status">
             {result.hits.length
               ? result.hits.length + ' matching dish families'
-              : 'No eligible menu matches found.'}
+              : (result.unknownReason ?? 'No eligible menu matches found.')}
           </p>
           {result.excluded?.length ? (
             <details>
@@ -129,6 +197,12 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
                 ))}
               </ul>
             </details>
+          ) : null}
+          {result.ocr?.scripts.length ? (
+            <small>
+              Recognized script{result.ocr.scripts.length > 1 ? 's' : ''} ·{' '}
+              {result.ocr.scripts.join(', ')}
+            </small>
           ) : null}
           {result.text && (
             <details>
@@ -161,8 +235,15 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
               {hit.signals && (
                 <small>
                   {hit.signals.nameMatch ? 'Matches the dish name. ' : ''}Semantic rank{' '}
-                  {hit.signals.semanticRank ?? '—'} · Text rank {hit.signals.lexicalRank ?? '—'}
+                  {hit.signals.semanticRank ?? '—'} · Text rank {hit.signals.lexicalRank ?? '—'} ·
+                  Fused rank signal {hit.signals.fusion.toFixed(3)}
                 </small>
+              )}
+              {hit.evidence?.kind === 'ocr_name' && (
+                <small>Menu text match · {hit.evidence.line}</small>
+              )}
+              {hit.evidence?.kind === 'vision_reference' && (
+                <small>Visual similarity estimate · {hit.evidence.similarity.toFixed(2)}</small>
               )}
               <button className="link" onClick={() => explain(hit)}>
                 Explore {hit.family} connections
@@ -189,6 +270,16 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
                     ))}
                   </ul>
                   <p>{graph.ingredientEvidence}</p>
+                  <details>
+                    <summary>Catalogue diet definitions</summary>
+                    <ul>
+                      {Object.entries(graph.dietaryDefinitions).map(([kind, definition]) => (
+                        <li key={kind}>
+                          {kind} · {definition}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 </details>
               )}
             </section>
@@ -210,10 +301,25 @@ export function RetrievalExplorer() {
     score: number
     cosine: number
     lexicalRank: number | null
-    semanticRank: number
+    semanticRank: number | null
+    fusion?: number
   }
   const [data, setData] = useState<{
     version: string
+    index?: string
+    notice?: string
+    elapsedMs?: number
+    diagnostics?: {
+      eligibleListings: number
+      lexicalFamilies: number
+      semanticFamilies: number
+      fusedFamilies: number
+      rerankedFamilies: number
+      returnedFamilies: number
+      sqlMs: number
+      rankingMs: number
+      totalMs: number
+    }
     filters: { city: string; diet: string; allergens: string[]; maxPrice: number }
     candidates: number
     hits: Entry[]
@@ -277,8 +383,28 @@ export function RetrievalExplorer() {
       {data && (
         <>
           <small>
-            Dataset {data.version.slice(0, 12)} · {data.candidates} candidates
+            Dataset {data.version.slice(0, 12)} · {data.candidates} candidates · {data.elapsedMs} ms
           </small>
+          {data.index && <small>{data.index}</small>}
+          {data.notice && <p>{data.notice}</p>}
+          {data.diagnostics && (
+            <details>
+              <summary>Ranking and policy counts</summary>
+              <p>
+                {data.diagnostics.eligibleListings} eligible listings ·{' '}
+                {data.diagnostics.lexicalFamilies} text candidates ·{' '}
+                {data.diagnostics.semanticFamilies} vector candidates
+              </p>
+              <p>
+                {data.diagnostics.fusedFamilies} fused · {data.diagnostics.rerankedFamilies}{' '}
+                reranked · {data.diagnostics.returnedFamilies} returned after catalogue recheck
+              </p>
+              <small>
+                PostgreSQL query {data.diagnostics.sqlMs} ms · ranking pipeline{' '}
+                {data.diagnostics.rankingMs} ms
+              </small>
+            </details>
+          )}
           {['restaurants', 'dishes'].includes(collection) && (
             <p>
               {data.filters.city} · {data.filters.diet} · up to ₹{data.filters.maxPrice} · excluded
@@ -292,8 +418,10 @@ export function RetrievalExplorer() {
                 <strong>{h.text}</strong> · {h.id}
                 <br />
                 <small>
-                  Lexical {h.lexicalRank ?? '—'} · semantic {h.semanticRank} · cosine{' '}
-                  {h.cosine.toFixed(3)} · rerank {h.score.toFixed(3)}
+                  Lexical {h.lexicalRank ?? '—'} · semantic {h.semanticRank ?? '—'} · cosine{' '}
+                  {h.cosine.toFixed(3)}
+                  {h.fusion !== undefined ? ' · fusion ' + h.fusion.toFixed(3) : ''} · rerank{' '}
+                  {h.score.toFixed(3)}
                 </small>
               </li>
             ))}

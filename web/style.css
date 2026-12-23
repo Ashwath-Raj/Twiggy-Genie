@@ -51,6 +51,22 @@ button:disabled {
   cursor: default;
   opacity: 0.6;
 }
+.skipLink {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  transform: translateY(calc(-100% - 16px));
+  background: #172820;
+  color: #fff;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.skipLink:focus {
+  transform: none;
+  outline: 3px solid #f5a963;
+  outline-offset: 2px;
+}
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
@@ -984,9 +1000,9 @@ summary {
   .city svg {
     width: 15px;
   }
-  nav button[aria-label="Chat"],
-  nav button[aria-label="Explore"],
-  nav button[aria-label="Saved dishes"],
+  nav button[aria-label='Chat'],
+  nav button[aria-label='Explore'],
+  nav button[aria-label='Saved dishes'],
   nav .cartBtn span {
     display: none;
   }

@@ -1,0 +1,16 @@
+[
+  {
+    "part": 8,
+    "id": "F29",
+    "feature": "Restaurant operating hours",
+    "start_seconds": 0,
+    "duration_seconds": 11.23
+  },
+  {
+    "part": 8,
+    "id": "F30",
+    "feature": "Retry-safe cart update",
+    "start_seconds": 11.23,
+    "duration_seconds": 13.11
+  }
+]

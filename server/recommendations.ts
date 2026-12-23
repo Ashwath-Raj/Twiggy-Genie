@@ -258,6 +258,15 @@ export async function recommend(uid: number, body: unknown) {
           : 'Matches a ' + preference.kind + ' from your previous orders.',
       )
     }
+    if (
+      learned.enabled &&
+      learned.priceRange &&
+      d.price >= learned.priceRange.min &&
+      d.price <= learned.priceRange.max
+    ) {
+      score += 0.35
+      reasons.push('Within your saved dish-price range.')
+    }
     if (feedback.get(d.id) === 'helpful') {
       score += 0.8
       reasons.push('You marked this dish helpful.')

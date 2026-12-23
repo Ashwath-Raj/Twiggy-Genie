@@ -4,7 +4,7 @@ import { mountRecommendations } from './recommendations.ts'
 import { mountBenchReplay } from './bench-replay.ts'
 import { episodes, forgetEpisode } from './episodes.ts'
 import { mountDiscovery } from './discovery.ts'
-import { mountPlanning, dueReminders } from './planning.ts'
+import { mountPlanning, dueReminders, reminderBrowserAlerts } from './planning.ts'
 import { recordSecurityEvent } from './control-runtime.ts'
 import { mountControl } from './control.ts'
 import { mountOperations } from './operations.ts'
@@ -168,11 +168,14 @@ export function makeApp() {
     const send = () => {
       try {
         authenticate(req.get('Authorization'))
+        const currentCart = tools.view_cart.invoke(uid, {}, res.locals.session)
         const body = JSON.stringify({
           orders: history(uid).slice(0, 5),
           proposals: inbox(uid),
           reminders: dueReminders(uid),
-          version: tools.view_cart.invoke(uid, {}, res.locals.session).version,
+          browserAlerts: reminderBrowserAlerts(uid),
+          cartBlocked: currentCart.blocked ?? null,
+          version: currentCart.version,
         })
         if (body !== previous) {
           res.write('data: ' + body + '\n\n')

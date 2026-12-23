@@ -290,3 +290,33 @@ test('context routing requires a read-only request and leaves shopping or consen
   assert.equal(recommendRequest('Confirm order for a birthday dinner'), undefined)
   assert.equal(recommendRequest('Show masala dosa'), undefined)
 })
+
+test('explicit price range contributes a soft, inspectable signal while the budget remains hard', async () => {
+  const t = await fresh()
+  const initial = await rec(t, { meal: 'breakfast', limit: 15, budget: 500 })
+  const chosen = initial.picks[0].dish
+  await request(
+    t,
+    'memory',
+    { kind: 'price_range', value: chosen.price + '–' + (chosen.price + 1) },
+    201,
+  )
+  const ranked = await rec(t, { meal: 'breakfast', limit: 15, budget: 500 })
+  assert.ok(
+    ranked.picks.some(
+      (p) => p.dish.id === chosen.id && p.reasons.includes('Within your saved dish-price range.'),
+    ),
+  )
+  assert.ok(
+    ranked.picks.some((p) => p.dish.price < chosen.price || p.dish.price > chosen.price + 1),
+  )
+  const tight = await rec(t, { meal: 'breakfast', limit: 15, budget: 100 })
+  assert.ok(tight.picks.every((p) => p.total <= 100))
+  const profile = await request(t, 'profile')
+  await request(t, 'profile', { ...profile, memory: false }, 200, 'PUT')
+  assert.ok(
+    (await rec(t, { meal: 'breakfast' })).picks.every(
+      (p) => !p.reasons.includes('Within your saved dish-price range.'),
+    ),
+  )
+})

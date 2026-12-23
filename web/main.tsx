@@ -14,6 +14,8 @@ import {
   ReceiptText,
   UserRound,
   Mic,
+  FileAudio,
+  X,
   SlidersHorizontal,
   Sparkles,
   Dices,
@@ -55,7 +57,7 @@ import Control from './Control'
 import Planning, { type PlanningTab } from './Planning'
 import Operations from './Operations'
 import Memory from './Memory'
-import { recordVoice, voicePlayer, type Language } from './voice'
+import { recordVoice, transcribeAudio, voicePlayer, type Language } from './voice'
 type Panel =
   | 'tools'
   | 'discover'
@@ -81,6 +83,8 @@ type Turn = { input: string; reply: Reply }
 type Proposal = { id: string; dish: Item; quantity: number }
 type Live = {
   reminders?: { id: string; label: string; due: number }[]
+  cartBlocked?: string | null
+  browserAlerts?: boolean
   orders: Order[]
   proposals: Proposal[]
   version: number
@@ -124,10 +128,12 @@ function App() {
   const [player] = useState(voicePlayer)
   const spokenEnabled = useRef(false)
   const recorder = useRef<(() => void) | undefined>(undefined)
+  const voiceRequest = useRef<AbortController | undefined>(undefined)
+  const voiceFile = useRef<HTMLInputElement>(null)
   useEffect(
     () => () => {
       player.stop()
-      recorder.current?.()
+      voiceRequest.current?.abort()
     },
     [player],
   )
@@ -151,7 +157,7 @@ function App() {
   const [value, setValue] = useState(''),
     [msg, setMsg] = useState(''),
     [speaking, speak] = useState(false),
-    [listening, listen] = useState(false)
+    [voiceStage, setVoiceStage] = useState<'permission' | 'recording' | 'transcribing'>()
   const end = useRef<HTMLDivElement>(null),
     rail = useRef<HTMLDivElement>(null),
     timer = useRef<number>(0)
@@ -239,7 +245,40 @@ function App() {
     }
   }, [ready])
   useEffect(() => {
-    if (live && live.version !== (cart?.version ?? 0)) safe(loadCart)
+    if (
+      live &&
+      (live.version !== (cart?.version ?? 0) || live.cartBlocked !== (cart?.blocked ?? null))
+    )
+      safe(loadCart)
+  }, [live])
+  useEffect(() => {
+    if (
+      !live?.browserAlerts ||
+      !live.reminders?.length ||
+      typeof Notification === 'undefined' ||
+      Notification.permission !== 'granted'
+    )
+      return
+    const key = 'twiggy-notified-reminders'
+    // Reminder IDs are scoped to the signed-in account and recurrence. Limit browser history size.
+    try {
+      const seen: string[] = JSON.parse(localStorage.getItem(key) ?? '[]')
+      const fresh = live.reminders.map((r) => r.id + ':' + r.due).filter((id) => !seen.includes(id))
+      if (!fresh.length) return
+      const alert = new Notification('Twiggy Genie meal reminder', {
+        body: 'You have a scheduled draft to review.',
+        tag: 'twiggy-scheduled-drafts',
+      })
+      localStorage.setItem(key, JSON.stringify([...seen, ...fresh].slice(-100)))
+      alert.onclick = () => {
+        window.focus()
+        setPlanningTab('Scheduled drafts')
+        show('planning')
+        alert.close()
+      }
+    } catch {
+      // Native notifications are optional. The in-app reminder remains available.
+    }
   }, [live])
   useEffect(() => {
     if (!ready) return
@@ -313,7 +352,7 @@ function App() {
   )
   async function send(input: string, action_id = turns.at(-1)?.reply.action_id) {
     const text = input.trim()
-    if (!text || pending || !ready) return
+    if (!text || pending || !ready || voiceRequest.current) return
     show(null)
     setChat(true)
     setPending(text)
@@ -374,21 +413,60 @@ function App() {
     }
   }
   const canRecord = !!navigator.mediaDevices?.getUserMedia && 'MediaRecorder' in window
+  function clearVoice(controller: AbortController) {
+    if (voiceRequest.current !== controller) return
+    voiceRequest.current = undefined
+    recorder.current = undefined
+    setVoiceStage(undefined)
+  }
+  function discardVoice() {
+    const controller = voiceRequest.current
+    if (!controller) return
+    controller.abort()
+    clearVoice(controller)
+  }
+  function startVoice() {
+    const controller = new AbortController()
+    voiceRequest.current = controller
+    player.stop()
+    return controller
+  }
+  async function transcribeClip(audio: Blob, controller: AbortController, language: Language) {
+    if (controller.signal.aborted) return
+    setVoiceStage('transcribing')
+    try {
+      const text = await transcribeAudio(audio, language, controller.signal)
+      if (!controller.signal.aborted) setValue(text)
+    } catch (e) {
+      if (!controller.signal.aborted) notify(e)
+    } finally {
+      clearVoice(controller)
+    }
+  }
   async function dictate() {
-    if (listening) {
+    if (voiceStage === 'recording') {
       recorder.current?.()
       return
     }
-    player.stop()
-    listen(true)
+    if (voiceRequest.current) return
+    const controller = startVoice()
+    setVoiceStage('permission')
     try {
-      recorder.current = await recordVoice(lang, setValue, notify, () => {
-        listen(false)
-        recorder.current = undefined
-      })
+      const finish = await recordVoice(
+        (audio) => void transcribeClip(audio, controller, lang),
+        (e) => {
+          notify(e)
+          clearVoice(controller)
+        },
+        controller.signal,
+      )
+      if (!controller.signal.aborted) {
+        recorder.current = finish
+        setVoiceStage('recording')
+      }
     } catch (e) {
-      listen(false)
-      notify(e)
+      if (!controller.signal.aborted) notify(e)
+      clearVoice(controller)
     }
   }
   const composer = (
@@ -396,37 +474,76 @@ function App() {
       className="composer"
       onSubmit={(e) => {
         e.preventDefault()
-        send(value)
+        if (!voiceStage) send(value)
       }}
     >
       <Sparkles className="spark" fill="currentColor" />
       <input
-        disabled={!ready || !!pending}
+        disabled={!ready || !!pending || !!voiceStage}
         aria-label="Message Genie"
         placeholder={
-          listening
-            ? 'Recording · tap microphone to finish…'
-            : chat
-              ? 'Ask Genie a follow-up…'
-              : 'Ask Genie for a dish or cuisine…'
+          voiceStage === 'transcribing'
+            ? 'Transcribing audio…'
+            : voiceStage
+              ? 'Recording · tap microphone to finish…'
+              : chat
+                ? 'Ask Genie a follow-up…'
+                : 'Ask Genie for a dish or cuisine…'
         }
         value={value}
         onChange={(e) => setValue(e.target.value)}
         maxLength={600}
       />
+      {voiceStage && (
+        <button
+          type="button"
+          aria-label="Discard voice input"
+          className="mic"
+          onClick={discardVoice}
+        >
+          <X />
+        </button>
+      )}
       {canRecord && (
         <button
           type="button"
-          disabled={!!pending}
-          aria-pressed={listening}
-          aria-label={listening ? 'Stop recording' : 'Voice input'}
+          disabled={!ready || !!pending || (!!voiceStage && voiceStage !== 'recording')}
+          aria-pressed={voiceStage === 'recording'}
+          aria-label={voiceStage === 'recording' ? 'Stop recording' : 'Voice input'}
           className="mic"
           onClick={dictate}
         >
           <Mic />
         </button>
       )}
-      <button className="send" disabled={!ready || !!pending} aria-label="Send to Genie">
+      {!voiceStage && (
+        <button
+          type="button"
+          disabled={!ready || !!pending}
+          aria-label="Upload audio clip"
+          className="mic"
+          onClick={() => voiceFile.current?.click()}
+        >
+          <FileAudio />
+        </button>
+      )}
+      <input
+        hidden
+        type="file"
+        accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"
+        ref={voiceFile}
+        aria-label="Voice audio file"
+        onChange={(e) => {
+          const audio = e.target.files?.[0]
+          e.target.value = ''
+          if (audio && !voiceRequest.current) void transcribeClip(audio, startVoice(), lang)
+        }}
+      />
+      <button
+        className="send"
+        disabled={!ready || !!pending || !!voiceStage}
+        aria-label="Send to Genie"
+      >
         {pending ? <LoaderCircle className="spin" /> : <ArrowUp size={25} strokeWidth={2.5} />}
       </button>
     </form>
@@ -694,6 +811,9 @@ function App() {
   ))
   return (
     <>
+      <a className="skipLink" href="#main-content">
+        Skip to content
+      </a>
       <header>
         <div className="wrap nav">
           <button className="brand" onClick={home}>
@@ -759,7 +879,7 @@ function App() {
         </div>
       )}
       {chat ? (
-        <main className="wrap workspace">
+        <main className="wrap workspace" id="main-content" tabIndex={-1}>
           <section className="thread">
             <div className="between threadhead">
               <button onClick={home}>
@@ -833,7 +953,7 @@ function App() {
           </aside>
         </main>
       ) : (
-        <main className="wrap">
+        <main className="wrap" id="main-content" tabIndex={-1}>
           <section className="hero">
             <div className="heroArt" />
             <div className="intro">
@@ -1092,8 +1212,22 @@ function App() {
           {panel === 'menu' && menu && (
             <div className="stack">
               <p>
-                {menu.restaurant.cuisine} · {menu.restaurant.city} · {menu.restaurant.is_open ? 'Open' : 'Closed'} ·{' '}
-                {menu.restaurant.open_hours} · ★ {menu.restaurant.rating}
+                {menu.restaurant.cuisine} · {menu.restaurant.city} ·{' '}
+                {menu.restaurant.is_open ? 'Open' : 'Closed'} · ★ {menu.restaurant.rating}
+              </p>
+              <p>
+                Listed hours {menu.restaurant.open_hours} IST ·{' '}
+                {menu.restaurant.availability.status_basis === 'daily_hours'
+                  ? 'Daily schedule enforced'
+                  : 'Simulated open status'}
+                {menu.restaurant.availability.reason
+                  ? ' · ' +
+                    ({
+                      outside_hours: 'Outside listed hours',
+                      paused: 'Kitchen paused orders',
+                      unknown_hours: 'Hours unavailable',
+                    }[menu.restaurant.availability.reason] ?? 'Kitchen unavailable')
+                  : ''}
               </p>
               {!menu.dishes.length && <p>No dishes fit your current preferences.</p>}
               <div className="grid">{menu.dishes.map(card)}</div>

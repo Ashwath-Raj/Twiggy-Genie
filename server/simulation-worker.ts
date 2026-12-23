@@ -11,6 +11,7 @@ import { run, one, random, hash } from './db.ts'
 import { syncStock } from './inventory.ts'
 import { seed } from './seed.ts'
 import { setRestaurantSimulation } from './simulation-events.ts'
+import { setFixtureOpeningTime, setHoursPolicy } from './opening-hours.ts'
 import {
   simulationInput,
   type SimulationArm,
@@ -41,6 +42,8 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
   run('DELETE FROM inventory')
   run('UPDATE dishes SET available=1')
   run('DELETE FROM restaurant_simulation')
+  run('DELETE FROM restaurant_hours_policy')
+  setFixtureOpeningTime()
   run(
     'INSERT INTO control_versions(variant,previous,reason,created) VALUES(?,?,?,?)',
     variant,
@@ -77,6 +80,16 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
     JSON.parse(one<{ body: string }>('SELECT body FROM ' + table + ' WHERE id=?', id)!.body)
   const replace = (table: 'dishes' | 'restaurants', id: string, modified: object) =>
     run('UPDATE ' + table + ' SET body=? WHERE id=?', JSON.stringify(modified), id)
+  if (config.scenario === 'hours') {
+    replace('restaurants', rid, { ...body('restaurants', rid), open_hours: '18:00-02:00' })
+    setHoursPolicy(rid, true)
+    setFixtureOpeningTime(Date.UTC(2026, 0, 1, 20, 29))
+    note(
+      'Opening-hours fixture',
+      'open',
+      '18:00–02:00 IST overnight service. The synthetic clock is at 01:59 IST.',
+    )
+  }
   let calls = 0
   const api = (path: string, data?: unknown, tokenOverride = token) =>
     fetch(base + '/api/' + path, {
@@ -125,6 +138,13 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
   if (cfg === 'closure') {
     replace('restaurants', rid, { ...body('restaurants', rid), is_open: false })
     note('Kitchen event', 'closed', 'Kitchen closes after the customer receives a preview.')
+  } else if (cfg === 'hours') {
+    setFixtureOpeningTime(Date.UTC(2026, 0, 1, 20, 30))
+    note(
+      'Opening-hours event',
+      'closed',
+      'The synthetic clock reaches 02:00 IST before final approval.',
+    )
   } else if (cfg === 'depletion') {
     run('UPDATE inventory SET units=0 WHERE did=?', id)
     syncStock(id)

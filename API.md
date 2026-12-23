@@ -35,6 +35,8 @@ All tools operate over the official SDK's stateless Streamable HTTP transport at
 
 Search accepts `query`, `city`, `cuisine`, `restaurant_id`, `diet`, `exclude_allergens`, `min_price`, `max_price`, `min_rating` (restaurant), `min_dish_rating`, `min_spice`, `max_spice`, `max_eta`, `max_prep`, `open_only`, `limit` (1–100) and `sort` (recommended, rating, price, eta or prep). Times are minutes. Searching another city is allowed. A simultaneous restaurant ID and city must both match. Structured menu filters can tighten effective policy. Adding requires a matching profile city. There are no additional charges. Only one restaurant can supply a cart and each dish has a maximum quantity of 100.
 
+An HTTP relative cart edit can include `Idempotency-Key` on `POST /api/cart/items`. Replay the same key and body within 24 hours to read the current cart without a second edit. A successful replay sets `Idempotency-Replayed: true`. Reusing the key with different inputs returns 409. For MCP or a browser quantity control, repeat an absolute `mode: "set"` edit to the same quantity. See the [commerce workflows](COMMERCE_WORKFLOWS.md) for operating hours and preview revocation.
+
 ### Shared order restrictions
 
 `GET /api/cart` and `view_cart` include `limits` with `diet`, `allergens`, `budget` and `unresolved`. An optional `blocked` reason on the cart or a line indicates a conflict after a restriction or catalogue change. Remove conflicting lines by setting quantity to zero. Positive edits must leave a valid cart. Totals use `subtotal + delivery_fee + tax - discount`. Current adjustments are zero. A passed `max_total` can further restrict a write. A client cannot raise the active limit, choose a user or supply prices.

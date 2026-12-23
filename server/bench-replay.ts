@@ -8,11 +8,32 @@ import { samples } from './seed.ts'
 import { one } from './db.ts'
 import { fail } from './schema.ts'
 import { requireOperator } from './roles.ts'
+import { archiveStatus, similarFailures } from '../bench/archive.ts'
+import { compareRunMetrics } from '../bench/comparison.ts'
 
 const execute = promisify(execFile)
 type Report = Parameters<typeof indexReport>[0]
 let busy = false
 export function mountBenchReplay(app: Express) {
+  app.get('/api/bench/archive/:run', async (req, res) => {
+    const runId = z.uuid().parse(req.params.run)
+    if (!one('SELECT 1 FROM runs WHERE id=?', runId))
+      fail('SCENARIO', 'Unknown evaluation run.', 404)
+    res.json(await archiveStatus(runId))
+  })
+  app.get('/api/bench/comparison/:run', (req, res) => {
+    const runId = z.uuid().parse(req.params.run)
+    const { baseline } = z.strictObject({ baseline: z.uuid() }).parse(req.query)
+    res.json(compareRunMetrics(runId, baseline))
+  })
+  app.post('/api/bench/similar', requireOperator, async (req, res) => {
+    const { runId, query } = z
+      .strictObject({ runId: z.uuid(), query: z.string().trim().min(2).max(120) })
+      .parse(req.body)
+    if (!one('SELECT 1 FROM runs WHERE id=?', runId))
+      fail('SCENARIO', 'Unknown evaluation run.', 404)
+    res.json(await similarFailures(runId, query))
+  })
   app.post('/api/bench/replay', requireOperator, async (req, res) => {
     const { id, runId } = z
       .strictObject({ id: z.int().positive(), runId: z.uuid() })

@@ -60,7 +60,7 @@ type Reminder = {
   repeat: 'once' | 'daily' | 'weekly'
   status: 'active' | 'prepared' | 'dismissed'
 }
-type Settings = { enabled: boolean; quietStart: number; quietEnd: number }
+type Settings = { enabled: boolean; quietStart: number; quietEnd: number; browserAlerts?: boolean }
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS meal_plans(id TEXT PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, body TEXT NOT NULL, created INTEGER NOT NULL);
@@ -70,6 +70,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS reminders_due ON draft_reminders(uid,status,due);
   CREATE TABLE IF NOT EXISTS reminder_baskets(id TEXT PRIMARY KEY REFERENCES draft_reminders ON DELETE CASCADE, body TEXT NOT NULL, cadence INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS reminder_settings(uid INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,body TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS spending_targets(uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, period TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(uid,period));
 `)
 
 function getPlan(uid: number, id: string) {
@@ -238,6 +239,7 @@ function schedule(uid: number, body: unknown) {
 }
 const settingsField = z.strictObject({
   enabled: z.boolean(),
+  browserAlerts: z.boolean().optional(),
   quietStart: z.int().min(0).max(23),
   quietEnd: z.int().min(0).max(23),
 })
@@ -245,6 +247,7 @@ function preferences(uid: number): Settings {
   const row = one<{ body: string }>('SELECT body FROM reminder_settings WHERE uid=?', uid)
   return row ? JSON.parse(row.body) : { enabled: false, quietStart: 22, quietEnd: 8 }
 }
+export const reminderBrowserAlerts = (uid: number) => preferences(uid).browserAlerts === true
 export function dueReminders(uid: number, now = Date.now()) {
   const p = preferences(uid),
     h = new Date(now + india).getUTCHours()
@@ -327,8 +330,9 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
     period === 'week'
       ? start - 7 * day
       : Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1) - india
-  const rows = all<{ id: string; receipt: string; created: number }>(
-    "SELECT id,receipt,created FROM orders WHERE uid=? AND status NOT IN ('CANCELLED','REJECTED') AND created>=? AND created<? ORDER BY created DESC",
+  const rows = all<{ id: string; receipt: string; created: number; others: number }>(
+    `SELECT o.id,o.receipt,o.created,COALESCE((SELECT SUM(a.amount) FROM group_allocations a WHERE a.order_id=o.id AND a.uid<>o.uid),0) others
+       FROM orders o WHERE o.uid=? AND o.status NOT IN ('CANCELLED','REJECTED') AND o.created>=? AND o.created<? ORDER BY o.created DESC`,
     uid,
     previousStart,
     end,
@@ -343,6 +347,7 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
     perItem: number
   }[] = []
   let total = 0,
+    organizerShare = 0,
     previous = 0
   for (const r of rows) {
     const receipt = JSON.parse(r.receipt) as Receipt
@@ -351,6 +356,7 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
       continue
     }
     total += receipt.total
+    organizerShare += Math.max(0, receipt.total - r.others)
     let qty = 0
     for (const l of receipt.items) {
       restaurants.set(l.restaurant, (restaurants.get(l.restaurant) ?? 0) + l.subtotal)
@@ -372,6 +378,16 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
     end,
   )
   const elapsed = Math.max(1, Math.min((end - start) / day, Math.floor((now - start) / day) + 1))
+  const personalTotal =
+    organizerShare +
+    allocations.reduce((sum, row) => sum + (row.organizer === uid ? 0 : row.amount), 0)
+  const personalForecast = Math.round((personalTotal / elapsed) * ((end - start) / day))
+  const target =
+    one<{ amount: number }>(
+      'SELECT amount FROM spending_targets WHERE uid=? AND period=?',
+      uid,
+      period,
+    )?.amount ?? null
   const breakdown = (map: Map<string, number>) =>
     [...map].sort((a, b) => b[1] - a[1]).map(([name, amount]) => ({ name, amount }))
   return {
@@ -380,6 +396,11 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
     end: localDate(end - day),
     total,
     previous,
+    personalTotal,
+    personalForecast,
+    target,
+    remaining: target === null ? null : target - personalTotal,
+    forecastOver: target === null ? null : Math.max(0, personalForecast - target),
     change: total - previous,
     forecast: Math.round((total / elapsed) * ((end - start) / day)),
     orders: meals.length,
@@ -387,7 +408,10 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
     restaurants: breakdown(restaurants),
     cuisines: breakdown(cuisines),
     meals,
-    allocations,
+    allocations: allocations.map(({ organizer, ...allocation }) => ({
+      ...allocation,
+      ownOrder: organizer === uid,
+    })),
     contributionTotal: allocations.reduce((sum, l) => sum + l.amount, 0),
   }
 }
@@ -488,7 +512,8 @@ export function mountPlanning(app: Express) {
     }),
   )
   app.put('/api/reminders/settings', (req, res) => {
-    const settings = settingsField.parse(req.body)
+    const input = settingsField.parse(req.body)
+    const settings = { ...preferences(res.locals.uid), ...input }
     run(
       'INSERT OR REPLACE INTO reminder_settings VALUES(?,?)',
       res.locals.uid,
@@ -500,6 +525,24 @@ export function mountPlanning(app: Express) {
   app.post('/api/reminders/:id', (req, res) =>
     res.json(actOnReminder(res.locals.uid, req.params.id, req.body)),
   )
+  app.put('/api/spending/targets', (req, res) => {
+    const { period, target } = z
+      .strictObject({
+        period: z.enum(['week', 'month']),
+        target: z.int().min(1).max(1000000).nullable(),
+      })
+      .parse(req.body)
+    if (target === null)
+      run('DELETE FROM spending_targets WHERE uid=? AND period=?', res.locals.uid, period)
+    else
+      run(
+        'INSERT INTO spending_targets VALUES(?,?,?) ON CONFLICT(uid,period) DO UPDATE SET amount=excluded.amount',
+        res.locals.uid,
+        period,
+        target,
+      )
+    res.json({ period, target })
+  })
   app.get('/api/spending', (req, res) => {
     const { period, date } = z
       .strictObject({

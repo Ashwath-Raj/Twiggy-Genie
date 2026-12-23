@@ -5,7 +5,8 @@ import { dish, did, restaurant, rid, fail, type Dish, type Restaurant } from './
 import { access, restaurantAccess } from './roles.ts'
 import { manualFulfillment, stock, syncStock } from './inventory.ts'
 import { track, transition, rejectOrder, stages, type Order } from './commerce.ts'
-import { getRestaurant } from './catalogue.ts'
+import { getRestaurant, getRestaurantConfig } from './catalogue.ts'
+import { operatingHours, setHoursPolicy } from './opening-hours.ts'
 import {
   delayInput,
   restaurantSimulation,
@@ -91,23 +92,29 @@ export function mountOperations(app: Express) {
   app.get(base, (req, res) => res.json(dashboard(req.params.rid)))
   app.patch(base, (req, res) => {
     const r = rid.parse(req.params.rid)
-    const { manual, simulation, ...changes } = restaurant
+    const { manual, enforce_hours, simulation, ...changes } = restaurant
       .pick({ name: true, cuisine: true, open_hours: true, is_open: true })
-      .extend({ manual: z.boolean(), simulation: delayInput })
+      .extend({
+        open_hours: operatingHours,
+        enforce_hours: z.boolean(),
+        manual: z.boolean(),
+        simulation: delayInput,
+      })
       .partial()
       .parse(req.body)
     tx(() => {
       if (manual !== undefined)
         run('INSERT OR REPLACE INTO restaurant_fulfillment VALUES(?,?)', r, Number(manual))
       if (simulation) setRestaurantSimulation(r, simulation)
-      const value: Restaurant = { ...getRestaurant(r), ...changes }
+      if (enforce_hours !== undefined) setHoursPolicy(r, enforce_hours)
+      const value: Restaurant = { ...getRestaurantConfig(r), ...changes }
       run('UPDATE restaurants SET body=? WHERE id=?', JSON.stringify(value), r)
       run('INSERT OR REPLACE INTO restaurant_overrides VALUES(?,?)', r, JSON.stringify(value))
       audit(
         res.locals.uid,
         r,
         'restaurant updated',
-        JSON.stringify({ ...changes, manual, simulation }),
+        JSON.stringify({ ...changes, manual, enforce_hours, simulation }),
       )
     })
     res.json({ ok: true })

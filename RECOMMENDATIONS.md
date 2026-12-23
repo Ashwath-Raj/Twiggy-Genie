@@ -6,7 +6,7 @@ Weather context can come from your selection or an explicit current-weather look
 
 Group suggestions use the selected open cart's restaurant, participant limits, budget headroom and stock commitments. The service evaluates each active member's dietary restrictions without displaying those restrictions to the group. The two-dish comparison lists quantities, the combined current price and the shared restaurant.
 
-Mark a suggestion **Helpful** or **Not for me** to save explicit feedback. Open **Review saved recommendation feedback** to inspect and remove it. Feedback affects recommendations while personalization is enabled. The recommendation service stores the dish, choice and date, keeps its revision history for 90 days and clears both when preference memory is deleted.
+Mark a suggestion **Helpful** or **Not for me** to save explicit feedback. Open **Review saved recommendation feedback** to inspect and remove it. Feedback and a saved dish-price range affect ranking while personalization is enabled. Your order budget sets the hard limit. The recommendation service stores the dish, choice and date, keeps its revision history for 90 days and clears both when preference memory is deleted.
 
 ## Retrieval and evidence
 
@@ -15,3 +15,14 @@ The full-text and vector ranking queries operate over request-scoped PostgreSQL 
 The food graph records menu declarations, cuisine links, related dish families, ingredient synonyms and their published glossary-level allergen categories separately. The synthetic source does not list recipe ingredients. This is why the graph has no recipe-level `CONTAINS` claims. [FSSAI display guidance](https://fssai.gov.in/upload/uploadfiles/files/Guidance_Note_Labelling_23_02_2022.pdf#page=5) · [FSSAI labelling regulations](https://fssai.gov.in/docs/food-law/regulations/Comp_Labelling_Display_Version_IX_04_12_2026.pdf#page=19) · [FDA label guidance for whey and milk](https://www.fda.gov/consumers/consumer-updates/have-food-allergies-read-label).
 
 The automated tests cover food and group limits, options under a budget, live availability, city-weather fallback, feedback lifecycle and privacy, previous receipts at updated prices, similar dishes and typed PostgreSQL scope. The showcase demonstrates manual weather context, feedback history and semantic alternatives with actual browser requests. Context labels are curated for supported catalogue dish families. The optional collaborative recommender requires reliable cross-account interaction data.
+
+
+## Image search verification
+
+**Tools → Find food by text, photo or menu** previews the chosen upload in the browser. Recognition runs on the Twiggy Genie server with [pinned Tesseract language packs](data/discovery/models.json) and does not transfer images to a model provider. Automatic menu mode combines English, Hindi, Tamil, Kannada, Telugu, Marathi and Bengali packs. It reports the scripts found in recognized text. Devanagari may represent Hindi and Marathi. It does not identify the language solely from that script. The API also accepts an explicit menu language in the `language` query parameter.
+
+English-only and mixed Devanagari/Latin and Tamil/Latin screenshots passed the live catalogue match tests. OCR matches currently known dish names across the catalogue, including menu listings without a reference photograph. Low OCR assurance or no eligible name yields an explanation and no dish cards.
+
+The visual tests submitted five independent food photographs. The labelled family appeared in the first three results for all five and at rank one for two. A real traffic-light photograph and an uploaded menu screenshot both yielded no food-photo results. The cosine cutoff and neighborhood width control which suggestions are shown. This small benchmark covers the stated fixtures. It does not establish general recognition accuracy or food eligibility from visual appearance. [Photo sources and licences](tests/fixtures/discovery/README.md).
+
+The operator Retrieval Explorer exposes each of six logical collections with an identified dataset and ranking backend. Dish queries expose the eligible listing count, lexical and semantic candidate counts, union size, reranked count, post-inference returns and timing. Queries with unsupported allergy restrictions yield zero dish candidates. The offline text benchmark reports ranked retrieval alongside scope-specific hard policy tests. [Benchmark runner](scripts/discovery-benchmark.mjs).

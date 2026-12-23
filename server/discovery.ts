@@ -2,6 +2,7 @@ import express, { type Express } from 'express'
 import { z } from 'zod'
 import { discover } from './retrieval-hybrid.ts'
 import { imageSearch } from './discovery-media.ts'
+import { menuLanguage } from './discovery-ocr.ts'
 import {
   aliasesFor,
   description,
@@ -127,7 +128,8 @@ export function mountDiscovery(app: Express) {
     async (req, res) => {
       const mode = z.enum(['menu', 'photo']).parse(req.params.mode)
       if (!Buffer.isBuffer(req.body)) fail('IMAGE', 'Upload PNG, JPEG or WebP image bytes.', 415)
-      res.json(await imageSearch(res.locals.uid, mode, req.body))
+      const language = menuLanguage.default('eng').parse(req.query.language)
+      res.json(await imageSearch(res.locals.uid, mode, req.body, language))
     },
   )
 }

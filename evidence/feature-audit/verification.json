@@ -1,0 +1,108 @@
+{
+  "baseline": "a60a76c",
+  "auditDate": "2026-12-23",
+  "environment": "local Linux, loopback, synthetic accounts",
+  "integration": {
+    "passed": 86,
+    "failed": 0
+  },
+  "externalMcp": {
+    "inspectorVersion": "2.20.0",
+    "listed": 8,
+    "invoked": 8,
+    "persistedReceipts": 1,
+    "finalStatus": "cancelled"
+  },
+  "browser": {
+    "chromiumWorkflows": [
+      "ordering desktop and narrow",
+      "membership",
+      "Bench filter and trace",
+      "group proposal",
+      "hybrid and image discovery",
+      "planning and scheduled drafts",
+      "shared carts",
+      "synthetic English microphone and spoken checkout"
+    ],
+    "crossEngine": [
+      "Chromium",
+      "Firefox",
+      "WebKit"
+    ],
+    "crossEngineChecks": [
+      "keyboard checkout",
+      "Escape and focus return",
+      "audio upload",
+      "axe storefront and preview"
+    ],
+    "automatedAxeFindings": 0,
+    "physicalMicrophoneVerified": false,
+    "nativeNotificationsVerified": false
+  },
+  "official": {
+    "run": "5ae0bdab-cf90-4dd9-a447-90c80c8ec171",
+    "scenarios": 40,
+    "passed": 34,
+    "constraintViolations": 0,
+    "confirmed": 5,
+    "attempted": 5,
+    "failedPlacements": 0,
+    "duplicates": 0,
+    "prematurePlacements": 0,
+    "meanCalls": 1.55,
+    "latencyMs": {
+      "mean": 287.55,
+      "median": 207,
+      "p95": 602
+    },
+    "tokens": 0,
+    "inferenceUsd": 0,
+    "annotatedLabelsCorrect": 39,
+    "annotatedLabels": 39,
+    "distinctAnnotatedTemplates": 6,
+    "observedReadOutages": 0,
+    "failureIds": [
+      5,
+      6,
+      15,
+      20,
+      29,
+      34
+    ]
+  },
+  "separateReadOutageProbe": {
+    "attempted": 1,
+    "recovered": 1
+  },
+  "foodPhoto": {
+    "independentFoodPhotos": 5,
+    "correctAt1": 2,
+    "correctAt3": 5,
+    "nonFoodPhotos": 2,
+    "abstentions": 2
+  },
+  "localProvider": {
+    "name": "Ollama",
+    "model": "gemma4:e2b-it-q4_K_M",
+    "scenarios": 6,
+    "bothArmsPassed": 5,
+    "violations": 0,
+    "callsPerArm": 12,
+    "providerCostUsd": 0
+  },
+  "showcase": {
+    "parts": 8,
+    "titleChapters": 30,
+    "longestSeconds": 75.0,
+    "decodedAllParts": true,
+    "archiveCrcVerified": true,
+    "ocrSampleFrames": 90,
+    "credentialPatternMatches": 0,
+    "localZipSha256": "cb04fa6e0e5c98fe312fc70e2d1bbaac66764635c714a77821fe53cc88b4009b"
+  },
+  "sourceSecretScan": {
+    "stagedMatches": 0,
+    "historicalMatchedChecksums": 5,
+    "confirmedCredentials": 0
+  }
+}

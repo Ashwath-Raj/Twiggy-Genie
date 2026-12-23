@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { all, one } from './db.ts'
-import { effective } from './policy.ts'
+import { combine, effective } from './policy.ts'
+import { declaration } from './declarations.ts'
 import { memory, search } from './catalogue.ts'
 import { ingredientLink, vocabulary } from './retrieval-ontology.ts'
 import { discover, rankDocuments, type SearchDocument } from './retrieval-hybrid.ts'
@@ -61,14 +62,41 @@ function documents(uid: number, collection: Collection): SearchDocument[] {
   }
 }
 export async function explore(uid: number, collection: Collection, query: string) {
+  const started = performance.now()
   const p = effective(uid)
-  const filters = { city: p.city, diet: p.diet, allergens: p.allergens, maxPrice: p.budget }
-  const base = { collection, version: datasetVersion(), filters }
+  const limits = collection === 'dishes' ? declaration(query).restrictions : { allergens: [] }
+  const applied = combine(p, limits)
+  const filters = {
+    city: p.city,
+    diet: applied.diet ?? p.diet,
+    allergens: applied.allergens,
+    maxPrice: applied.budget ?? p.budget,
+  }
+  const base = {
+    collection,
+    version: datasetVersion(),
+    filters,
+    index: 'PostgreSQL text and pgvector · MiniLM-L6-v2',
+  }
   if (collection === 'dishes') {
-    const d = await discover(uid, query)
+    if (applied.unresolved)
+      return {
+        ...base,
+        candidates: 0,
+        hits: [],
+        notice: 'The catalogue cannot verify that restriction.',
+        elapsedMs: 0,
+      }
+    const d = await discover(uid, query, {
+      diet: applied.diet,
+      exclude_allergens: applied.allergens,
+      max_price: applied.budget,
+    })
     return {
       ...base,
       candidates: d.eligibleFamilies,
+      diagnostics: d.diagnostics,
+      elapsedMs: Math.round(performance.now() - started),
       hits: d.hits.map((r) => ({
         id: r.dish.id,
         text: r.family + ' · ' + r.dish.restaurant,
@@ -84,6 +112,7 @@ export async function explore(uid: number, collection: Collection, query: string
   return {
     ...base,
     candidates: source.length,
+    elapsedMs: Math.round(performance.now() - started),
     hits: results.filter((r) => current.get(r.id) === r.text),
   }
 }

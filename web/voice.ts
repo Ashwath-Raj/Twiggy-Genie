@@ -1,72 +1,102 @@
 import { apiRaw } from './api'
 export type Language = 'en-IN' | 'hi-IN'
+export async function transcribeAudio(audio: Blob, lang: Language, signal: AbortSignal) {
+  if (!audio.size || audio.size > 8 * 1024 * 1024) throw Error('Choose an audio clip under 8 MB.')
+  signal.throwIfAborted()
+  const context = new AudioContext()
+  try {
+    let source: AudioBuffer
+    try {
+      source = await context.decodeAudioData(await audio.arrayBuffer())
+    } catch {
+      throw Error('This audio file could not be decoded. Try a WAV or MP3 clip.')
+    }
+    signal.throwIfAborted()
+    if (!Number.isFinite(source.duration) || source.duration < 0.25 || source.duration > 30.05)
+      throw Error('Choose audio between a quarter second and 30 seconds.')
+    const offline = new OfflineAudioContext(
+      1,
+      Math.min(480000, Math.ceil(source.duration * 16000)),
+      16000,
+    )
+    const input = offline.createBufferSource()
+    input.buffer = source
+    input.connect(offline.destination)
+    input.start()
+    const samples = (await offline.startRendering()).getChannelData(0)
+    signal.throwIfAborted()
+    const pcm = new DataView(new ArrayBuffer(samples.length * 2))
+    samples.forEach((v, i) =>
+      pcm.setInt16(i * 2, Math.round(Math.max(-1, Math.min(1, v)) * 32767), true),
+    )
+    const response = await apiRaw('voice/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Speech-Language': lang },
+      signal,
+      body: pcm.buffer,
+    })
+    const result: { text: string } = await response.json()
+    return result.text
+  } finally {
+    await context.close()
+  }
+}
+
 export async function recordVoice(
-  lang: Language,
-  done: (text: string) => void,
-  failed: (message: string) => void,
-  ended: () => void,
+  done: (audio: Blob) => void,
+  failed: (error: Error) => void,
+  signal: AbortSignal,
 ) {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-  let recorder: MediaRecorder
+  const release = () => stream.getTracks().forEach((t) => t.stop())
+  if (signal.aborted) {
+    release()
+    signal.throwIfAborted()
+  }
   try {
-    recorder = new MediaRecorder(stream)
-  } catch (e) {
-    stream.getTracks().forEach((t) => t.stop())
-    throw e
-  }
-  const chunks: Blob[] = []
-  const stop = () => {
-    if (recorder.state !== 'inactive') recorder.stop()
-  }
-  const timer = window.setTimeout(stop, 29000)
-  recorder.ondataavailable = (e) => {
-    if (e.data.size) chunks.push(e.data)
-  }
-  recorder.onstop = async () => {
-    clearTimeout(timer)
-    stream.getTracks().forEach((t) => t.stop())
-    const context = new AudioContext()
-    try {
-      const source = await context.decodeAudioData(
-        await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer(),
-      )
-      const offline = new OfflineAudioContext(
-        1,
-        Math.min(480000, Math.ceil(source.duration * 16000)),
-        16000,
-      )
-      const input = offline.createBufferSource()
-      input.buffer = source
-      input.connect(offline.destination)
-      input.start()
-      const samples = (await offline.startRendering()).getChannelData(0)
-      const pcm = new ArrayBuffer(samples.length * 2),
-        view = new DataView(pcm)
-      samples.forEach((v, i) =>
-        view.setInt16(i * 2, Math.round(Math.max(-1, Math.min(1, v)) * 32767), true),
-      )
-      const r = await apiRaw('voice/transcribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-Speech-Language': lang },
-        body: pcm,
-      })
-      done((await r.json()).text)
-    } catch (e) {
-      failed(e instanceof Error ? e.message : 'Could not transcribe this recording.')
-    } finally {
-      await context.close()
-      ended()
+    const recorder = new MediaRecorder(stream)
+    const chunks: Blob[] = []
+    let failedCapture = false
+    const stop = () => {
+      if (recorder.state !== 'inactive') recorder.stop()
     }
-  }
-  try {
-    recorder.start()
+    const cancel = () => {
+      stop()
+      release()
+    }
+    const timer = window.setTimeout(stop, 28000)
+    const cleanup = () => {
+      clearTimeout(timer)
+      release()
+      signal.removeEventListener('abort', cancel)
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    recorder.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data)
+    }
+    recorder.onstop = () => {
+      cleanup()
+      if (!signal.aborted && !failedCapture) done(new Blob(chunks, { type: recorder.mimeType }))
+    }
+    recorder.onerror = () => {
+      failedCapture = true
+      cleanup()
+      if (!signal.aborted)
+        failed(Error('Recording was interrupted. Try again or use an audio file.'))
+    }
+    try {
+      recorder.start()
+    } catch (e) {
+      cleanup()
+      throw e
+    }
+    return stop
   } catch (e) {
-    clearTimeout(timer)
-    stream.getTracks().forEach((t) => t.stop())
+    release()
     throw e
   }
-  return stop
 }
+
 export function voicePlayer() {
   let version = 0,
     chain = Promise.resolve(),

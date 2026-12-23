@@ -19,6 +19,7 @@ type Signal = {
   cosine: number
   fusion: number
   nameMatch: boolean
+  phonetic: number
 }
 type Family = { family: string; score: number; signals: Signal }
 export type Hit = Family & { dish: Item }
@@ -126,14 +127,13 @@ function scopedListings(uid: number, f: Filters, listings: Item[]): StructuredSc
   }
 }
 
-export async function rankFamilies(
-  raw: string,
-  names: string[],
-  scope?: StructuredScope,
-): Promise<Family[]> {
+async function rankFamilyEvidence(raw: string, names: string[], scope?: StructuredScope) {
+  const started = performance.now()
   const query = translate(raw)
   const words = tokens(query)
-  if (!names.length || !words.length) return []
+  const lanes = { lexical: 0, semantic: 0, fused: 0 }
+  if (!names.length || !words.length)
+    return { ranked: [] as Family[], lanes, sqlMs: 0, rankingMs: 0 }
   const pg = await index(names)
   const filter = JSON.stringify(names)
   // Fresh menu rows passed through SQLite policy first. Send a bounded public-field
@@ -152,6 +152,8 @@ export async function rankFamilies(
     spice: d.spice_level,
     prep: d.prep_minutes,
   }))
+  const queryEmbedding = vectorLiteral(await queryVector(query))
+  const sqlStarted = performance.now()
   const result = await pg.query<{
     family: string
     similarity: number
@@ -199,14 +201,18 @@ export async function rankFamilies(
     FROM fused JOIN scope s USING(family)
     LEFT JOIN semantic USING(family) LEFT JOIN lexical USING(family)`,
     [
-      vectorLiteral(await queryVector(query)),
+      queryEmbedding,
       filter,
       words.join(' | '),
       menu ? JSON.stringify(menu) : null,
       scope ? JSON.stringify(scope.policy) : null,
     ],
   )
-  return result.rows
+  const sqlMs = performance.now() - sqlStarted
+  lanes.lexical = result.rows.filter((r) => r.lexicalRank !== null).length
+  lanes.semantic = result.rows.filter((r) => r.semanticRank !== null).length
+  lanes.fused = result.rows.length
+  const ranked = result.rows
     .map(({ family, similarity, lexicalRank, semanticRank }) => {
       const canonical = normalizeTerms(family)
       const nameMatch = words.every(
@@ -235,11 +241,25 @@ export async function rankFamilies(
         r.signals.phonetic >= 0.55,
     )
     .sort((a, b) => b.score - a.score || a.family.localeCompare(b.family))
+  return {
+    ranked,
+    lanes,
+    sqlMs: Math.round(sqlMs),
+    rankingMs: Math.round(performance.now() - started),
+  }
+}
+export async function rankFamilies(
+  raw: string,
+  names: string[],
+  scope?: StructuredScope,
+): Promise<Family[]> {
+  return (await rankFamilyEvidence(raw, names, scope)).ranked
 }
 function candidates(uid: number, filters: Filters) {
   return search(uid, { ...filters, query: undefined }, Number.MAX_SAFE_INTEGER)
 }
 export async function discover(uid: number, query: string, filters: Filters = {}, limit = 12) {
+  const started = performance.now()
   const eligible = candidates(uid, filters)
   const byFamily = new Map<string, Item[]>()
   for (const d of eligible.dishes) {
@@ -248,7 +268,7 @@ export async function discover(uid: number, query: string, filters: Filters = {}
     items.push(d)
     byFamily.set(family, items)
   }
-  const ranked = await rankFamilies(
+  const { ranked, lanes, sqlMs, rankingMs } = await rankFamilyEvidence(
     query,
     [...byFamily.keys()],
     scopedListings(uid, filters, eligible.dishes),
@@ -270,6 +290,17 @@ export async function discover(uid: number, query: string, filters: Filters = {}
     translated: translate(query),
     backend: 'postgresql-pgvector',
     eligibleFamilies: byFamily.size,
+    diagnostics: {
+      eligibleListings: eligible.dishes.length,
+      lexicalFamilies: lanes.lexical,
+      semanticFamilies: lanes.semantic,
+      fusedFamilies: lanes.fused,
+      rerankedFamilies: ranked.length,
+      returnedFamilies: hits.length,
+      sqlMs,
+      rankingMs,
+      totalMs: Math.round(performance.now() - started),
+    },
     excluded: eligible.excluded,
   }
 }

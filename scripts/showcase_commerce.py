@@ -85,3 +85,65 @@ def mcp_interoperability(d):
     d.hold(4200)
     d.step("Read live results and a scoped cart resource", "The SDK reads search, ETA and cart values from this local app.")
     d.hold(6200)
+
+
+def restaurant_hours(d):
+    d.tool("Manage restaurant operations")
+    panel = d.page.get_by_role("dialog", name="Restaurant operations")
+    picker = panel.locator("select").first
+    rid = picker.input_value()
+    hours = panel.get_by_label("Hours (HH:MM-HH:MM)", exact=True)
+    hours.fill("00:00-24:00")
+    panel.get_by_label("Enforce daily hours in India time").check()
+    toggle = panel.get_by_label("Accept orders", exact=True)
+    toggle.check()
+    with d.page.expect_response(lambda r: r.request.method == "PATCH" and r.url.endswith("/operations/" + rid)) as saved:
+        panel.get_by_role("button", name="Save restaurant", exact=True).click()
+    assert saved.value.ok
+    expect(panel.get_by_role("button", name="Save restaurant", exact=True)).to_be_enabled()
+    expect(panel.get_by_text("Effective checkout:", exact=False)).to_contain_text("Open")
+    d.step("Enforce the published daily hours", "All-day hours are interpreted in India time.")
+    toggle.uncheck()
+    with d.page.expect_response(lambda r: r.request.method == "PATCH" and r.url.endswith("/operations/" + rid)) as paused:
+        panel.get_by_role("button", name="Save restaurant", exact=True).click()
+    assert paused.value.ok
+    expect(panel.get_by_text("Effective checkout:", exact=False)).to_contain_text("Closed")
+    availability = d.api("restaurants/" + rid + "/availability")
+    assert availability["listed_hours_open"] and availability["reason"] == "paused"
+    d.step("Pause acceptance independently", "The kitchen is inside its listed hours, but checkout is closed.")
+    d.hold(3800)
+
+
+def retry_safe_cart(d):
+    from urllib.request import Request, urlopen
+
+    dish = d.api("restaurants/search", {"limit": 1})["dishes"][0]
+    mutation = json.dumps({"dish_id": dish["id"], "quantity": 1, "mode": "add"}).encode()
+
+    def submit():
+        req = Request(
+            d.base + "/api/cart/items",
+            data=mutation,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + d.token,
+                "Idempotency-Key": "showcase-cart-retry",
+            },
+        )
+        with urlopen(req, timeout=10) as reply:
+            return json.load(reply), reply.headers["Idempotency-Replayed"]
+
+    initial, marker = submit()
+    assert marker == "false"
+    d.button("Cart, 1 items").click()
+    cart = d.page.get_by_role("dialog", name="Your cart")
+    expect(cart).to_contain_text(dish["name"])
+    d.step("Add one portion with a retry key", "This real API request updates the visible cart.")
+    resent, marker = submit()
+    assert marker == "true"
+    assert initial["version"] == resent["version"]
+    assert resent["items"][0]["quantity"] == 1
+    expect(cart.locator(".step").first).to_have_text("1")
+    d.step("Resend the same request", "The server returns the cart without adding a second portion or changing its version.")
+    d.hold(3900)

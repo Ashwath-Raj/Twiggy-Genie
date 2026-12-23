@@ -1,11 +1,9 @@
 """Assert and record the customer and operator workflows shown in the product showcase."""
 from datetime import datetime, timedelta, timezone
-import base64
 import importlib
 import re
 import secrets
 import time
-from pathlib import Path
 
 from playwright.sync_api import expect
 
@@ -124,55 +122,16 @@ def high_value(d):
     d.step("The backend creates one order after both approvals")
 
 
-def hybrid(d):
-    d.tool("Find food by text, photo or menu")
-    dialog=d.page.get_by_role("dialog")
-    dialog.get_by_label("Describe your dish").fill("steamed rice cakes")
-    dialog.get_by_role("button",name="Find dishes").click()
-    expect(dialog.locator(".dish").first).to_contain_text("Idli")
-    d.step("Search by a food description", "Semantic and lexical signals retrieve a named dish family")
-    dialog.get_by_role("button",name="Explore Idli Sambar connections").click()
-    expect(dialog.get_by_text("Food graph",exact=True)).to_be_visible()
-    d.step("Inspect the food graph", "Dish family, cuisine and source-backed links")
-
-
-def menu_ocr(d):
-    d.tool("Find food by text, photo or menu")
-    dialog=d.page.get_by_role("dialog")
-    dialog.get_by_label("Search with").select_option("menu")
-    dialog.locator('input[type="file"]').set_input_files(str(Path("data/discovery/sample-menu.png").resolve()))
-    d.step("Upload a sample menu screenshot", "English text is read by local OCR")
-    dialog.get_by_role("button",name="Find dishes").click()
-    expect(dialog.locator(".dish").first).to_contain_text("Masala Dosa")
-    d.step("Match recognized menu text to live dishes")
-    d.hold()
-
-
-def photo(d):
-    d.tool("Find food by text, photo or menu")
-    dialog=d.page.get_by_role("dialog")
-    dialog.get_by_label("Search with").select_option("photo")
-    png=d.page.evaluate("""async()=>{
-      const bmp=await createImageBitmap(await (await fetch('/food1.webp')).blob());
-      const canvas=document.createElement('canvas');canvas.width=210;canvas.height=210;
-      const w=bmp.width/4,h=bmp.height/4;
-      canvas.getContext('2d').drawImage(bmp,2*w,0,w,h,0,0,210,210);
-      return canvas.toDataURL('image/png').split(',')[1];
-    }""")
-    dialog.locator('input[type="file"]').set_input_files({"name":"Reference dosa photo.png","mimeType":"image/png","buffer":base64.b64decode(png)})
-    d.step("Upload a cropped reference food photo", "Visual similarity retrieves catalogue candidates")
-    dialog.get_by_role("button",name="Find dishes").click()
-    expect(dialog.locator(".dish").first).to_contain_text("Dosa",timeout=45000)
-    dialog.locator(".dish .add").first.click()
-    expect(d.button("Cart, 1 items")).to_be_visible()
-    d.step("Open a matching listing and add it to the cart")
-
-
 def memory(d):
     d.seed_order("D0001")
+    d.button("Chat").click()
+    send(d,"Remember my preferred price range is ₹200 to ₹350")
+    expect(d.page.locator(".answer").last).to_contain_text("preferred range")
+    d.step("Save a price range directly from chat", "This preference does not change the checkout ceiling.")
     d.tool("Inspect and edit preference memory")
     expect(d.page.get_by_text("Inferred from 1 order",exact=False).first).to_be_visible()
-    d.step("Inspect learned preferences", "Confidence and timestamps come from the saved receipt")
+    expect(d.page.get_by_text("Preferred price range · ₹200–350",exact=True)).to_be_visible()
+    d.step("Inspect learned and explicitly saved preferences", "Receipt provenance and the chat source are shown.")
     d.page.get_by_text("Source receipts",exact=True).first.click()
     d.hold()
     d.page.get_by_text("Save a preference",exact=True).click()
@@ -228,7 +187,15 @@ def reminders(d):
     d.button("Save scheduled draft").click()
     d.button("Scheduled drafts").click()
     d.page.get_by_label("Show due reminders").check()
+    d.context.grant_permissions(["notifications"],origin=d.base)
+    d.page.get_by_label("Browser alerts while Twiggy Genie is open").check()
     d.button("Save reminder preferences").click()
+    if d.page.evaluate("Notification.permission") == "granted":
+        expect(d.page.get_by_text("Browser alerts are enabled for this account.")).to_be_visible()
+        d.step("Enable browser alerts while the app is open", "Due alerts respect quiet hours and browser permission.")
+    else:
+        expect(d.page.get_by_role("alert")).to_contain_text("Browser permission is off")
+        d.step("Use in-app reminders when browser alerts are blocked", "The draft remains available for review.")
     expect(d.page.get_by_text("Lunch reminder",exact=True)).to_be_visible()
     d.step("Saved draft with notification preferences")
     d.button("Review in cart").click()
@@ -274,24 +241,16 @@ def spending(d):
     d.step("Weekly summary from confirmed receipts", "See restaurant, cuisine and per-meal cost")
     d.page.get_by_label("Period",exact=True).select_option("month")
     expect(d.page.get_by_role("dialog")).to_contain_text("2 orders")
-    d.step("Monthly spending and estimated pace")
+    d.page.get_by_label("Monthly target (₹)").fill("1000")
+    d.button("Save spending target").click()
+    expect(d.page.get_by_text(re.compile("left in target|over target")).first).to_be_visible()
+    d.step("Compare the estimated personal share with a monthly target", "The projection accounts for group allocations.")
     d.page.get_by_role("dialog").locator("h3").last.scroll_into_view_if_needed()
 
 
 def bench(d):
-    d.tool("Evaluation results")
-    expect(d.page.locator(".bench h3")).to_contain_text("/40 passed")
-    d.step("Inspect a versioned 40-scenario evaluation", "Measured successes, policy checks and failures")
-    d.page.get_by_label("Result").select_option("0")
-    row=d.page.locator(".bench details").first
-    row.locator("summary").click()
-    d.step("Inspect a recorded outcome and trace")
-    row.get_by_role("button",name="Replay with isolated test account").click()
-    expect(d.page.locator(".bench h3")).to_contain_text("/1 passed",timeout=60000)
-    d.step("Replay the case into a separate evaluation run")
-    with d.page.expect_download() as item:
-        d.button("Export evaluation run").click()
-    assert item.value.suggested_filename.endswith(".json")
+    from showcase_bench import bench as record_bench
+    record_bench(d)
 
 
 def control(d):
@@ -351,7 +310,12 @@ def voice(d):
     d.hold(3200)
     d.page.get_by_label("Stop recording",exact=True).click()
     expect(d.page.get_by_label("Message Genie")).to_have_value(re.compile("brown",re.I),timeout=30000)
-    d.step("Review the editable transcript before sending")
+    d.step("Review the editable microphone transcript")
+    with d.page.expect_file_chooser() as audio:
+        d.button("Upload audio clip").click()
+    audio.value.set_files(str(d.destination / "english.wav"))
+    expect(d.page.get_by_label("Message Genie")).to_have_value(re.compile("brown",re.I),timeout=45000)
+    d.step("Upload a recording instead of opening the microphone", "The new transcript remains an editable draft.")
     with d.page.expect_response(lambda r:"/api/voice/speak" in r.url and r.ok) as reply:
         d.button("Send to Genie").click()
     d.audio=reply.value.body()
@@ -372,14 +336,13 @@ def voice(d):
 
 
 def hinglish(d):
-    d.context.grant_permissions(["microphone"],origin=d.base)
     d.button("Chat").click()
     d.page.get_by_label("Spoken input language").select_option("hi-IN")
     d.step("Switch to Hindi / Hinglish speech", "The local recognizer produces an editable Romanized draft")
-    d.page.get_by_label("Voice input",exact=True).click()
-    d.hold(3300)
-    d.page.get_by_label("Stop recording",exact=True).click()
-    expect(d.page.get_by_label("Message Genie")).to_have_value(re.compile("masala dosa",re.I),timeout=40000)
+    with d.page.expect_file_chooser() as audio:
+        d.button("Upload audio clip").click()
+    audio.value.set_files(str(d.destination / "hindi.wav"))
+    expect(d.page.get_by_label("Message Genie")).to_have_value(re.compile("masala dosa",re.I),timeout=45000)
     d.step("Recognize the dish in the spoken request")
     d.button("Send to Genie").click()
     expect(d.page.locator(".answer .dish").first).to_contain_text("Masala Dosa",timeout=30000)
@@ -408,6 +371,13 @@ def mobile(d):
     expect(d.page.locator(".dish").first).to_be_visible()
     assert d.page.evaluate("document.body.scrollWidth <= innerWidth")
     d.step("Responsive storefront on a 390 px viewport")
+    tools=d.button("Workspace tools")
+    tools.focus()
+    d.page.keyboard.press("Enter")
+    expect(d.page.get_by_role("dialog",name="Workspace tools")).to_be_visible()
+    d.page.keyboard.press("Escape")
+    expect(tools).to_be_focused()
+    d.step("Close the dialog with Escape and restore keyboard focus")
     d.page.locator(".dish .add").first.click()
     d.button("Cart, 1 items").click()
     expect(d.page.get_by_role("dialog")).to_be_visible()
@@ -423,9 +393,9 @@ SECTIONS = [
      (6,"High-value confirmation","Approve a total above ₹2,000, then confirm the renewed preview",high_value,{}),
      (7,"Delivery estimates","Inspect preparation, estimated travel and uncertainty",external("showcase_commerce","delivery_estimates"),{}),
      (8,"MCP interoperability","Authenticated Streamable HTTP with core and opt-in features",external("showcase_commerce","mcp_interoperability"),{})],
-    [(9,"Hybrid retrieval and food graph","Semantic ranking, food relationships and provenance",hybrid,{}),
-     (10,"Menu screenshot discovery","Read an uploaded menu and identify live dishes",menu_ocr,{}),
-     (11,"Food photo discovery","Find visually similar catalogue listings",photo,{}),
+    [(9,"Hybrid retrieval and food graph","Semantic ranking, food relationships and provenance",external("showcase_discovery","hybrid"),{}),
+     (10,"Multilingual menu screenshots","Read supported Indic and Latin scripts in a menu",external("showcase_discovery","multilingual_menu"),{}),
+     (11,"Food photo discovery","Match an independent photo to catalogue candidates",external("showcase_discovery","independent_photo"),{}),
      (12,"Context-aware recommendations","Filter relevant meals and record recommendation feedback",external("showcase_recommendations","recommendations"),{})],
     [(13,"Preference memory","Provenance, explicit corrections, retention and erasure",memory,{}),
      (14,"Meal planning","Weekly budget allocation and substitutions",plans,{}),
@@ -443,4 +413,6 @@ SECTIONS = [
      (26,"Hindi and Hinglish speech","Switch languages and review a Romanized transcript",hinglish,{}),
      (27,"Meal activity history","Inspect and erase activity without deleting the meal plan",episode_history,{}),
      (28,"Mobile ordering","Responsive discovery and cart review on a narrow viewport",mobile,{})],
+    [(29,"Restaurant operating hours","Inspect the local clock, schedule and operator pause",external("showcase_commerce","restaurant_hours"),{"operator":True}),
+     (30,"Retry-safe cart update","Replay one authenticated request without adding a second item",external("showcase_commerce","retry_safe_cart"),{})],
 ]

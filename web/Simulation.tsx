@@ -327,6 +327,21 @@ export default function Simulation() {
           >
             Replay this configuration
           </button>
+          <button
+            className="outline"
+            onClick={() => {
+              const objectUrl = URL.createObjectURL(
+                new Blob([JSON.stringify(run, null, 2)], { type: 'application/json' }),
+              )
+              const link = document.createElement('a')
+              link.href = objectUrl
+              link.download = 'twiggy-scenario-' + run.id + '.json'
+              link.click()
+              setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+            }}
+          >
+            Export scenario report
+          </button>
         </article>
       )}
       {runs.length > 0 && (

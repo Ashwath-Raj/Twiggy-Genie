@@ -1,0 +1,30 @@
+[
+  {
+    "part": 2,
+    "id": "F05",
+    "feature": "Dietary and budget policy",
+    "start_seconds": 0,
+    "duration_seconds": 8.55
+  },
+  {
+    "part": 2,
+    "id": "F06",
+    "feature": "High-value confirmation",
+    "start_seconds": 8.55,
+    "duration_seconds": 7.75
+  },
+  {
+    "part": 2,
+    "id": "F07",
+    "feature": "Delivery estimates",
+    "start_seconds": 16.3,
+    "duration_seconds": 12.71
+  },
+  {
+    "part": 2,
+    "id": "F08",
+    "feature": "MCP interoperability",
+    "start_seconds": 29.01,
+    "duration_seconds": 21.71
+  }
+]

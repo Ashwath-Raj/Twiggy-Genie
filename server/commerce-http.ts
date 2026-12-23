@@ -1,10 +1,11 @@
 import type { Express } from 'express'
 import { z } from 'zod'
 import { getRestaurant, item, validate } from './catalogue.ts'
-import { cart, reorder, track } from './commerce.ts'
+import { cart, cartRequestKey, changeOnce, reorder, track } from './commerce.ts'
 import { orderEvents } from './order-audit.ts'
 import { effective } from './policy.ts'
-import { did, rid, fail } from './schema.ts'
+import { did, edit, rid, errorResult, fail } from './schema.ts'
+import { recordToolPolicy } from './control-runtime.ts'
 
 export function availability(uid: number, id: string) {
   const restaurant = getRestaurant(id)
@@ -14,9 +15,8 @@ export function availability(uid: number, id: string) {
     name: restaurant.name,
     city: restaurant.city,
     hours: restaurant.open_hours,
-    open: restaurant.is_open,
+    ...restaurant.availability,
     delivers_to_city: restaurant.city === city,
-    status_basis: 'simulator',
   }
 }
 
@@ -35,6 +35,19 @@ export function delivery(uid: number, dishId?: string) {
 }
 
 export function mountCommerce(app: Express) {
+  app.post('/api/cart/items', (req, res, next) => {
+    const key = req.get('Idempotency-Key')
+    if (key === undefined) return next()
+    try {
+      const result = changeOnce(res.locals.uid, edit.parse(req.body), cartRequestKey.parse(key))
+      if (!result.replayed) recordToolPolicy('add_to_cart', true, result.cart)
+      res.set('Idempotency-Replayed', String(result.replayed)).json(result.cart)
+    } catch (error) {
+      recordToolPolicy('add_to_cart', false, errorResult(error))
+      throw error
+    }
+  })
+
   app.get('/api/orders/:id/events', (req, res) => {
     const id = z.uuid().parse(req.params.id)
     const order = track(res.locals.uid, id)

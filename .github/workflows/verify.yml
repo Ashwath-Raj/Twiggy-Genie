@@ -31,6 +31,7 @@ jobs:
           /tmp/browser/bin/python tests/planning_browser.py
           /tmp/browser/bin/python tests/voice_browser.py
           /tmp/browser/bin/python tests/voice_hinglish.py
+          /tmp/browser/bin/python tests/local_coverage_browser.py
           node tests/independent-ranking.mjs
       - name: Check restart and rerun official cases
         run: |

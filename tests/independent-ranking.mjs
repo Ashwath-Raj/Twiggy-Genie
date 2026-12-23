@@ -1,6 +1,7 @@
 // Holdout authored from the Bengaluru menu without consulting retrieval vocabulary or ranker.
 import assert from 'node:assert/strict'
 import { writeFile } from 'node:fs/promises'
+import { rankingAt } from '../bench/ranking.ts'
 const cases = [
   ['filled potato flatbread', ['Aloo Paratha']],
   ['a sweet made from groundnuts and jaggery', ['Peanut Chikki']],
@@ -47,15 +48,26 @@ const results = []
 for (const [query, expected] of cases) {
   const { hits } = await post('discovery/search', { query, limit: 5 }, token)
   const families = hits.map((h) => h.family)
-  const pos = families.findIndex((f) => expected.some((e) => e.toLowerCase() === f.toLowerCase()))
-  results.push({ query, expected, returned: families, firstRelevant: pos < 0 ? null : pos + 1 })
+  const ranks = families.flatMap((f, i) =>
+    expected.some((e) => e.toLowerCase() === f.toLowerCase()) ? [i + 1] : [],
+  )
+  results.push({
+    query,
+    expected,
+    returned: families,
+    firstRelevant: ranks[0] ?? null,
+    ranking: rankingAt(ranks, expected.length, 5),
+  })
 }
 const mean = (fn) => Number((results.reduce((s, r) => s + fn(r), 0) / results.length).toFixed(4))
 const metrics = {
   queries: results.length,
   hitAt1: mean((r) => Number(r.firstRelevant === 1)),
   hitAt5: mean((r) => Number(!!r.firstRelevant)),
-  mrrAt5: mean((r) => (r.firstRelevant ? 1 / r.firstRelevant : 0)),
+  precisionAt5: mean((r) => r.ranking.precision),
+  recallAt5: mean((r) => r.ranking.recall),
+  mrrAt5: mean((r) => r.ranking.mrr),
+  ndcgAt5: mean((r) => r.ranking.ndcg),
 }
 console.log(metrics)
 if (process.argv[2])

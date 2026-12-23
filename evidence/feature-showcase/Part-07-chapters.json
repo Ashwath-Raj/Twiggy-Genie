@@ -1,0 +1,30 @@
+[
+  {
+    "part": 7,
+    "id": "F25",
+    "feature": "Order events and reordering",
+    "start_seconds": 0,
+    "duration_seconds": 12.0
+  },
+  {
+    "part": 7,
+    "id": "F26",
+    "feature": "Hindi and Hinglish speech",
+    "start_seconds": 12.0,
+    "duration_seconds": 16.15
+  },
+  {
+    "part": 7,
+    "id": "F27",
+    "feature": "Meal activity history",
+    "start_seconds": 28.15,
+    "duration_seconds": 8.15
+  },
+  {
+    "part": 7,
+    "id": "F28",
+    "feature": "Mobile ordering",
+    "start_seconds": 36.3,
+    "duration_seconds": 7.59
+  }
+]

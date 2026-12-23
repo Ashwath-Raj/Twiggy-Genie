@@ -1,0 +1,124 @@
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import express from 'express'
+import type { TurnEvidence } from '../server/bench-evidence.ts'
+import type { AddressInfo } from 'node:net'
+
+process.env.QUIET = '1'
+process.env.DB_PATH = ':memory:'
+const { makeApp } = await import('../server/app.ts')
+const { evaluation, authenticate } = await import('../server/auth.ts')
+const { run, one } = await import('../server/db.ts')
+const { evaluate, metrics, say } = await import('../bench/evaluate.ts')
+const { seed, samples } = await import('../server/seed.ts')
+const { archiveStatus, configureBenchArchive, closeBenchArchive } =
+  await import('../bench/archive.ts')
+const { readRecovery } = await import('../bench/extraction.ts')
+const { rankingAt } = await import('../bench/ranking.ts')
+
+seed()
+const gateway = express()
+let rejectOneRead = false
+gateway.post('/mcp', express.json({ limit: '24kb' }), (req, res, next) => {
+  const isRead =
+    req.body?.method === 'tools/call' && req.body?.params?.name === 'search_restaurants'
+  if (rejectOneRead && isRead) {
+    rejectOneRead = false
+    res.status(503).json({ error: 'Synthetic read outage' })
+  } else next()
+})
+gateway.use(makeApp())
+const server = gateway.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+const profile = { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 }
+const operator = evaluation(profile).token
+const customer = evaluation(profile).token
+run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + operator).uid)
+const storage = mkdtempSync(join(tmpdir(), 'twiggy-bench-'))
+after(async () => {
+  await closeBenchArchive()
+  server.closeAllConnections()
+  server.close()
+  rmSync(storage, { recursive: true, force: true })
+})
+
+async function json(path: string, token: string, body?: unknown) {
+  const res = await fetch(base + '/api/' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  return { status: res.status, body: await res.json() }
+}
+
+test('explicit fixture extraction, scoped semantic archive, immutable run pairing and replay', async () => {
+  const historical = await evaluate(base, [samples[0], samples[4]])
+  assert.equal(historical.metrics.violations, 0)
+  assert.equal(historical.metrics.extraction.correct, 4)
+  assert.equal(historical.metrics.extraction.labels, 4)
+  assert.equal(historical.metrics.recovery.rate, null)
+  assert.equal(historical.records[0].turns[0].applied.city, 'Bengaluru')
+  assert.ok(historical.records[0].turns[0].operations.some((step) => step.stage === 'policy'))
+  assert.ok(historical.records[0].turns[0].operations.some((step) => step.stage === 'discovery'))
+  assert.ok(historical.records[0].receipts.after > 0)
+  assert.doesNotMatch(JSON.stringify(historical), /action_id|confirmation_id|Bearer |password/)
+  // A run predating archive configuration is migrated on startup or first read.
+  configureBenchArchive(join(storage, 'journal.sqlite'))
+  const archived = await json('bench/archive/' + historical.id, customer)
+  assert.deepEqual(archived.body, { engine: 'PostgreSQL (PGlite)', durable: true, cases: 2 })
+  assert.ok(readdirSync(join(storage, 'journal.sqlite.bench-postgres')).includes('base'))
+  const query = { runId: historical.id, query: 'office budget approval limit' }
+  assert.equal((await json('bench/similar', customer, query)).status, 403)
+  const matches = await json('bench/similar', operator, query)
+  assert.equal(matches.body.engine, 'pgvector')
+  assert.deepEqual(
+    matches.body.rows.map((r: { id: number }) => r.id),
+    [5],
+  )
+  assert.ok(Number.isFinite(matches.body.rows[0].similarity))
+  const replay = await json('bench/replay', operator, { runId: historical.id, id: 5 })
+  assert.equal(replay.status, 200)
+  const compare = await json(
+    'bench/comparison/' + replay.body.id + '?baseline=' + historical.id,
+    customer,
+  )
+  assert.equal(compare.body.paired, 1)
+  assert.equal(
+    compare.body.deltas.find((d: { label: string }) => d.label === 'Scenario success rate').change,
+    0,
+  )
+  assert.notEqual(historical.id, replay.body.id)
+  assert.equal(one<{ n: number }>('SELECT COUNT(*) n FROM cases WHERE run=?', historical.id)?.n, 2)
+  await closeBenchArchive()
+  assert.equal((await archiveStatus(historical.id)).durable, true)
+  assert.equal((await json('bench/similar', operator, query)).body.rows[0].id, 5)
+})
+
+test('ranking metrics have correct denominators and empty evaluations are unmeasured', () => {
+  assert.deepEqual(readRecovery([]), { attempts: 0, recovered: 0 })
+  assert.equal(metrics([]).recovery.rate, null)
+  const ranking = rankingAt([2, 4, 7], 4, 5)
+  assert.equal(ranking.precision, 2 / 5)
+  assert.equal(ranking.recall, 2 / 4)
+  assert.equal(ranking.mrr, 1 / 2)
+  assert.ok(ranking.ndcg! > 0 && ranking.ndcg! < 1)
+})
+
+test('one controlled MCP read outage is recovered and reported separately from task success', async () => {
+  const turns: TurnEvidence[] = []
+  rejectOneRead = true
+  const reply = await say(base, customer, 'Find a dosa', (evidence) => turns.push(evidence))
+  assert.equal(reply.kind, 'results')
+  assert.equal(rejectOneRead, false)
+  assert.deepEqual(readRecovery(turns), { attempts: 1, recovered: 1 })
+  assert.ok(
+    turns[0].operations.some(
+      (step) => step.stage === 'transport' && step.details.outcome === 'unavailable',
+    ),
+  )
+})

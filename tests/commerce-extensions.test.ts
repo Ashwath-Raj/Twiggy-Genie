@@ -14,7 +14,7 @@ delete process.env.OPENAI_API_KEY
 
 const { seed } = await import('../server/seed.ts')
 const { makeApp } = await import('../server/app.ts')
-const { run } = await import('../server/db.ts')
+const { one, run } = await import('../server/db.ts')
 const { authenticate, evaluation } = await import('../server/auth.ts')
 const { transition } = await import('../server/commerce.ts')
 const { setRestaurantSimulation } = await import('../server/simulation-events.ts')
@@ -195,4 +195,114 @@ test('delivery ranges expose current inputs and reorder uses current prices and 
   const history = await result(token, 'orders')
   assert.equal(history.length, 1)
   assert.equal(history[0].total, o.total)
+})
+
+test('positive operating-hours checks use India time and model overnight and all-day service', async () => {
+  const { withinListedHours } = await import('../server/opening-hours.ts')
+  const midnight = Date.UTC(2026, 0, 1, 18, 30)
+  assert.equal(withinListedHours('18:00-02:00', midnight - 60_000), true)
+  assert.equal(withinListedHours('18:00-02:00', midnight), true)
+  assert.equal(withinListedHours('18:00-02:00', midnight + 119 * 60_000), true)
+  assert.equal(withinListedHours('18:00-02:00', midnight + 120 * 60_000), false)
+  assert.equal(withinListedHours('00:00-24:00', midnight), true)
+  assert.equal(withinListedHours('12:00-12:00', midnight), null)
+  assert.equal(withinListedHours('28:00-02:00', midnight), null)
+
+  const token = user()
+  const d = await firstDish(token)
+  const path = 'operations/' + d.restaurant_id
+  const op = user()
+  run(
+    'INSERT INTO restaurant_operators VALUES(?,?)',
+    authenticate('Bearer ' + op).uid,
+    d.restaurant_id,
+  )
+  assert.equal(
+    (await api(op, path, { open_hours: '28:00-29:00', enforce_hours: true }, 'PATCH')).status,
+    400,
+  )
+  const now = (Math.floor(Date.now() / 60_000) + 330) % 1440
+  const fmt = (n: number) => {
+    const m = n % 1440
+    return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
+  }
+  const hours = fmt(now + 30) + '-' + fmt(now + 60)
+  await result(op, path, { open_hours: hours, enforce_hours: false }, 'PATCH')
+  let a = await result(token, 'restaurants/' + d.restaurant_id + '/availability')
+  assert.equal(a.open, true)
+  assert.equal(a.listed_hours_open, false)
+  assert.equal(a.status_basis, 'simulator')
+  await result(token, 'cart/items', { dish_id: d.id })
+  const preview = await result(token, 'orders/preview', {})
+  await result(op, path, { enforce_hours: true }, 'PATCH')
+  a = await result(token, 'restaurants/' + d.restaurant_id + '/availability')
+  assert.deepEqual([a.open, a.accepts_orders, a.reason], [false, true, 'outside_hours'])
+  assert.equal((await api(token, 'orders/preview', {})).status, 409)
+  await result(op, path, { enforce_hours: false }, 'PATCH')
+  assert.equal(
+    (await api(token, 'orders', { confirmation_id: preview.confirmation_id })).status,
+    409,
+  )
+  assert.equal((await result(token, 'orders')).length, 0)
+  await result(
+    op,
+    path,
+    { open_hours: '00:00-24:00', is_open: false, enforce_hours: true },
+    'PATCH',
+  )
+  a = await result(token, 'restaurants/' + d.restaurant_id + '/availability')
+  assert.deepEqual([a.open, a.listed_hours_open, a.reason], [false, true, 'paused'])
+  await result(
+    op,
+    path,
+    { is_open: true, open_hours: '10:00-23:00', enforce_hours: false },
+    'PATCH',
+  )
+})
+
+test('request-key replay is per-account and keeps relative quantities and cart version stable', async () => {
+  const token = user(),
+    other = user()
+  const d = await firstDish(token)
+  const key = 'test-demo-add-once'
+  const mutate = (bearer: string, quantity: number) =>
+    fetch(base + '/api/cart/items', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + bearer,
+        'content-type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      body: JSON.stringify({ dish_id: d.id, quantity }),
+    })
+  const first = await mutate(token, 1)
+  assert.equal(first.status, 200)
+  const original = await first.json()
+  const retry = await mutate(token, 1)
+  assert.equal(retry.status, 200)
+  assert.equal(retry.headers.get('Idempotency-Replayed'), 'true')
+  assert.deepEqual(await retry.json(), original)
+  assert.equal((await mutate(token, 2)).status, 409)
+  assert.equal((await mutate(other, 2)).status, 200)
+  assert.equal((await result(other, 'cart')).items[0].quantity, 2)
+  const latest = await result(token, 'cart')
+  assert.equal(latest.version, original.version)
+  assert.equal(latest.items[0].quantity, 1)
+})
+
+test('reversing a catalogue update cannot resurrect a checkout preview', async () => {
+  const token = user()
+  const d = await firstDish(token)
+  const saved = one<{ body: string }>('SELECT body FROM dishes WHERE id=?', d.id)!.body
+  await result(token, 'cart/items', { dish_id: d.id })
+  const before = await result(token, 'orders/preview', {})
+  run("UPDATE dishes SET body=json_set(body,'$.price',?) WHERE id=?", d.price + 1, d.id)
+  run('UPDATE dishes SET body=? WHERE id=?', saved, d.id)
+  const stale = await api(token, 'orders', { confirmation_id: before.confirmation_id })
+  assert.equal(stale.status, 409)
+  assert.equal((await stale.json()).error.code, 'INVALID_CONFIRMATION')
+  const refreshed = await result(token, 'orders/preview', {})
+  assert.equal(refreshed.total, before.total)
+  const placed = await result(token, 'orders', { confirmation_id: refreshed.confirmation_id })
+  assert.equal(placed.total, before.total)
 })

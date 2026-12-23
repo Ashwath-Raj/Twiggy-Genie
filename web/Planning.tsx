@@ -329,7 +329,7 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
   )
 }
 type ReminderData = {
-  settings: { enabled: boolean; quietStart: number; quietEnd: number }
+  settings: { enabled: boolean; quietStart: number; quietEnd: number; browserAlerts?: boolean }
   reminders: {
     id: string
     dish: string
@@ -355,16 +355,27 @@ function Reminders({ run, report, version, onCartReady }: SectionProps) {
         key={JSON.stringify(p)}
         onSubmit={(e) => {
           const f = formValues(e)
+          const wantsAlerts = f.has('browserAlerts')
+          const permission =
+            wantsAlerts && typeof Notification !== 'undefined'
+              ? Notification.permission === 'default'
+                ? Notification.requestPermission()
+                : Promise.resolve(Notification.permission)
+              : Promise.resolve('denied')
           run(async () => {
+            const browserAlerts = wantsAlerts && (await permission) === 'granted'
             await api(
               'reminders/settings',
               {
                 enabled: f.has('enabled'),
+                browserAlerts,
                 quietStart: Number(f.get('start')),
                 quietEnd: Number(f.get('end')),
               },
               'PUT',
             )
+            if (wantsAlerts && !browserAlerts)
+              report('Browser permission is off. Due reminders can still show in Twiggy Genie.')
           })
         }}
       >
@@ -387,6 +398,15 @@ function Reminders({ run, report, version, onCartReady }: SectionProps) {
             </label>
           ))}
         </div>
+        {typeof Notification !== 'undefined' && (
+          <label>
+            <input type="checkbox" name="browserAlerts" defaultChecked={p.browserAlerts} />
+            Browser alerts while Twiggy Genie is open
+          </label>
+        )}
+        {p.enabled && p.browserAlerts && (
+          <p role="status">Browser alerts are enabled for this account.</p>
+        )}
         <small>Choose the same start and end to allow reminders at any hour.</small>
         <button className="outline">Save reminder preferences</button>
       </form>
@@ -401,7 +421,7 @@ function Reminders({ run, report, version, onCartReady }: SectionProps) {
           Schedule current cart · {money(basket.total)}
         </button>
       )}
-      {!!orders?.filter((o) => o.status !== 'CANCELLED').length && (
+      {!!orders?.filter((o) => !['CANCELLED', 'REJECTED'].includes(o.status)).length && (
         <form
           className="row"
           onSubmit={(e) => {
@@ -419,7 +439,7 @@ function Reminders({ run, report, version, onCartReady }: SectionProps) {
             Previous order
             <select name="receipt">
               {orders
-                .filter((o) => o.status !== 'CANCELLED')
+                .filter((o) => !['CANCELLED', 'REJECTED'].includes(o.status))
                 .map((o) => (
                   <option key={o.order_id} value={o.order_id}>
                     {dateTime(o.created)} · {o.items[0]?.restaurant} · {money(o.total)}
@@ -759,6 +779,11 @@ type Spend = {
   previous: number
   change: number
   forecast: number
+  personalTotal: number
+  personalForecast: number
+  target: number | null
+  remaining: number | null
+  forecastOver: number | null
   orders: number
   average: number
   restaurants: { name: string; amount: number }[]
@@ -767,7 +792,7 @@ type Spend = {
   allocations: { order_id: string; created: number; amount: number }[]
   contributionTotal: number
 }
-function Spending({ report, version }: SectionProps) {
+function Spending({ run, report, version }: SectionProps) {
   const [period, setPeriod] = useState('week'),
     [date, setDate] = useState(today())
   const s = useLoad<Spend>(
@@ -800,7 +825,51 @@ function Spending({ report, version }: SectionProps) {
             {s.orders} {s.orders === 1 ? 'order' : 'orders'} · {money(s.average)} average per order
             · {money(s.previous)} in the preceding {s.period}
           </p>
-          <p>Projected period spend at the current daily pace: {money(s.forecast)}.</p>
+          <section className="stack">
+            <h4>Personal spending target</h4>
+            <p>
+              Personal share {money(s.personalTotal)} · Projected at current pace{' '}
+              {money(s.personalForecast)}
+            </p>
+            {s.remaining !== null && (
+              <strong>
+                {s.remaining < 0
+                  ? money(-s.remaining) + ' over target'
+                  : money(s.remaining) + ' left in target'}
+              </strong>
+            )}
+            {!!s.forecastOver && (
+              <small>Projected to go {money(s.forecastOver)} over target.</small>
+            )}
+            <form
+              className="row"
+              key={period + ':' + s.target}
+              onSubmit={(e) => {
+                const f = formValues(e)
+                const amount = read(f, 'target')
+                run(() =>
+                  api(
+                    'spending/targets',
+                    { period, target: amount ? Number(amount) : null },
+                    'PUT',
+                  ),
+                )
+              }}
+            >
+              <label>
+                {period === 'week' ? 'Weekly' : 'Monthly'} target (₹)
+                <input
+                  name="target"
+                  type="number"
+                  min="1"
+                  max="1000000"
+                  defaultValue={s.target ?? ''}
+                />
+              </label>
+              <button className="outline">Save spending target</button>
+              <small>Clear the amount to remove your target.</small>
+            </form>
+          </section>
           {[
             ['By restaurant', s.restaurants],
             ['By cuisine', s.cuisines],

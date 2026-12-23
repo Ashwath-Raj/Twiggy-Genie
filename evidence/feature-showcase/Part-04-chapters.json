@@ -1,0 +1,30 @@
+[
+  {
+    "part": 4,
+    "id": "F13",
+    "feature": "Preference memory",
+    "start_seconds": 0,
+    "duration_seconds": 14.11
+  },
+  {
+    "part": 4,
+    "id": "F14",
+    "feature": "Meal planning",
+    "start_seconds": 14.11,
+    "duration_seconds": 8.63
+  },
+  {
+    "part": 4,
+    "id": "F15",
+    "feature": "Scheduled meal drafts",
+    "start_seconds": 22.74,
+    "duration_seconds": 11.27
+  },
+  {
+    "part": 4,
+    "id": "F16",
+    "feature": "Shared group ordering",
+    "start_seconds": 34.01,
+    "duration_seconds": 17.79
+  }
+]

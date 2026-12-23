@@ -1,0 +1,268 @@
+[
+  {
+    "file": "Twiggy-Genie-Part-01.mp4",
+    "seconds": 37.39,
+    "sha256": "d77294f36580b642262bf6eb89429eb710bd308a315bb70a6291cb15b313d42b",
+    "chapters": [
+      {
+        "part": 1,
+        "id": "F01",
+        "feature": "Account and dietary profile",
+        "start_seconds": 0,
+        "duration_seconds": 9.67
+      },
+      {
+        "part": 1,
+        "id": "F02",
+        "feature": "Catalogue and menus",
+        "start_seconds": 9.67,
+        "duration_seconds": 7.27
+      },
+      {
+        "part": 1,
+        "id": "F03",
+        "feature": "Conversation and cart edits",
+        "start_seconds": 16.94,
+        "duration_seconds": 10.59
+      },
+      {
+        "part": 1,
+        "id": "F04",
+        "feature": "Checkout and live orders",
+        "start_seconds": 27.53,
+        "duration_seconds": 9.83
+      }
+    ]
+  },
+  {
+    "file": "Twiggy-Genie-Part-02.mp4",
+    "seconds": 50.74,
+    "sha256": "67acafb50dd66a209193dbb965b439f873ec8a55e3b0d1c3beeb6fae97dffa61",
+    "chapters": [
+      {
+        "part": 2,
+        "id": "F05",
+        "feature": "Dietary and budget policy",
+        "start_seconds": 0,
+        "duration_seconds": 8.55
+      },
+      {
+        "part": 2,
+        "id": "F06",
+        "feature": "High-value confirmation",
+        "start_seconds": 8.55,
+        "duration_seconds": 7.75
+      },
+      {
+        "part": 2,
+        "id": "F07",
+        "feature": "Delivery estimates",
+        "start_seconds": 16.3,
+        "duration_seconds": 12.71
+      },
+      {
+        "part": 2,
+        "id": "F08",
+        "feature": "MCP interoperability",
+        "start_seconds": 29.01,
+        "duration_seconds": 21.71
+      }
+    ]
+  },
+  {
+    "file": "Twiggy-Genie-Part-03.mp4",
+    "seconds": 40.92,
+    "sha256": "1458d641189bd4195ea5cf5591909fe928fbfe7b65244fbc2b324a85ad96c7f3",
+    "chapters": [
+      {
+        "part": 3,
+        "id": "F09",
+        "feature": "Hybrid retrieval and food graph",
+        "start_seconds": 0,
+        "duration_seconds": 7.0
+      },
+      {
+        "part": 3,
+        "id": "F10",
+        "feature": "Multilingual menu screenshots",
+        "start_seconds": 7.0,
+        "duration_seconds": 8.27
+      },
+      {
+        "part": 3,
+        "id": "F11",
+        "feature": "Food photo discovery",
+        "start_seconds": 15.27,
+        "duration_seconds": 10.88
+      },
+      {
+        "part": 3,
+        "id": "F12",
+        "feature": "Context-aware recommendations",
+        "start_seconds": 26.15,
+        "duration_seconds": 14.75
+      }
+    ]
+  },
+  {
+    "file": "Twiggy-Genie-Part-04.mp4",
+    "seconds": 51.82,
+    "sha256": "36a918142f10df33b64c32674bb68f98cfdef44a3a31e635ae73dced78d091b6",
+    "chapters": [
+      {
+        "part": 4,
+        "id": "F13",
+        "feature": "Preference memory",
+        "start_seconds": 0,
+        "duration_seconds": 14.11
+      },
+      {
+        "part": 4,
+        "id": "F14",
+        "feature": "Meal planning",
+        "start_seconds": 14.11,
+        "duration_seconds": 8.63
+      },
+      {
+        "part": 4,
+        "id": "F15",
+        "feature": "Scheduled meal drafts",
+        "start_seconds": 22.74,
+        "duration_seconds": 11.27
+      },
+      {
+        "part": 4,
+        "id": "F16",
+        "feature": "Shared group ordering",
+        "start_seconds": 34.01,
+        "duration_seconds": 17.79
+      }
+    ]
+  },
+  {
+    "file": "Twiggy-Genie-Part-05.mp4",
+    "seconds": 75.03999999999999,
+    "sha256": "1d09e47e5dd3334ec913c4b61b8f9ad646972e5bb70973c1eb03c66d53b317f7",
+    "chapters": [
+      {
+        "part": 5,
+        "id": "F17",
+        "feature": "Spending insights",
+        "start_seconds": 0,
+        "duration_seconds": 7.92
+      },
+      {
+        "part": 5,
+        "id": "F18",
+        "feature": "Voice interaction",
+        "start_seconds": 7.92,
+        "duration_seconds": 33.51
+      },
+      {
+        "part": 5,
+        "id": "F19",
+        "feature": "Genie Bench",
+        "start_seconds": 41.43,
+        "duration_seconds": 23.92
+      },
+      {
+        "part": 5,
+        "id": "F20",
+        "feature": "Control Room",
+        "start_seconds": 65.35,
+        "duration_seconds": 9.67
+      }
+    ]
+  },
+  {
+    "file": "Twiggy-Genie-Part-06.mp4",
+    "seconds": 41.92,
+    "sha256": "f04b8bb436b4d30a64422e5f0113f9a925d648abe4afe9dd35606642cfd01f14",
+    "chapters": [
+      {
+        "part": 6,
+        "id": "F21",
+        "feature": "Restaurant operations",
+        "start_seconds": 0,
+        "duration_seconds": 7.23
+      },
+      {
+        "part": 6,
+        "id": "F22",
+        "feature": "Commerce simulator",
+        "start_seconds": 7.23,
+        "duration_seconds": 11.92
+      },
+      {
+        "part": 6,
+        "id": "F23",
+        "feature": "Digital twin",
+        "start_seconds": 19.15,
+        "duration_seconds": 15.04
+      },
+      {
+        "part": 6,
+        "id": "F24",
+        "feature": "Model and prompt experiments",
+        "start_seconds": 34.19,
+        "duration_seconds": 7.71
+      }
+    ]
+  },
+  {
+    "file": "Twiggy-Genie-Part-07.mp4",
+    "seconds": 43.91,
+    "sha256": "04348538f2e6f40f430e496b868f491c8abcb8c2e73b3569b2a9c5b4a8e67cee",
+    "chapters": [
+      {
+        "part": 7,
+        "id": "F25",
+        "feature": "Order events and reordering",
+        "start_seconds": 0,
+        "duration_seconds": 12.0
+      },
+      {
+        "part": 7,
+        "id": "F26",
+        "feature": "Hindi and Hinglish speech",
+        "start_seconds": 12.0,
+        "duration_seconds": 16.15
+      },
+      {
+        "part": 7,
+        "id": "F27",
+        "feature": "Meal activity history",
+        "start_seconds": 28.15,
+        "duration_seconds": 8.15
+      },
+      {
+        "part": 7,
+        "id": "F28",
+        "feature": "Mobile ordering",
+        "start_seconds": 36.3,
+        "duration_seconds": 7.59
+      }
+    ]
+  },
+  {
+    "file": "Twiggy-Genie-Part-08.mp4",
+    "seconds": 24.36,
+    "sha256": "deaf60e0621cc1a0f75c32a216e8effee1ae5eb4680cf858eb9f39f8f5632605",
+    "chapters": [
+      {
+        "part": 8,
+        "id": "F29",
+        "feature": "Restaurant operating hours",
+        "start_seconds": 0,
+        "duration_seconds": 11.23
+      },
+      {
+        "part": 8,
+        "id": "F30",
+        "feature": "Retry-safe cart update",
+        "start_seconds": 11.23,
+        "duration_seconds": 13.11
+      }
+    ]
+  }
+]

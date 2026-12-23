@@ -54,6 +54,8 @@ export const familyName = (name: string) => name.split(' (')[0].trim()
 // Canonical terms plus aliases across Hindi, Tamil, Kannada, Telugu, Bengali and Romanization.
 export const vocabulary: Record<string, string[]> = {
   dosa: ['dosai', 'dosey', 'दोसा', 'डोसा', 'தோசை', 'ದೋಸೆ', 'దోసె'],
+  masala: ['मसाला', 'மசாலா', 'ಮಸಾಲಾ', 'మసాలా', 'মসলা'],
+  sambar: ['sambhar', 'sambaar', 'सांभर', 'सांबर', 'சாம்பார்', 'ಸಾಂಬಾರ್', 'సాంబారు', 'সাম্বার'],
   idli: ['idly', 'इडली', 'இட்லி', 'ಇಡ್ಲಿ', 'ఇడ్లీ'],
   biryani: ['biriyani', 'briyani', 'बिरयानी', 'बिरियानी', 'பிரியாணி', 'ಬಿರಿಯಾನಿ', 'బిర్యానీ', 'বিরিয়ানি'],
   paneer: ['panir', 'पनीर', 'பனீர்', 'ಪನೀರ್', 'పనీర్', 'পনির', 'cottage cheese'],

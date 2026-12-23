@@ -1,4 +1,5 @@
 import { estimate, hasSavedAddress } from './delivery-estimates.ts'
+import { serviceStatus } from './opening-hours.ts'
 import { restaurantSimulation } from './simulation-events.ts'
 import { memory } from './memory.ts'
 export { memory } from './memory.ts'
@@ -17,7 +18,7 @@ export function distance(r: Restaurant, p: Profile) {
 }
 export function decorate(
   d: Dish,
-  r: Restaurant,
+  r: LiveRestaurant,
   p: Profile,
   available: boolean,
   adjustments = restaurantSimulation(r.id),
@@ -30,6 +31,7 @@ export function decorate(
     cuisine: r.cuisine,
     city: r.city,
     is_open: r.is_open,
+    closed_reason: r.availability.reason,
     available,
     km,
     eta: etaDetail.minutes,
@@ -37,10 +39,17 @@ export function decorate(
   }
 }
 export type Item = ReturnType<typeof decorate>
-export function getRestaurant(id: string): Restaurant {
+export function getRestaurantConfig(id: string): Restaurant {
   const row = one<{ body: string }>('SELECT body FROM restaurants WHERE id=?', id)
   return row ? JSON.parse(row.body) : fail('NOT_FOUND', 'Restaurant not found.', 404)
 }
+function withAvailability(r: Restaurant, now = Date.now()) {
+  const availability = serviceStatus(r, now)
+  return { ...r, is_open: availability.open, availability }
+}
+export type LiveRestaurant = ReturnType<typeof withAvailability>
+export const getRestaurant = (id: string) => withAvailability(getRestaurantConfig(id))
+
 export function item(id: string, p: Profile) {
   const row = one<{ body: string; available: number }>(
     'SELECT body,available FROM dishes WHERE id=?',
@@ -51,7 +60,13 @@ export function item(id: string, p: Profile) {
   return decorate(d, getRestaurant(d.restaurant_id), p, !!row.available)
 }
 export function validate(d: Item, p: Profile) {
-  if (!d.is_open) fail('CLOSED', 'This restaurant is closed. Pick an open restaurant.')
+  if (!d.is_open)
+    fail(
+      'CLOSED',
+      d.closed_reason === 'outside_hours'
+        ? 'This restaurant is outside its listed hours. Pick an open restaurant.'
+        : 'This restaurant is closed. Pick an open restaurant.',
+    )
   if (!d.available) fail('UNAVAILABLE', 'This dish is unavailable. Please pick another.')
   if (p.city !== d.city) fail('CITY', 'Change your delivery city first.')
   const reason = exclusion(d, p)
@@ -60,12 +75,13 @@ export function validate(d: Item, p: Profile) {
 export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
   const p = effective(uid),
     m = memory(uid)
+  const now = Date.now()
   const rs = f.restaurant_id
-    ? [getRestaurant(f.restaurant_id)]
+    ? [withAvailability(getRestaurantConfig(f.restaurant_id), now)]
     : all<{ body: string }>('SELECT body FROM restaurants WHERE city=?', f.city ?? p.city).map(
-        (row) => JSON.parse(row.body) as Restaurant,
+        (row) => withAvailability(JSON.parse(row.body), now),
       )
-  const restaurants: (Restaurant & { eta: number | null; matches: number })[] = [],
+  const restaurants: (LiveRestaurant & { eta: number | null; matches: number })[] = [],
     found: (Item & { score: number })[] = []
   const words = (f.query ?? '').toLowerCase().split(/\s+/)
   const excluded = new Set<string>()

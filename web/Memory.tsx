@@ -59,6 +59,7 @@ export default function Memory() {
                   <option value="cuisine">Cuisine</option>
                   <option value="spice">Spice level</option>
                   <option value="typical">Typical total</option>
+                  <option value="price_range">Preferred price range</option>
                 </select>
               </label>
               <label>
@@ -71,7 +72,8 @@ export default function Memory() {
                 />
               </label>
               <small>
-                Use a catalogue name, a spice level from 0 to 5, or a total in whole rupees.
+                Use a catalogue name, a spice level from 0 to 5, a total in rupees or a range like
+                200–350.
               </small>
               <button className="outline" disabled={busy}>
                 Save preference
@@ -82,11 +84,15 @@ export default function Memory() {
           {model.facts.map((f) => (
             <article className="order stack" key={f.key}>
               <strong>
-                {f.kind} · {f.value}
+                {f.kind === 'price_range' ? 'Preferred price range' : f.kind} ·{' '}
+                {f.kind === 'price_range' ? '₹' : ''}
+                {f.value}
               </strong>
               <small>
                 {f.source === 'user'
-                  ? 'Explicit preference'
+                  ? f.origin === 'chat'
+                    ? 'Explicit preference · saved from chat'
+                    : 'Explicit preference'
                   : 'Inferred from ' +
                     f.orderIds.length +
                     ' order(s) · confidence ' +

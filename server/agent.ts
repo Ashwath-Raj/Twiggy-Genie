@@ -1,3 +1,5 @@
+import { evaluationEvidence } from './bench-evidence.ts'
+import { addMemory, preferenceRequest } from './memory.ts'
 import { recommend, recommendRequest } from './recommendations.ts'
 import { rememberEpisode } from './episodes.ts'
 import { planningChat, planCreationPattern, type PlanningTab } from './planning-chat.ts'
@@ -52,10 +54,18 @@ const state = (uid: number): State =>
   )
 export const turns = (uid: number) => state(uid).turns
 export function reset(uid: number) {
+  if (active.has(uid)) fail('BUSY', 'Wait for the active reply before clearing the conversation.')
   tx(() => {
     run('DELETE FROM dialogue WHERE uid=?', uid)
     changed(uid)
   })
+}
+function prefText(kind: string, value: string) {
+  return kind === 'price_range'
+    ? 'Saved ₹' +
+        value +
+        ' as your preferred range for recommendations. Checkout still uses your order limit.'
+    : 'Saved ' + value + ' as your favourite ' + kind + '.'
 }
 type Send = (event: string, value: unknown) => void
 const active = new Set<number>()
@@ -87,7 +97,8 @@ export async function chat(req: Request, res: Response) {
           .toLowerCase()
           .replace(/[?.!]$/, ''),
       )
-    const input = declaration(planningOnly ? '' : text)
+    const preference = preferenceRequest(text)
+    const input = declaration(planningOnly || preference ? '' : text)
     const beforeLimits = restrictions(uid)
     const limits = input.declared ? tighten(uid, input.restrictions) : beforeLimits
     const prior = {
@@ -101,7 +112,11 @@ export async function chat(req: Request, res: Response) {
       policyChanged: JSON.stringify(beforeLimits) !== JSON.stringify(limits),
     })
     const intentStart = performance.now()
-    const plan = await interpret(text, prior, workflow.variant)
+    const plan = await interpret(
+      preference ? '' : text,
+      prior,
+      preference ? 'catalogue' : workflow.variant,
+    )
     if (plan.modelMs)
       workflow.step('model', 'search-hints', plan.modelMs, {
         tokens: plan.tokens,
@@ -140,6 +155,9 @@ export async function chat(req: Request, res: Response) {
         if (!['search_restaurants', 'get_menu', 'view_cart', 'track_order'].includes(tool))
           throw error
         r = await invoke()
+        workflow.step('transport', tool, performance.now() - start, {
+          outcome: r.isError ? 'retry-rejected' : 'recovered',
+        })
       }
       const body = r.structuredContent as
         | {
@@ -200,6 +218,14 @@ export async function chat(req: Request, res: Response) {
       const { intent, f, ordinal, count, unknown, named, query, mild } = plan
       const ask = (text: string) => ({ kind: 'clarify' as const, text })
       const refuse = (text: string) => ({ kind: 'refuse' as const, text })
+      if (preference) {
+        const start = performance.now()
+        const fact = addMemory(uid, preference, 'chat')
+        workflow.step('memory', 'save-explicit-preference', performance.now() - start, {
+          outcome: 'saved',
+        })
+        return { kind: 'results', text: prefText(fact.kind, fact.value) }
+      }
       const matches = (a?: { id: string; session: string }) =>
         !!(action_id && a && a.session === session && a.id === hash(action_id))
       const pending = matches(s.approval) ? s.approval : undefined,
@@ -310,7 +336,7 @@ export async function chat(req: Request, res: Response) {
         })
         workflow.remaining()
         workflow.step('discovery', 'context recommendations', performance.now() - started, {
-          candidates: recommendations.picks.map(pick=>pick.dish.id),
+          candidates: recommendations.picks.map((pick) => pick.dish.id),
         })
         if (!recommendations.picks.length)
           return refuse('No suggestions fit your current preferences and budget.')
@@ -722,6 +748,11 @@ export async function chat(req: Request, res: Response) {
       run('INSERT OR REPLACE INTO dialogue VALUES(?,?)', uid, JSON.stringify(s))
       workflow.step('database', 'save-dialogue', performance.now() - persistStart)
       workflow.finish(output.kind, failure)
+      if (req.get('X-Genie-Evaluation') === '1')
+        send(
+          'evaluation',
+          evaluationEvidence(workflow.id, plan, input.restrictions, p),
+        )
       for (const delta of reply.text.match(/\S+\s*/g) ?? []) {
         send('delta', delta)
         await new Promise((resolve) => setTimeout(resolve, 8))

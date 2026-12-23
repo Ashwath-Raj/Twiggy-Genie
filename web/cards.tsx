@@ -61,7 +61,7 @@ export function Modal({
   )
 }
 export function Veg({ item: d }: { item: Item }) {
-  return <i title={d.veg_type} aria-label={d.veg_type} className={'veg ' + d.veg_type} />
+  return <i role="img" title={d.veg_type} aria-label={d.veg_type} className={'veg ' + d.veg_type} />
 }
 export function Rating({ value }: { value: number }) {
   return (
@@ -100,6 +100,7 @@ export function Stepper({
   ) : (
     <button
       className="add"
+      aria-label={'Add ' + item.name}
       disabled={!item.is_open || !item.available}
       onClick={() => edit(item, 1)}
     >

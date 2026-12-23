@@ -11,3 +11,7 @@
 | Handoff | Use the revision-labelled source bundle and Docker archive, the approved SkyDive report and the walkthrough listed in the adjacent manifest. The walkthrough is historical demonstration footage. SD-04 is evidenced by the current candidate’s screenshots and persisted-order checks. |
 
 These checks cover the named release material. Local working databases, tool caches, obsolete Docker exports and historical audit ZIPs are outside the submission set. OCR and pattern scanners can miss unfamiliar credential formats. No credential was presented to a live service to test its validity.
+
+## Full feature audit media · 23 December 2026
+
+The [updated showcase](evidence/feature-showcase/README.md) uses disposable accounts and simulated orders. All eight MP4s decoded end to end, their 30 chapters matched the manifest, the checkout audio was present, and the local ZIP passed its integrity check. OCR screened 90 title and workflow samples with no credential-shaped matches. This sampling does not substitute for a final independent review of all submitted media and artifacts. The staged source scan had no findings. Five historical matches were independently checked against four public model-file checksum entries and the previous source-file build checksum. [Audit evidence](evidence/feature-audit/verification.json)

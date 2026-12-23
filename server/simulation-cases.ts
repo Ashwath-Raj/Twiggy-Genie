@@ -1,6 +1,7 @@
 export const simulationCases = {
   delivery: 'Preparation and delivery delays',
   closure: 'Restaurant closes after review',
+  hours: 'Closing time passes during checkout',
   depletion: 'Stock runs out after review',
   repricing: 'Price changes after review',
   expiry: 'Review expires before confirmation',

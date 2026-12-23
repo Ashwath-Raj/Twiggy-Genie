@@ -6,7 +6,7 @@ import { verifyGroupCheckout, recordGroupOrder } from './groups.ts'
 import { changed, effective, restrictions } from './policy.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { all, run, one, user, tx, log, random, hash } from './db.ts'
+import { all, db, run, one, user, tx, log, random, hash } from './db.ts'
 import { item, validate } from './catalogue.ts'
 import { edit, fail, type Profile } from './schema.ts'
 const version = (uid: number) =>
@@ -114,13 +114,52 @@ export function changeInTx(uid: number, input: z.infer<typeof edit>) {
     fail('BUDGET', 'The new total would exceed ₹' + max_total + '.')
   return c
 }
+function applyChange(uid: number, input: z.infer<typeof edit>) {
+  let result = changeInTx(uid, input)
+  for (const extra of input.also ?? [])
+    result = changeInTx(uid, { ...extra, mode: 'add', max_total: input.max_total })
+  return result
+}
 export const change = (uid: number, input: z.infer<typeof edit>) =>
-  tx(() => {
-    let result = changeInTx(uid, input)
-    for (const extra of input.also ?? [])
-      result = changeInTx(uid, { ...extra, mode: 'add', max_total: input.max_total })
-    return result
+  tx(() => applyChange(uid, input))
+
+db.exec(`
+  CREATE TABLE IF NOT EXISTS cart_requests (
+    uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    key_hash TEXT NOT NULL,
+    body_hash TEXT NOT NULL,
+    expires INTEGER NOT NULL,
+    PRIMARY KEY(uid,key_hash)
+  );
+  CREATE INDEX IF NOT EXISTS cart_request_expiry ON cart_requests(expires);
+`)
+const requestLifetime = 24 * 60 * 60 * 1000
+export const cartRequestKey = z.string().regex(/^[A-Za-z0-9._-]{8,128}$/)
+export function changeOnce(uid: number, input: z.infer<typeof edit>, key: string) {
+  const signature = hash(JSON.stringify(input))
+  const keyHash = hash(key)
+  return tx(() => {
+    const now = Date.now()
+    run('DELETE FROM cart_requests WHERE expires<=?', now)
+    const prior = one<{ body_hash: string }>(
+      'SELECT body_hash FROM cart_requests WHERE uid=? AND key_hash=?',
+      uid,
+      keyHash,
+    )
+    if (prior) {
+      if (prior.body_hash !== signature)
+        fail('IDEMPOTENCY_CONFLICT', 'This cart request key was used with a different edit.')
+      // The mutation already happened. Reflect current catalogue and cart state with no second write.
+      return { cart: cart(uid), replayed: true }
+    }
+    const active = one<{ n: number }>('SELECT COUNT(*) n FROM cart_requests WHERE uid=?', uid)!.n
+    if (active >= 2000) fail('LIMIT', 'Cart request-key limit reached for the day.', 429)
+    const result = applyChange(uid, input)
+    run('INSERT INTO cart_requests VALUES(?,?,?,?)', uid, keyHash, signature, now + requestLifetime)
+    return { cart: result, replayed: false }
   })
+}
+
 // UID is the cart key. Hash only a freshly recomputed, canonical server snapshot.
 const fingerprint = (uid: number, session: string, c: Cart) =>
   hash(JSON.stringify([uid, session, user(uid), restrictions(uid), c]))

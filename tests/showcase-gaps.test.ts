@@ -85,3 +85,33 @@ test('administrator replays an official case in a separate database and preserve
   assert.equal(one<{ n: number }>('SELECT COUNT(*) n FROM users')!.n, accounts)
   assert.deepEqual(all('SELECT uid,id FROM orders'), before)
 })
+
+test('chat saves an explicit preferred range without changing the cart or account limit', async () => {
+  const a = guest(),
+    b = guest()
+  async function say(text: string) {
+    const response = await fetch(base + '/api/chat', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + a, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    })
+    return (await response.text())
+      .split('\n')
+      .filter((t) => t.startsWith('data: '))
+      .map((t) => JSON.parse(t.slice(6)))
+      .find((t) => t.event === 'reply').value
+  }
+  assert.equal((await say('Remember my preferred price range is ₹200 to ₹350')).kind, 'results')
+  assert.equal((await say('Remember my preferred price range is ₹180 to ₹320')).kind, 'results')
+  const saved = await req(a, 'memory')
+  assert.deepEqual(saved.priceRange, { min: 180, max: 320 })
+  assert.equal(saved.facts.filter((f: { kind: string }) => f.kind === 'price_range').length, 1)
+  assert.equal(saved.facts.find((f: { kind: string }) => f.kind === 'price_range').origin, 'chat')
+  assert.equal((await req(a, 'cart')).items.length, 0)
+  assert.equal((await req(a, 'profile')).budget, 1500)
+  assert.equal((await req(b, 'memory')).priceRange, null)
+  const profile = await req(a, 'profile')
+  await req(a, 'profile', { ...profile, memory: false }, 200, 'PUT')
+  assert.equal((await say('Remember my favourite dish is Mysore Masala Dosa')).kind, 'error')
+  assert.equal((await req(a, 'memory')).priceRange, null)
+})

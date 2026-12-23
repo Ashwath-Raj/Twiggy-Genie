@@ -1,3 +1,4 @@
+import { closeBenchArchive, configureBenchArchive } from '../bench/archive.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { indexReport } from '../bench/evaluate.ts'
 import { seed } from './seed.ts'
@@ -8,6 +9,7 @@ import { pruneMemory } from './memory.ts'
 import { tick } from './commerce.ts'
 import { log, run, db } from './db.ts'
 seed()
+configureBenchArchive(process.env.DB_PATH || 'var/twiggy.sqlite')
 const snapshot = 'evidence/official.json'
 if (existsSync(snapshot)) indexReport(JSON.parse(readFileSync(snapshot, 'utf8')))
 const server = makeApp().listen(
@@ -28,10 +30,17 @@ setInterval(() => {
     run('DELETE FROM ' + table + ' WHERE expires<=?', Date.now())
   run('DELETE FROM users WHERE email IS NULL AND created<?', Date.now() - 86400000)
 }, 60000).unref()
+let shuttingDown = false
 for (const signal of ['SIGTERM', 'SIGINT'])
-  process.on(signal, () => {
+  process.on(signal, async () => {
+    if (shuttingDown) return
+    shuttingDown = true
     server.close()
     server.closeAllConnections()
-    db.close()
-    process.exit(0)
+    try {
+      await closeBenchArchive()
+    } finally {
+      db.close()
+      process.exit(0)
+    }
   })
