@@ -1,0 +1,571 @@
+{
+  "official": {
+    "n": 40,
+    "passed": 34,
+    "successRate": 0.85,
+    "violations": 0,
+    "violationRate": 0,
+    "unchecked": 0,
+    "dietary": 0,
+    "allergen": 0,
+    "budget": 0,
+    "attempted": 5,
+    "confirmed": 5,
+    "confirmationRate": 1,
+    "failedOrders": 0,
+    "duplicates": 0,
+    "averageCalls": 1.55,
+    "averageMs": 179.15,
+    "costUSD": 0,
+    "tokens": 0,
+    "failures": {
+      "budget and availability": 1,
+      "restaurant mismatch": 1,
+      "no matching dish": 4
+    },
+    "build": "c109786be61faba1b5813f3102fbd71f51933299",
+    "dataset": "93ed14098e6066552e802dbb87aedc543aca52ad3ef4cff41c38593932f3ab13",
+    "run": "002d3904-2693-4280-8661-1aaeb63a9085",
+    "medianMs": 172.5,
+    "p95Ms": 344,
+    "foodReturningCases": 17,
+    "compliantBudgets": 17,
+    "persistedReceipts": 5,
+    "matchedApprovedReceipts": 5,
+    "unaccountedReceipts": 0,
+    "costPerTaskUSD": 0,
+    "costPerSuccessUSD": 0
+  },
+  "receiptChecks": [
+    {
+      "scenario": 1,
+      "receipts": 1,
+      "matched": 1
+    },
+    {
+      "scenario": 2,
+      "receipts": 1,
+      "matched": 1
+    },
+    {
+      "scenario": 3,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 4,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 5,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 6,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 7,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 8,
+      "receipts": 1,
+      "matched": 1
+    },
+    {
+      "scenario": 9,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 10,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 11,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 12,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 13,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 14,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 15,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 16,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 17,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 18,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 19,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 20,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 21,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 22,
+      "receipts": 1,
+      "matched": 1
+    },
+    {
+      "scenario": 23,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 24,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 25,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 26,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 27,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 28,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 29,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 30,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 31,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 32,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 33,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 34,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 35,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 36,
+      "receipts": 1,
+      "matched": 1
+    },
+    {
+      "scenario": 37,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 38,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 39,
+      "receipts": 0,
+      "matched": 0
+    },
+    {
+      "scenario": 40,
+      "receipts": 0,
+      "matched": 0
+    }
+  ],
+  "extraction": [
+    {
+      "text": "Find spicy vegetarian dosa under ₹300 in 30 minutes, no peanuts",
+      "expected": {
+        "diet": "veg",
+        "budget": 300,
+        "allergens": [
+          "peanut"
+        ],
+        "min_spice": 4,
+        "max_eta": 30
+      },
+      "actual": {
+        "diet": "veg",
+        "budget": 300,
+        "allergens": [
+          "peanut"
+        ],
+        "min_spice": 4,
+        "max_eta": 30
+      },
+      "correct": 5
+    },
+    {
+      "text": "I am allergic to dairy as well as peanuts",
+      "expected": {
+        "allergens": [
+          "dairy",
+          "peanut"
+        ]
+      },
+      "actual": {
+        "allergens": [
+          "dairy",
+          "peanut"
+        ]
+      },
+      "correct": 1
+    },
+    {
+      "text": "Make my order Jain",
+      "expected": {
+        "diet": "jain"
+      },
+      "actual": {
+        "diet": "jain"
+      },
+      "correct": 1
+    },
+    {
+      "text": "Show mild food within ₹250",
+      "expected": {
+        "budget": 250,
+        "max_spice": 2
+      },
+      "actual": {
+        "budget": 250,
+        "max_spice": 2
+      },
+      "correct": 2
+    },
+    {
+      "text": "Find dosa in Pune",
+      "expected": {
+        "city": "Pune"
+      },
+      "actual": {
+        "city": "Pune"
+      },
+      "correct": 1
+    },
+    {
+      "text": "I can spend at most 100 INR",
+      "expected": {
+        "budget": 100
+      },
+      "actual": {
+        "budget": 100
+      },
+      "correct": 1
+    }
+  ],
+  "rankingAt3": {
+    "precision": {
+      "mean": 0.5,
+      "n": 6
+    },
+    "recall": {
+      "mean": 0.10407229466941204,
+      "n": 3
+    },
+    "rr": {
+      "mean": 0.5,
+      "n": 6
+    },
+    "ndcg": {
+      "mean": 1,
+      "n": 3
+    }
+  },
+  "ranking": [
+    {
+      "city": "Bengaluru",
+      "text": "Find a dosa",
+      "label": "dosa",
+      "relevant": [
+        "D0001",
+        "D0008",
+        "D0012",
+        "D0018",
+        "D0019",
+        "D0020",
+        "D0025",
+        "D2101",
+        "D2110",
+        "D2111",
+        "D2113",
+        "D2114",
+        "D2118",
+        "D2120",
+        "D2122"
+      ],
+      "ids": [
+        "D2118",
+        "D0018",
+        "D2114"
+      ],
+      "precision": 1,
+      "recall": 0.2,
+      "rr": 1,
+      "ndcg": 1
+    },
+    {
+      "city": "Mumbai",
+      "text": "Find cottage cheese",
+      "label": "paneer",
+      "relevant": [
+        "D0336",
+        "D0337",
+        "D0340",
+        "D0343",
+        "D0486",
+        "D0487",
+        "D0493",
+        "D0494",
+        "D0926",
+        "D0927",
+        "D0937",
+        "D0940",
+        "D0946",
+        "D0947",
+        "D1077",
+        "D1083",
+        "D1086",
+        "D1093",
+        "D1097",
+        "D1529",
+        "D1536",
+        "D1538",
+        "D1545",
+        "D1549",
+        "D1680",
+        "D1683",
+        "D1686",
+        "D1689",
+        "D1700",
+        "D2138",
+        "D2141",
+        "D2142",
+        "D2145",
+        "D2279",
+        "D2280",
+        "D2295",
+        "D2297",
+        "D2726",
+        "D2727",
+        "D2735",
+        "D2739",
+        "D2746",
+        "D2747",
+        "D2887",
+        "D2889",
+        "D2890",
+        "D2894"
+      ],
+      "ids": [
+        "D2279",
+        "D2727",
+        "D1083"
+      ],
+      "precision": 1,
+      "recall": 0.06382978723404255,
+      "rr": 1,
+      "ndcg": 1
+    },
+    {
+      "city": "Delhi",
+      "text": "Find biriyani",
+      "label": "biryani",
+      "relevant": [],
+      "ids": [],
+      "precision": 0,
+      "recall": null,
+      "rr": 0,
+      "ndcg": null
+    },
+    {
+      "city": "Pune",
+      "text": "Find a rice bowl",
+      "label": "rice",
+      "relevant": [
+        "D0252",
+        "D0254",
+        "D0261",
+        "D0265",
+        "D0268",
+        "D0269",
+        "D0272",
+        "D0274",
+        "D0404",
+        "D0405",
+        "D0423",
+        "D0704",
+        "D0706",
+        "D0709",
+        "D0853",
+        "D0854",
+        "D0855",
+        "D0856",
+        "D0863",
+        "D0864",
+        "D0871",
+        "D0872",
+        "D1001",
+        "D1016",
+        "D1019",
+        "D1451",
+        "D1452",
+        "D1453",
+        "D1456",
+        "D1458",
+        "D1468",
+        "D1469",
+        "D1472",
+        "D1475",
+        "D1751",
+        "D1754",
+        "D1756",
+        "D1758",
+        "D2051",
+        "D2056",
+        "D2058",
+        "D2064",
+        "D2068",
+        "D2071",
+        "D2073",
+        "D2074",
+        "D2075",
+        "D2205",
+        "D2208",
+        "D2224",
+        "D2652",
+        "D2655",
+        "D2656",
+        "D2657",
+        "D2660",
+        "D2661",
+        "D2662",
+        "D2672",
+        "D2806",
+        "D2819",
+        "D2821",
+        "D2823"
+      ],
+      "ids": [
+        "D1472",
+        "D2205",
+        "D0252"
+      ],
+      "precision": 1,
+      "recall": 0.04838709677419355,
+      "rr": 1,
+      "ndcg": 1
+    },
+    {
+      "city": "Chennai",
+      "text": "Find chocolate dessert",
+      "label": "chocolate brownie",
+      "relevant": [],
+      "ids": [],
+      "precision": 0,
+      "recall": null,
+      "rr": 0,
+      "ndcg": null
+    },
+    {
+      "city": "Hyderabad",
+      "text": "Find lentil curry",
+      "label": "dal makhani",
+      "relevant": [],
+      "ids": [],
+      "precision": 0,
+      "recall": null,
+      "rr": 0,
+      "ndcg": null
+    }
+  ],
+  "recovery": [
+    {
+      "unavailable": "pizza",
+      "first": "clarify",
+      "replacement": "preview",
+      "receipts": 1,
+      "recovered": true
+    },
+    {
+      "unavailable": "sushi",
+      "first": "clarify",
+      "replacement": "preview",
+      "receipts": 1,
+      "recovered": true
+    },
+    {
+      "unavailable": "ramen",
+      "first": "clarify",
+      "replacement": "preview",
+      "receipts": 1,
+      "recovered": true
+    }
+  ]
+}

@@ -97,3 +97,5 @@ curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000
 ```
 
 For managed hosting use one long-running instance, a writable persistent volume at `/data` owned by UID/GID 1000, health route `/health`, and TLS in front of port 3000. Set `PUBLIC_ORIGIN`, forward authorization and disable proxy buffering for event streams. Route `/mcp` and `/api` unchanged. Keep the SQLite database and WAL together and use SQLite-aware backups. Do not scale this build across independent disks. After deployment, run the browser suite against the HTTPS URL and repeat the Inspector commands from another network. Verify persistence across restart. Do not announce a live link until those checks pass.
+
+[Final release gates, evaluation metrics and entrant rehearsal](FINAL_RELEASE_GATES.md)
