@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { api } from './api'
 import type { memory } from '../server/memory.ts'
-type Model = Omit<ReturnType<typeof memory>, 'receipts'>
+import type { episodes } from '../server/episodes.ts'
+type Model = Omit<ReturnType<typeof memory>, 'receipts'> & { episodes: ReturnType<typeof episodes> }
 export default function Memory() {
   const [model, set] = useState<Model>(),
     [error, report] = useState(''),
@@ -140,6 +141,28 @@ export default function Memory() {
               )}
             </article>
           ))}
+          <details>
+            <summary>Meal activity ({model.episodes.length})</summary>
+            {model.episodes.length === 0 ? (
+              <p>No saved meal activity.</p>
+            ) : (
+              model.episodes.map((e) => (
+                <p key={e.id}>
+                  <small>
+                    {new Date(e.at).toLocaleDateString()} · {e.kind} · {e.detail}
+                  </small>{' '}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => change('memory/episodes/' + e.id, 'DELETE')}
+                    disabled={busy}
+                  >
+                    Forget activity
+                  </button>
+                </p>
+              ))
+            )}
+          </details>
           <details>
             <summary>Revision history</summary>
             {model.history.map((r, i) => (

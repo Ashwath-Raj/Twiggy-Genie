@@ -1,50 +1,89 @@
 import { z } from 'zod'
-import { all,one } from './db.ts'
+import { all, one } from './db.ts'
 import { effective } from './policy.ts'
-import { memory,search } from './catalogue.ts'
-import { vocabulary } from './retrieval-ontology.ts'
-import { discover,rankDocuments,type SearchDocument } from './retrieval-hybrid.ts'
+import { memory, search } from './catalogue.ts'
+import { ingredientLink, vocabulary } from './retrieval-ontology.ts'
+import { discover, rankDocuments, type SearchDocument } from './retrieval-hybrid.ts'
 import { datasetVersion } from './control-runtime.ts'
-export const collectionInput=z.strictObject({
-  query:z.string().trim().min(1).max(100),
-  collection:z.enum(['dishes','restaurants','terms','preferences','context','evaluations']),
+export const collectionInput = z.strictObject({
+  query: z.string().trim().min(1).max(100),
+  collection: z.enum(['dishes', 'restaurants', 'terms', 'preferences', 'context', 'evaluations']),
 })
-type Collection=z.infer<typeof collectionInput>['collection']
-function documents(uid:number,collection:Collection):SearchDocument[] {
-  switch(collection) {
+type Collection = z.infer<typeof collectionInput>['collection']
+function documents(uid: number, collection: Collection): SearchDocument[] {
+  switch (collection) {
     case 'restaurants':
-      return search(uid,{},0).restaurants.map(r=>({id:r.id,text:r.name+' · '+r.cuisine+' · '+r.city}))
-    case 'terms':return Object.entries(vocabulary).map(([id,aliases])=>({id,text:[id,...aliases].join(', ')}))
-    case 'preferences':{
-      const m=memory(uid)
-      return m.enabled?m.facts.map(f=>({id:f.key,text:f.kind+': '+f.value})):[]
+      return search(uid, {}, 0).restaurants.map((r) => ({
+        id: r.id,
+        text: r.name + ' · ' + r.cuisine + ' · ' + r.city,
+      }))
+    case 'terms':
+      return Object.entries(vocabulary).map(([id, aliases]) => {
+        const known = ingredientLink(id)
+        return {
+          id,
+          text: [
+            id,
+            ...aliases,
+            ...(known ? [known.allergen + ' ingredient term', known.source] : []),
+          ].join(', '),
+        }
+      })
+    case 'preferences': {
+      const m = memory(uid)
+      return m.enabled ? m.facts.map((f) => ({ id: f.key, text: f.kind + ': ' + f.value })) : []
     }
-    case 'context':{
-      const s=one<{state:string}>('SELECT state FROM dialogue WHERE uid=?',uid)
-      const turns:{input:string;reply:{text:string}}[]=s?JSON.parse(s.state).turns??[]:[]
-      return turns.map((t,i)=>({id:'turn '+(i+1),text:(t.input+' · '+t.reply.text).slice(0,500)}))
+    case 'context': {
+      const s = one<{ state: string }>('SELECT state FROM dialogue WHERE uid=?', uid)
+      const turns: { input: string; reply: { text: string } }[] = s
+        ? (JSON.parse(s.state).turns ?? [])
+        : []
+      return turns.map((t, i) => ({
+        id: 'turn ' + (i + 1),
+        text: (t.input + ' · ' + t.reply.text).slice(0, 500),
+      }))
     }
     case 'evaluations':
-      return all<{id:number;category:string;failure:string;record:string}>(
-        'SELECT id,category,failure,record FROM cases WHERE run=(SELECT id FROM runs ORDER BY started DESC LIMIT 1) ORDER BY id LIMIT 100'
-      ).map(r=>{
-        const rec=JSON.parse(r.record)
-        return {id:'case '+r.id,text:[r.category,r.failure,rec.text??rec.input??''].filter(v=>typeof v==='string'&&v).join(' · ').slice(0,500)}
+      return all<{ id: number; category: string; failure: string; record: string }>(
+        'SELECT id,category,failure,record FROM cases WHERE run=(SELECT id FROM runs ORDER BY started DESC LIMIT 1) ORDER BY id LIMIT 100',
+      ).map((r) => {
+        const rec = JSON.parse(r.record)
+        return {
+          id: 'case ' + r.id,
+          text: [r.category, r.failure, rec.text ?? rec.input ?? '']
+            .filter((v) => typeof v === 'string' && v)
+            .join(' · ')
+            .slice(0, 500),
+        }
       })
-    default:return []
+    default:
+      return []
   }
 }
-export async function explore(uid:number,collection:Collection,query:string) {
-  const p=effective(uid)
-  const filters={city:p.city,diet:p.diet,allergens:p.allergens,maxPrice:p.budget}
-  const base={collection,version:datasetVersion(),filters}
-  if(collection==='dishes'){
-    const d=await discover(uid,query)
-    return {...base,candidates:d.eligibleFamilies,hits:d.hits.map(r=>({id:r.dish.id,text:r.family+' · '+r.dish.restaurant,...r.signals,score:r.score}))}
+export async function explore(uid: number, collection: Collection, query: string) {
+  const p = effective(uid)
+  const filters = { city: p.city, diet: p.diet, allergens: p.allergens, maxPrice: p.budget }
+  const base = { collection, version: datasetVersion(), filters }
+  if (collection === 'dishes') {
+    const d = await discover(uid, query)
+    return {
+      ...base,
+      candidates: d.eligibleFamilies,
+      hits: d.hits.map((r) => ({
+        id: r.dish.id,
+        text: r.family + ' · ' + r.dish.restaurant,
+        ...r.signals,
+        score: r.score,
+      })),
+    }
   }
-  const source=documents(uid,collection)
-  const results=await rankDocuments(query,source)
+  const source = documents(uid, collection)
+  const results = await rankDocuments(query, source)
   // Preferences, conversation, restaurant eligibility or the selected run may change during inference.
-  const current=new Map(documents(uid,collection).map(d=>[d.id,d.text]))
-  return {...base,candidates:source.length,hits:results.filter(r=>current.get(r.id)===r.text)}
+  const current = new Map(documents(uid, collection).map((d) => [d.id, d.text]))
+  return {
+    ...base,
+    candidates: source.length,
+    hits: results.filter((r) => current.get(r.id) === r.text),
+  }
 }

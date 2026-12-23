@@ -80,7 +80,7 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
         <>
           <h3>{board.restaurant.name}</h3>
           <form
-            key={base + JSON.stringify(board.restaurant)}
+            key={base + JSON.stringify(board.restaurant) + JSON.stringify(board.simulation)}
             className="stack"
             onSubmit={(e) => {
               e.preventDefault()
@@ -91,6 +91,10 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
                 open_hours: f.get('hours'),
                 is_open: f.has('open'),
                 manual: f.has('manual'),
+                simulation: {
+                  preparation: Number(f.get('prepare_delay')),
+                  delivery: Number(f.get('deliver_delay')),
+                },
               })
             }}
           >
@@ -113,6 +117,28 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
             <label>
               <input type="checkbox" name="manual" defaultChecked={board.manualFulfillment} />{' '}
               Advance orders manually
+            </label>
+            <label>
+              New order preparation delay (min)
+              <input
+                type="number"
+                name="prepare_delay"
+                min={0}
+                max={180}
+                required
+                defaultValue={board.simulation.preparation}
+              />
+            </label>
+            <label>
+              New order delivery delay (min)
+              <input
+                type="number"
+                name="deliver_delay"
+                min={0}
+                max={180}
+                required
+                defaultValue={board.simulation.delivery}
+              />
             </label>
             <button disabled={busy} className="outline">
               Save restaurant
@@ -247,7 +273,7 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
           <h3>Last 30 days</h3>
           <p>
             {board.summary.orders} orders · ₹{board.summary.revenue} sales ·{' '}
-            {board.summary.cancelled} cancellations
+            {board.summary.cancelled} cancellations · {board.summary.rejected} kitchen rejections
           </p>
           {board.demand.map((d) => (
             <small key={d.name}>
@@ -281,6 +307,66 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
                     {d.quantity} × {d.name}
                   </span>
                 ))}
+                {(o.simulation.preparation > 0 || o.simulation.delivery > 0) && (
+                  <small>
+                    Simulated delays · prep {o.simulation.preparation}m · travel{' '}
+                    {o.simulation.delivery}m
+                  </small>
+                )}
+                {i >= 0 && i < 4 && (
+                  <details>
+                    <summary>Update simulated delays</summary>
+                    <form
+                      key={o.id + JSON.stringify(o.simulation)}
+                      className="stack"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        const form = new FormData(e.currentTarget)
+                        save('/orders/' + o.id + '/delay', 'PUT', {
+                          preparation: Number(form.get('preparation') ?? o.simulation.preparation),
+                          delivery: Number(form.get('delivery')),
+                        })
+                      }}
+                    >
+                      <label>
+                        Preparation delay (min)
+                        <input
+                          type="number"
+                          min={0}
+                          max={180}
+                          required
+                          disabled={i === 3}
+                          name="preparation"
+                          defaultValue={o.simulation.preparation}
+                        />
+                      </label>
+                      <label>
+                        Delivery delay (min)
+                        <input
+                          type="number"
+                          min={0}
+                          max={180}
+                          required
+                          name="delivery"
+                          defaultValue={o.simulation.delivery}
+                        />
+                      </label>
+                      <button className="outline" disabled={busy}>
+                        Save delays
+                      </button>
+                    </form>
+                  </details>
+                )}
+                {o.status === 'PLACED' && (
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={busy}
+                    onClick={() => save('/orders/' + o.id, 'POST', { stage: 'REJECTED' })}
+                  >
+                    Reject simulated order
+                  </button>
+                )}
                 {i >= 0 && i < 4 && (
                   <button
                     className="outline"

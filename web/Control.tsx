@@ -152,7 +152,7 @@ export default function Control() {
       ) : (
         <>
           {page === 'memory' && <Memory />}
-          {page === 'evaluations' && <Bench />}
+          {page === 'evaluations' && <Bench operator />}
           {page === 'retrieval' && <RetrievalExplorer />}
           {page === 'workflows' && (
             <>

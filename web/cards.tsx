@@ -229,7 +229,7 @@ export function Tracker({ order: o }: { order: Order }) {
         <strong>{o.status.toLowerCase().replaceAll('_', ' ')}</strong>
         <small>Simulated delivery</small>
       </div>
-      {o.status !== 'CANCELLED' && (
+      {stages.includes(o.status) && (
         <div className="steps">
           {stages.map((s, i) => (
             <i className={i <= stages.indexOf(o.status) ? 'active' : ''} key={s} />

@@ -1,3 +1,8 @@
+import { mountCommerce } from './commerce-http.ts'
+import { mountSimulation } from './simulation.ts'
+import { mountRecommendations } from './recommendations.ts'
+import { mountBenchReplay } from './bench-replay.ts'
+import { episodes, forgetEpisode } from './episodes.ts'
 import { mountDiscovery } from './discovery.ts'
 import { mountPlanning, dueReminders } from './planning.ts'
 import { recordSecurityEvent } from './control-runtime.ts'
@@ -75,6 +80,10 @@ export function makeApp() {
     Object.assign(res.locals, authenticate(req.get('Authorization')))
     next()
   })
+  mountCommerce(app)
+  mountSimulation(app)
+  mountRecommendations(app)
+  mountBenchReplay(app)
   mountOperations(app)
   mountControl(app)
   mountDiscovery(app)
@@ -86,6 +95,10 @@ export function makeApp() {
   })
   app.delete('/api/memory', (_, res) => {
     clearMemory(res.locals.uid)
+    res.json({ ok: true })
+  })
+  app.delete('/api/memory/episodes/:id', (req, res) => {
+    forgetEpisode(res.locals.uid, z.uuid().parse(req.params.id))
     res.json({ ok: true })
   })
   app.delete('/api/memory/:key', (req, res) => {
@@ -139,7 +152,7 @@ export function makeApp() {
   })
   app.get('/api/memory', (_, res) => {
     const { receipts, ...preferences } = memory(res.locals.uid)
-    res.json(preferences)
+    res.json({ ...preferences, episodes: episodes(res.locals.uid) })
   })
   app.get('/api/dishes/:id', (req, res) => {
     const p = effective(res.locals.uid),

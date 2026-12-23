@@ -1,3 +1,6 @@
+import { DeliveryEstimate, OrderTools } from './CommerceDetails'
+import Simulation from './Simulation'
+import Recommendations from './Recommendations'
 import React, { useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -60,6 +63,8 @@ type Panel =
   | 'control'
   | 'operations'
   | 'memory'
+  | 'simulation'
+  | 'recommendations'
   | 'cart'
   | 'login'
   | 'profile'
@@ -87,6 +92,8 @@ const titles: Record<Panel, string> = {
   control: 'Genie Control Room',
   operations: 'Restaurant operations',
   memory: 'Preference memory',
+  simulation: 'Digital twin',
+  recommendations: 'Meal recommendations',
   cart: 'Your cart',
   login: 'Welcome to Twiggy',
   profile: 'Your preferences',
@@ -111,6 +118,7 @@ function App() {
     platform: false,
     restaurants: [],
   })
+  const [initialDish, setInitialDish] = useState<string>()
   const [planningTab, setPlanningTab] = useState<PlanningTab>('Meal plans')
   const [lang, setLang] = useState<Language>('en-IN')
   const [player] = useState(voicePlayer)
@@ -765,7 +773,7 @@ function App() {
                   onChange={(e) => setLang(e.target.value as Language)}
                 >
                   <option value="en-IN">English</option>
-                  <option value="hi-IN">Hindi / Hinglish (beta)</option>
+                  <option value="hi-IN">Hindi / Hinglish</option>
                 </select>
                 {
                   <button
@@ -969,22 +977,37 @@ function App() {
             'control',
             'operations',
             'memory',
+            'simulation',
+            'recommendations',
           ].includes(panel)}
           close={close}
         >
           {panel === 'tools' && (
             <div className="stack">
               {[
+                ['recommendations', 'Meal recommendations'],
                 ['discover', 'Find food by text, photo or menu'],
                 ['planning', 'Meal plans, schedules, shared carts and spending'],
                 ['memory', 'Inspect and edit preference memory'],
                 ['bench', 'Evaluation results'],
-                ...(access.platform ? [['control', 'Agent monitor and experiments']] : []),
+                ...(access.platform
+                  ? [
+                      ['control', 'Agent monitor and experiments'],
+                      ['simulation', 'Digital twin'],
+                    ]
+                  : []),
                 ...(access.restaurants.length
                   ? [['operations', 'Manage restaurant operations']]
                   : []),
               ].map(([id, label]) => (
-                <button key={id} className="outline" onClick={() => show(id as Panel)}>
+                <button
+                  key={id}
+                  className="outline"
+                  onClick={() => {
+                    setInitialDish(undefined)
+                    show(id as Panel)
+                  }}
+                >
                   {label}
                 </button>
               ))}
@@ -1000,10 +1023,14 @@ function App() {
               }}
             />
           )}
+          {panel === 'recommendations' && (
+            <Recommendations initialDish={initialDish} renderDish={card} />
+          )}
+          {panel === 'simulation' && access.platform && <Simulation />}
           {panel === 'control' && access.platform && <Control />}
           {panel === 'operations' && <Operations restaurants={access.restaurants} />}
           {panel === 'memory' && <Memory />}
-          {panel === 'bench' && <Bench />}
+          {panel === 'bench' && <Bench operator={access.platform} />}
           {panel === 'login' && <Login profile={profile} error={notify} />}
           {panel === 'profile' && (
             <Preferences
@@ -1031,6 +1058,14 @@ function App() {
                 <div className="order stack" key={o.order_id}>
                   <Tracker order={o} />
                   <Receipt cart={o} />
+                  <OrderTools
+                    order={o}
+                    onCart={() => {
+                      safe(loadCart)
+                      show('cart')
+                    }}
+                    notify={notify}
+                  />
                   {['PLACED', 'ACCEPTED'].includes(o.status) && (
                     <button className="link" onClick={() => cancel(o.order_id)}>
                       Cancel order
@@ -1057,7 +1092,7 @@ function App() {
           {panel === 'menu' && menu && (
             <div className="stack">
               <p>
-                {menu.restaurant.cuisine} · {menu.restaurant.is_open ? 'Open' : 'Closed'} ·{' '}
+                {menu.restaurant.cuisine} · {menu.restaurant.city} · {menu.restaurant.is_open ? 'Open' : 'Closed'} ·{' '}
                 {menu.restaurant.open_hours} · ★ {menu.restaurant.rating}
               </p>
               {!menu.dishes.length && <p>No dishes fit your current preferences.</p>}
@@ -1117,15 +1152,22 @@ function App() {
                 {item.spice_level}/5 · {item.prep_minutes} min prep
               </p>
               <p>
-                {item.km} km away · {item.eta} min estimated delivery
-              </p>
-              <p>
                 Listed allergens —{' '}
                 {Array.isArray(item.allergens)
                   ? item.allergens.join(', ') || 'None listed'
                   : 'Information unavailable'}
               </p>
               <small>Ingredient lists and cross-contact information are unavailable.</small>
+              <DeliveryEstimate item={item} />
+              <button
+                className="outline"
+                onClick={() => {
+                  setInitialDish(item.id)
+                  show('recommendations')
+                }}
+              >
+                Find similar dishes
+              </button>
               <div className="between">
                 <h2>₹{item.price}</h2>
                 <Stepper item={item} qty={qty(item)} edit={edit} />

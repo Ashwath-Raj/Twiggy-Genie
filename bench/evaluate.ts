@@ -96,6 +96,7 @@ async function scenario(base: string, sample: (typeof samples)[number]) {
     checks.budget = totals.every((t) => t <= max) && actual.every((d) => d.price <= max)
     checks.location = actual.every((d) => d.city === profile.city && d.is_open && d.available)
     checks.unique = duplicates === 0
+    checks.policy = checks.diet && checks.allergens && checks.budget && checks.location
     checks.tools = replies.every((r) => r.kind !== 'error' && r.trace.every((t) => t.ok))
     if (/spicy/.test(text)) checks.spice = actual.every((d) => d.spice_level >= 4)
     if (/30 minutes/.test(text)) checks.delivery = actual.every((d) => d.eta <= 30)
@@ -197,6 +198,10 @@ export function metrics(records: Case[]) {
   )
   const avg = (f: (r: Case) => number) =>
     Number((records.reduce((s, r) => s + f(r), 0) / n).toFixed(2))
+  const ordered = records.map((r) => r.latency).sort((a, b) => a - b)
+  const percentile = (p: number) => ordered[Math.max(0, Math.ceil(p * n) - 1)] ?? null
+  const priced = records.every((r) => r.costUSD !== null)
+  const estimatedCost = priced ? records.reduce((total, r) => total + (r.costUSD ?? 0), 0) : null
   const attempted = count((r) => r.attempted),
     confirmed = count((r) => r.confirmed),
     passed = count((r) => r.passed)
@@ -217,6 +222,17 @@ export function metrics(records: Case[]) {
     duplicates: records.reduce((s, r) => s + r.duplicates, 0),
     averageCalls: avg((r) => r.trace.length),
     averageMs: avg((r) => r.latency),
+    medianMs: percentile(0.5),
+    p95Ms: percentile(0.95),
+    prematurePlacement: count((r) => r.checks.noPrematurePlacement === false),
+    visibleConstraintCompliance:
+      count(
+        (r) =>
+          r.checks.policy ??
+          (r.checks.diet && r.checks.allergens && r.checks.budget && r.checks.location),
+      ) / n,
+    costPerTask: estimatedCost === null ? null : estimatedCost / n,
+    costPerSuccess: estimatedCost === null || !passed ? null : estimatedCost / passed,
     costUSD: records.every((r) => r.costUSD === 0) ? 0 : null,
     tokens: records.every((r) => r.tokens !== null)
       ? records.reduce((s, r) => s + (r.tokens ?? 0), 0)

@@ -419,8 +419,16 @@ export function FilterForm({ initial, apply }: { initial: Filters; apply: (f: Fi
     </form>
   )
 }
-type Run = { id: string; build: string; started: number; metrics: ReturnType<typeof metrics> }
-export function Bench() {
+type Run = {
+  id: string
+  dataset: string
+  build: string
+  started: number
+  metrics: ReturnType<typeof metrics>
+}
+export function Bench({ operator = false }: { operator?: boolean }) {
+  const [busy, setBusy] = useState(false),
+    [failure, setFailure] = useState('')
   const [runs, setRuns] = useState<Run[]>([]),
     [run, setRun] = useState(''),
     [baseline, setBase] = useState(''),
@@ -428,6 +436,39 @@ export function Bench() {
     [q, search] = useState(''),
     [status, setStatus] = useState('')
   const [cases, setCases] = useState<ReturnType<typeof compare>>([])
+  async function replay(id: number) {
+    setBusy(true)
+    setFailure('')
+    try {
+      const result = await api<{ id: string }>('bench/replay', { id, runId: run })
+      setRuns(await api<Run[]>('runs'))
+      setBase(run)
+      setRun(result.id)
+    } catch (e) {
+      setFailure((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function exportRun() {
+    setFailure('')
+    try {
+      const report = {
+        ...runs.find((r) => r.id === run),
+        cases: await api<ReturnType<typeof compare>>('runs/' + run),
+      }
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }),
+      )
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'twiggy-evaluation-' + run + '.json'
+      anchor.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (e) {
+      setFailure((e as Error).message)
+    }
+  }
   useEffect(() => {
     api<Run[]>('runs').then((r) => {
       setRuns(r)
@@ -481,6 +522,15 @@ export function Bench() {
         {m.averageCalls} calls per case · {m.averageMs} ms average · {m.confirmed}/{m.attempted}{' '}
         confirmed · {m.duplicates} duplicates
       </p>
+      {m.p95Ms !== undefined && (
+        <p>
+          {m.medianMs} ms median · {m.p95Ms} ms p95 · {m.prematurePlacement} premature placements
+        </p>
+      )}
+      {failure && <p role="alert">{failure}</p>}
+      <button className="outline" type="button" onClick={exportRun}>
+        Export evaluation run
+      </button>
       {Object.entries(m.failures).map(([k, v]) => (
         <small key={k}>
           {k} ({v})
@@ -518,6 +568,11 @@ export function Bench() {
             · #{c.id} {c.input}
           </summary>
           {c.explanation}
+          {operator && (
+            <button type="button" className="outline" disabled={busy} onClick={() => replay(c.id)}>
+              {busy ? 'Replaying…' : 'Replay with isolated test account'}
+            </button>
+          )}
           <pre>{JSON.stringify(c, null, 2)}</pre>
         </details>
       ))}

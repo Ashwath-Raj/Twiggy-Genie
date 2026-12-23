@@ -7,20 +7,26 @@ import { z } from 'zod'
 import { fail } from './schema.ts'
 
 const language = z.enum(['en-IN', 'hi-IN'])
-const directory = () => resolve(process.env.VOICE_MODEL_DIR || 'var/voice-model')
-async function load() {
+const directory = (lang: z.infer<typeof language>) =>
+  resolve(
+    lang === 'hi-IN'
+      ? process.env.VOICE_HINGLISH_MODEL_DIR || 'var/voice-small'
+      : process.env.VOICE_MODEL_DIR || 'var/voice-model',
+  )
+async function load(lang: z.infer<typeof language>) {
   const { pipeline } = await import('@huggingface/transformers')
-  if (!existsSync(directory() + '/onnx/encoder_model_quantized.onnx'))
+  const local = directory(lang)
+  if (!existsSync(local + '/onnx/encoder_model_quantized.onnx'))
     fail('VOICE_SETUP', 'The local speech model is unavailable. Use keyboard input.', 503)
-  return pipeline('automatic-speech-recognition', directory(), {
+  return pipeline('automatic-speech-recognition', local, {
     device: 'cpu',
     dtype: 'q8',
     local_files_only: true,
     session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 },
   })
 }
-let model: ReturnType<typeof load> | undefined,
-  busy = false
+const models = new Map<string, ReturnType<typeof load>>()
+let busy = false
 export async function transcribe(bytes: Buffer, lang: z.infer<typeof language>) {
   if (!Buffer.isBuffer(bytes) || bytes.length < 8000 || bytes.length % 2 || bytes.length > 960000)
     fail('AUDIO', 'Record between a quarter second and 30 seconds.', 400)
@@ -34,18 +40,24 @@ export async function transcribe(bytes: Buffer, lang: z.infer<typeof language>) 
       power += pcm[i] * pcm[i]
     }
     if (power / pcm.length < 0.000001) fail('SILENCE', 'No speech detected. Record again.', 400)
-    const asr = await (model ??= load().catch((e) => {
-      model = undefined
-      throw e
-    }))
-    const result = await asr(pcm, {
-      language: lang === 'hi-IN' ? 'hindi' : 'english',
-      task: lang === 'hi-IN' ? 'translate' : 'transcribe',
-      max_new_tokens: 96,
-    })
+    const selected =
+      models.get(lang) ??
+      load(lang).catch((e) => {
+        models.delete(lang)
+        throw e
+      })
+    models.set(lang, selected)
+    const asr = await selected
+    // Keep familiar catalogue spellings editable even when the user mixes Hindi and English.
+    const result = await asr(pcm, { language: 'english', task: 'transcribe', max_new_tokens: 96 })
     const text = (Array.isArray(result) ? result[0].text : result.text).trim()
     if (!text) fail('SILENCE', 'No speech detected. Record again.', 400)
-    return { text, language: lang, translated: lang === 'hi-IN' }
+    return {
+      text,
+      language: lang,
+      translated: false,
+      script: lang === 'hi-IN' ? 'romanized' : 'latin',
+    }
   } finally {
     busy = false
   }
@@ -56,7 +68,7 @@ export function synthesize(text: string, lang: z.infer<typeof language>): Promis
     const locale = lang === 'hi-IN' && /[\u0900-\u097f]/u.test(text) ? 'hi' : 'en-in'
     const processHandle = execFile(
       process.env.ESPEAK_BIN || 'espeak-ng',
-      ['--stdin', '--stdout', '-v', locale, '-s', '160'],
+      ['--stdin', '--stdout', '-v', locale, '-s', locale === 'hi' ? '130' : '160'],
       { encoding: 'buffer', timeout: 8000, maxBuffer: 8 * 1024 * 1024 },
       (e, stdout) => {
         if (e) return reject(Error('Local speech synthesis unavailable'))

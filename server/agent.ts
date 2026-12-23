@@ -1,3 +1,5 @@
+import { recommend, recommendRequest } from './recommendations.ts'
+import { rememberEpisode } from './episodes.ts'
 import { planningChat, planCreationPattern, type PlanningTab } from './planning-chat.ts'
 import { mealPair } from './control-workers.ts'
 import { Workflow, workerFor, datasetVersion } from './control-runtime.ts'
@@ -294,6 +296,37 @@ export async function chat(req: Request, res: Response) {
           return answer
         }
       }
+      const context =
+        !action_id && ['discover', 'clarify', 'compare'].includes(intent) && recommendRequest(text)
+      if (context) {
+        const started = performance.now()
+        const recommendations = await recommend(uid, {
+          ...context,
+          cuisine: f.cuisine,
+          diet: f.diet,
+          exclude_allergens: f.exclude_allergens,
+          budget: f.max_price || undefined,
+          max_eta: f.max_eta,
+        })
+        workflow.remaining()
+        workflow.step('discovery', 'context recommendations', performance.now() - started, {
+          candidates: recommendations.picks.map(pick=>pick.dish.id),
+        })
+        if (!recommendations.picks.length)
+          return refuse('No suggestions fit your current preferences and budget.')
+        const dishes = recommendations.picks.map((pick) => pick.dish)
+        s.choices = dishes
+        s.filters = f
+        const note =
+          recommendations.context.weatherSource === 'unavailable'
+            ? ' Live city weather was unavailable.'
+            : ''
+        return {
+          kind: 'results',
+          dishes,
+          text: recommendations.picks[0].reasons.join(' · ') + note,
+        }
+      }
       switch (intent) {
         case 'refuse':
           return refuse(
@@ -366,7 +399,9 @@ export async function chat(req: Request, res: Response) {
         case 'cancel':
         case 'track': {
           const list = history(uid)
-          const current = list.filter((o) => !['CANCELLED', 'DELIVERED'].includes(o.status))
+          const current = list.filter(
+            (o) => !['CANCELLED', 'REJECTED', 'DELIVERED'].includes(o.status),
+          )
           const id = text.match(/[a-f\d-]{36}/i)?.[0] ?? (current[0] ?? list[0])?.order_id
           if (!id) return refuse('You have no orders yet.')
           if (intent === 'cancel' && current.length > 1 && !text.includes(id))
@@ -533,6 +568,7 @@ export async function chat(req: Request, res: Response) {
               max_total: f.max_price,
             })
             s.filters = f
+            rememberEpisode(uid, 'dish substituted', target.id, old.name + ' → ' + target.name)
             s.choices = [target]
           } else {
             const updated = await call('add_to_cart', {

@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { vector } from '@electric-sql/pglite-pgvector'
 import { all, hash } from './db.ts'
 import { search, type Item } from './catalogue.ts'
+import { combine, effective } from './policy.ts'
 import type { Filters } from './schema.ts'
 import {
   description,
@@ -82,12 +83,75 @@ async function queryVector(query: string) {
   queryCache.set(key, embedding)
   return embedding
 }
-export async function rankFamilies(raw: string, names: string[]): Promise<Family[]> {
+type StructuredScope = {
+  listings: Item[]
+  policy: Pick<
+    Filters,
+    | 'city'
+    | 'diet'
+    | 'exclude_allergens'
+    | 'max_price'
+    | 'min_price'
+    | 'max_eta'
+    | 'open_only'
+    | 'restaurant_id'
+    | 'max_prep'
+    | 'min_spice'
+    | 'max_spice'
+  >
+}
+
+function scopedListings(uid: number, f: Filters, listings: Item[]): StructuredScope {
+  const p = effective(uid)
+  const limit = combine(p, {
+    diet: f.diet,
+    allergens: f.exclude_allergens ?? [],
+    budget: f.max_price,
+  })
+  return {
+    listings,
+    policy: {
+      city: f.city,
+      restaurant_id: f.restaurant_id,
+      diet: limit.diet,
+      exclude_allergens: limit.allergens,
+      max_price: limit.budget,
+      min_price: f.min_price,
+      max_eta: f.max_eta,
+      open_only: f.open_only !== false,
+      max_prep: f.max_prep,
+      min_spice: f.min_spice,
+      max_spice: f.max_spice,
+    },
+  }
+}
+
+export async function rankFamilies(
+  raw: string,
+  names: string[],
+  scope?: StructuredScope,
+): Promise<Family[]> {
   const query = translate(raw)
   const words = tokens(query)
   if (!names.length || !words.length) return []
   const pg = await index(names)
   const filter = JSON.stringify(names)
+  // Fresh menu rows passed through SQLite policy first. Send a bounded public-field
+  // projection into PostgreSQL, where hard facets also scope both ranking lanes.
+  const menu = scope?.listings.map((d) => ({
+    family: familyName(d.name),
+    city: d.city,
+    rid: d.restaurant_id,
+    price: d.price,
+    eta: d.eta,
+    available: d.available,
+    is_open: d.is_open,
+    diet: d.veg_type,
+    jain: d.jain_friendly,
+    allergens: d.allergens,
+    spice: d.spice_level,
+    prep: d.prep_minutes,
+  }))
   const result = await pg.query<{
     family: string
     similarity: number
@@ -95,8 +159,34 @@ export async function rankFamilies(raw: string, names: string[]): Promise<Family
     semanticRank: number | null
   }>(
     `
-    WITH scope AS MATERIALIZED (
+    WITH eligible_families AS MATERIALIZED (
+      SELECT DISTINCT l.family
+      FROM jsonb_to_recordset($4::jsonb) l(
+        family text, city text, rid text, price numeric, eta numeric, available boolean,
+        is_open boolean, diet text, jain boolean, allergens text[], spice numeric, prep numeric
+      ), jsonb_to_record($5::jsonb) p(
+        city text, restaurant_id text, diet text, exclude_allergens text[], min_price numeric,
+        max_price numeric, max_eta numeric, open_only boolean, min_spice numeric,
+        max_spice numeric, max_prep numeric
+      )
+      WHERE l.available AND (p.open_only IS NOT TRUE OR l.is_open)
+        AND (p.city IS NULL OR l.city = p.city)
+        AND (p.restaurant_id IS NULL OR l.rid = p.restaurant_id)
+        AND (p.min_price IS NULL OR l.price >= p.min_price)
+        AND (p.max_price IS NULL OR l.price <= p.max_price)
+        AND (p.max_eta IS NULL OR l.eta <= p.max_eta)
+        AND (p.min_spice IS NULL OR l.spice >= p.min_spice)
+        AND (p.max_spice IS NULL OR l.spice <= p.max_spice)
+        AND (p.max_prep IS NULL OR l.prep <= p.max_prep)
+        AND CASE p.diet WHEN 'veg' THEN l.diet = 'veg'
+          WHEN 'jain' THEN l.diet = 'veg' AND l.jain
+          WHEN 'eggetarian' THEN l.diet IN ('veg','egg')
+          ELSE true END
+        AND NOT (COALESCE(p.exclude_allergens,'{}'::text[]) &&
+          (CASE WHEN l.diet = 'egg' THEN array_append(l.allergens,'egg') ELSE l.allergens END))
+    ), scope AS MATERIALIZED (
       SELECT * FROM food_terms WHERE family IN (SELECT jsonb_array_elements_text($2::jsonb))
+        AND ($4::jsonb IS NULL OR family IN (SELECT family FROM eligible_families))
     ), semantic AS (
       SELECT family,row_number() OVER (ORDER BY embedding <=> $1::vector,family)::int rank
       FROM scope ORDER BY rank LIMIT 60
@@ -108,7 +198,13 @@ export async function rankFamilies(raw: string, names: string[]): Promise<Family
       lexical.rank AS "lexicalRank", semantic.rank AS "semanticRank"
     FROM fused JOIN scope s USING(family)
     LEFT JOIN semantic USING(family) LEFT JOIN lexical USING(family)`,
-    [vectorLiteral(await queryVector(query)), filter, words.join(' | ')],
+    [
+      vectorLiteral(await queryVector(query)),
+      filter,
+      words.join(' | '),
+      menu ? JSON.stringify(menu) : null,
+      scope ? JSON.stringify(scope.policy) : null,
+    ],
   )
   return result.rows
     .map(({ family, similarity, lexicalRank, semanticRank }) => {
@@ -152,7 +248,11 @@ export async function discover(uid: number, query: string, filters: Filters = {}
     items.push(d)
     byFamily.set(family, items)
   }
-  const ranked = await rankFamilies(query, [...byFamily.keys()])
+  const ranked = await rankFamilies(
+    query,
+    [...byFamily.keys()],
+    scopedListings(uid, filters, eligible.dishes),
+  )
   // Models run asynchronously. Re-read the policy and live inventory after inference.
   const now = new Map(candidates(uid, filters).dishes.map((d) => [d.id, d]))
   const hits: Hit[] = []
@@ -179,7 +279,11 @@ export async function hybridSearch(uid: number, f: Filters) {
   const exact = search(uid, f, Number.MAX_SAFE_INTEGER)
   const eligible = candidates(uid, f)
   const options = exact.dishes.length ? exact.dishes : eligible.dishes
-  const ranked = await rankFamilies(raw, [...new Set(options.map((d) => familyName(d.name)))])
+  const ranked = await rankFamilies(
+    raw,
+    [...new Set(options.map((d) => familyName(d.name)))],
+    scopedListings(uid, f, options),
+  )
   const scores = new Map(ranked.map((r) => [r.family, r.score]))
   // Exact dish, restaurant and ID requests preserve their original match set.
   const live = exact.dishes.length ? search(uid, f, Number.MAX_SAFE_INTEGER) : candidates(uid, f)

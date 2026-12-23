@@ -10,7 +10,7 @@ const families: Record<string, string> = {
   'Chocolate Brownie': 'baked chocolate square dense fudgy dessert cake',
   'Chole Bhature': 'chickpea curry fluffy deep fried bread Punjabi',
   'Crab Masala': 'spiced crab seafood curry',
-  'Dabeli': 'Gujarati spiced potato bun street sandwich',
+  Dabeli: 'Gujarati spiced potato bun street sandwich',
   'Dal Makhani': 'creamy black lentils slow cooked Punjabi dal',
   'Egg Biryani': 'layered spiced basmati rice with egg',
   'Egg Fried Rice': 'wok tossed Chinese rice and egg',
@@ -37,7 +37,7 @@ const families: Record<string, string> = {
   'Peanut Chikki': 'groundnut jaggery brittle crunchy confection',
   'Prawn Curry': 'shrimp prawns seafood gravy',
   'Quinoa Salad': 'fresh grain salad quinoa bowl',
-  'Rasmalai': 'soft cheese patties in sweet milk Bengali dessert',
+  Rasmalai: 'soft cheese patties in sweet milk Bengali dessert',
   'Rava Upma': 'savory semolina breakfast porridge suji',
   'Rogan Josh': 'Kashmiri aromatic red lamb curry',
   'Schezwan Fried Rice': 'Sichuan spicy wok fried rice',
@@ -54,70 +54,162 @@ export const familyName = (name: string) => name.split(' (')[0].trim()
 // Canonical terms plus aliases across Hindi, Tamil, Kannada, Telugu, Bengali and Romanization.
 export const vocabulary: Record<string, string[]> = {
   dosa: ['dosai', 'dosey', 'दोसा', 'डोसा', 'தோசை', 'ದೋಸೆ', 'దోసె'],
-  idli: ['idly','इडली','இட்லி','ಇಡ್ಲಿ','ఇడ్లీ'],
-  biryani: ['biriyani','briyani','बिरयानी','बिरियानी','பிரியாணி','ಬಿರಿಯಾನಿ','బిర్యానీ','বিরিয়ানি'],
-  paneer: ['panir','पनीर','பனீர்','ಪನೀರ್','పనీర్','পনির','cottage cheese'],
-  chicken: ['murgh','murg','चिकन','மட்டக்கோழி','கோழி','ಕೋಳಿ','చికెన్'],
-  egg: ['anda','अंडा','अण्डा','முட்டை','ಮೊಟ್ಟೆ','గుడ్డు'],
-  potato: ['aloo','aalu','आलू','உருளைக்கிழங்கு','ಆಲೂಗಡ್ಡೆ','ఆలుగడ్డ'],
-  chickpea: ['chana','channa','चना','கொண்டைக்கடலை','ಕಡಲೆ'],
-  rice: ['chawal','चावल','சாதம்','அரிசி','ಅನ್ನ','అన్నం','ভাত'],
-  lentil: ['daal','दाल','பருப்பு','ಬೇಳೆ','పప్పు'],
-  'pani puri': ['gol gappe','golgappa','golgappe','puchka','phuchka','pani poori','पानी पुरी','ফুচকা'],
-  'gulab jamun': ['gulaab jamun','गुलाब जामुन','குலாப் ஜாமுன்','గులాబ్ జామున్'],
-  rasmalai: ['ras malai','रसमलाई','রসমালাই'],
-  'pav bhaji': ['pao bhaji','पाव भाजी','पावभाजी'],
-  'vada pav': ['wada pav','वडा पाव','वडापाव'],
-  thali: ['थाली','தாலி','ಥಾಲಿ'],
-  fish: ['machli','machhli','मछली','மீன்','ಮೀನು','చేప','মাছ'],
-  prawn: ['shrimp','jhinga','झींगा','இறால்','రొయ్య'],
-  crab: ['kekda','केकड़ा','நண்டு','ಏಡಿ','పీత'],
-  millet: ['bajra','बाजरा','சிறுதானியம்','ಸಿರಿಧಾನ್ಯ'],
-  peanut: ['groundnut','moongfali','मूंगफली','வேர்க்கடலை','ಕಡಲೆಕಾಯಿ'],
-  khichdi: ['khichri','khichadi','खिचड़ी','खिचडी','খিচুড়ি'],
-  paratha: ['parantha','पराठा','পরোটা'],
-  'chole bhature': ['chhola bhatura','chhole bhature','छोले भटूरे'],
-  cumin: ['jeera','zeera','जीरा','சீரகம்','ಜೀರಿಗೆ','జీలకర్ర'],
-  noodles: ['नूडल्स','நூடுல்ஸ்','నూడుల్స్'],
-  lemon: ['nimbu','नींबू','எலுமிச்சை','ನಿಂಬೆ','నిమ్మ'],
-  dessert: ['mithai','meetha','मिठाई','இனிப்பு','ಸಿಹಿ','মিষ্টি'],
+  idli: ['idly', 'इडली', 'இட்லி', 'ಇಡ್ಲಿ', 'ఇడ్లీ'],
+  biryani: ['biriyani', 'briyani', 'बिरयानी', 'बिरियानी', 'பிரியாணி', 'ಬಿರಿಯಾನಿ', 'బిర్యానీ', 'বিরিয়ানি'],
+  paneer: ['panir', 'पनीर', 'பனீர்', 'ಪನೀರ್', 'పనీర్', 'পনির', 'cottage cheese'],
+  chicken: ['murgh', 'murg', 'चिकन', 'மட்டக்கோழி', 'கோழி', 'ಕೋಳಿ', 'చికెన్'],
+  egg: ['anda', 'अंडा', 'अण्डा', 'முட்டை', 'ಮೊಟ್ಟೆ', 'గుడ్డు'],
+  potato: ['aloo', 'aalu', 'आलू', 'உருளைக்கிழங்கு', 'ಆಲೂಗಡ್ಡೆ', 'ఆలుగడ్డ'],
+  chickpea: ['chana', 'channa', 'चना', 'கொண்டைக்கடலை', 'ಕಡಲೆ'],
+  rice: ['chawal', 'चावल', 'சாதம்', 'அரிசி', 'ಅನ್ನ', 'అన్నం', 'ভাত'],
+  lentil: ['daal', 'दाल', 'பருப்பு', 'ಬೇಳೆ', 'పప్పు'],
+  'pani puri': [
+    'gol gappe',
+    'golgappa',
+    'golgappe',
+    'puchka',
+    'phuchka',
+    'pani poori',
+    'पानी पुरी',
+    'ফুচকা',
+  ],
+  'gulab jamun': ['gulaab jamun', 'गुलाब जामुन', 'குலாப் ஜாமுன்', 'గులాబ్ జామున్'],
+  rasmalai: ['ras malai', 'रसमलाई', 'রসমালাই'],
+  'pav bhaji': ['pao bhaji', 'पाव भाजी', 'पावभाजी'],
+  'vada pav': ['wada pav', 'वडा पाव', 'वडापाव'],
+  thali: ['थाली', 'தாலி', 'ಥಾಲಿ'],
+  fish: ['machli', 'machhli', 'मछली', 'மீன்', 'ಮೀನು', 'చేప', 'মাছ'],
+  prawn: ['shrimp', 'jhinga', 'झींगा', 'இறால்', 'రొయ్య'],
+  crab: ['kekda', 'केकड़ा', 'நண்டு', 'ಏಡಿ', 'పీత'],
+  millet: ['bajra', 'बाजरा', 'சிறுதானியம்', 'ಸಿರಿಧಾನ್ಯ'],
+  peanut: ['groundnut', 'moongfali', 'मूंगफली', 'வேர்க்கடலை', 'ಕಡಲೆಕಾಯಿ'],
+  khichdi: ['khichri', 'khichadi', 'खिचड़ी', 'खिचडी', 'খিচুড়ি'],
+  paratha: ['parantha', 'पराठा', 'পরোটা'],
+  'chole bhature': ['chhola bhatura', 'chhole bhature', 'छोले भटूरे'],
+  cumin: ['jeera', 'zeera', 'जीरा', 'சீரகம்', 'ಜೀರಿಗೆ', 'జీలకర్ర'],
+  noodles: ['नूडल्स', 'நூடுல்ஸ்', 'నూడుల్స్'],
+  lemon: ['nimbu', 'नींबू', 'எலுமிச்சை', 'ನಿಂಬೆ', 'నిమ్మ'],
+  dessert: ['mithai', 'meetha', 'मिठाई', 'இனிப்பு', 'ಸಿಹಿ', 'মিষ্টি'],
+  wheat: ['gehun', 'गेहूं', 'गेंहू', 'கோதுமை', 'ಗೋಧಿ'],
+  whey: ['whey protein', 'milk whey'],
+  soy: ['soya', 'soybean', 'soybeans', 'सोयाबीन', 'சோயா', 'ಸೋಯಾ'],
+  'dairy milk': ['cow milk', 'cow’s milk', 'दूध', 'பால்', 'ಹಾಲು'],
+  almond: ['badam', 'बादाम', 'பாதாம்', 'ಬಾದಾಮಿ'],
+  cashew: ['kaju', 'काजू', 'முந்திரி', 'ಗೋಡಂಬಿ'],
+  walnut: ['akhrot', 'अखरोट'],
+  semolina: ['suji', 'sooji', 'rava', 'सूजी', 'ரவா'],
+  'fresh dairy cheese': ['dairy paneer', 'milk paneer'],
 }
 // Keep Unicode combining marks attached to their letters.
 export function normalizeTerms(value: string) {
-  return value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ')
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ')
 }
-const terms = Object.entries(vocabulary).flatMap(([canonical, aliases]) =>
-  aliases.map(alias => [normalizeTerms(alias), canonical] as const)).sort((a,b) => b[0].length-a[0].length)
+const terms = Object.entries(vocabulary)
+  .flatMap(([canonical, aliases]) =>
+    aliases.map((alias) => [normalizeTerms(alias), canonical] as const),
+  )
+  .sort((a, b) => b[0].length - a[0].length)
 export function translate(value: string) {
   let normalized = ' ' + normalizeTerms(value) + ' '
-  for (const [alias, canonical] of terms) normalized = normalized.replaceAll(' '+alias+' ',' '+canonical+' ')
-  return normalized.trim().replace(/[\u0900-\u0d7f]+/gu, word =>
-    Sanscript.t(word, '', 'iast',{syncope:true}).normalize('NFD').replace(/\p{M}+/gu,''))
-
+  for (const [alias, canonical] of terms)
+    normalized = normalized.replaceAll(' ' + alias + ' ', ' ' + canonical + ' ')
+  return normalized.trim().replace(/[\u0900-\u0d7f]+/gu, (word) =>
+    Sanscript.t(word, '', 'iast', { syncope: true })
+      .normalize('NFD')
+      .replace(/\p{M}+/gu, ''),
+  )
 }
 export function aliasesFor(text: string) {
   const words = ' ' + translate(text) + ' '
-  return Object.entries(vocabulary).filter(([name]) => words.includes(' '+name+' '))
-    .map(([term, aliases]) => ({term,aliases}))
+  return Object.entries(vocabulary)
+    .filter(([name]) => words.includes(' ' + name + ' '))
+    .map(([term, aliases]) => ({ term, aliases }))
 }
 export const dietaryDefinitions = {
-  nonveg: 'All catalogue dietary classes', veg: 'Catalogue veg dishes', jain: 'Catalogue veg dishes marked Jain-friendly', eggetarian: 'Catalogue veg or egg dishes',
+  nonveg: 'All catalogue dietary classes',
+  veg: 'Catalogue veg dishes',
+  jain: 'Catalogue veg dishes marked Jain-friendly',
+  eggetarian: 'Catalogue veg or egg dishes',
 }
 
 // Letter-pair overlap is used for transliterations whose common menu spelling differs from IAST.
-export function transliterationMatch(query:string,family:string) {
-  function key(s:string) {
-    return s.toLowerCase().replace(/[^a-z]/g,'').replace(/(.)\1+/g,'$1')
-      .replace(/sh/g,'s').replace(/bh|dh|gh|kh|ph|th/g,s=>s[0])
+export function transliterationMatch(query: string, family: string) {
+  function key(s: string) {
+    return s
+      .toLowerCase()
+      .replace(/[^a-z]/g, '')
+      .replace(/(.)\1+/g, '$1')
+      .replace(/sh/g, 's')
+      .replace(/bh|dh|gh|kh|ph|th/g, (s) => s[0])
   }
-  const grams=(s:string)=>new Set(Array.from({length:Math.max(0,s.length-1)},(_,i)=>s.slice(i,i+2)))
-  const x=grams(key(query))
-  if(x.size<2)return 0
-  let score=0
-  for(const term of [family,...family.split(' ')]) {
-    const y=grams(key(term))
-    const hits=[...x].filter(g=>y.has(g)).length
-    score=Math.max(score,(2*hits)/(x.size+y.size))
+  const grams = (s: string) =>
+    new Set(Array.from({ length: Math.max(0, s.length - 1) }, (_, i) => s.slice(i, i + 2)))
+  const x = grams(key(query))
+  if (x.size < 2) return 0
+  let score = 0
+  for (const term of [family, ...family.split(' ')]) {
+    const y = grams(key(term))
+    const hits = [...x].filter((g) => y.has(g)).length
+    score = Math.max(score, (2 * hits) / (x.size + y.size))
   }
   return score
+}
+
+// Glossary-level relationships can explain known terminology. They never entail a
+// particular recipe CONTAINS the corresponding ingredient or establish eligibility.
+const menuGuidance = {
+  source: 'FSSAI menu allergen guidance',
+  url: 'https://fssai.gov.in/upload/uploadfiles/files/Guidance_Note_Labelling_23_02_2022.pdf#page=5',
+}
+const regulation = {
+  source: 'FSSAI Labelling and Display Regulations',
+  url: 'https://fssai.gov.in/docs/food-law/regulations/Comp_Labelling_Display_Version_IX_04_12_2026.pdf#page=19',
+}
+const wheyGuidance = {
+  source: 'FDA food allergy label guidance',
+  url: 'https://www.fda.gov/consumers/consumer-updates/have-food-allergies-read-label',
+}
+export const ingredientLinks = {
+  peanut: { allergen: 'peanut', ...menuGuidance },
+  'dairy milk': { allergen: 'dairy', ...menuGuidance },
+  'fresh dairy cheese': { allergen: 'dairy', ...regulation },
+  whey: { allergen: 'dairy', ...wheyGuidance },
+  egg: { allergen: 'egg', ...menuGuidance },
+  soy: { allergen: 'soy', ...menuGuidance },
+  wheat: { allergen: 'gluten', ...menuGuidance },
+  almond: { allergen: 'tree_nut', ...regulation },
+  cashew: { allergen: 'tree_nut', ...regulation },
+  walnut: { allergen: 'tree_nut', ...regulation },
+  prawn: { allergen: 'shellfish', ...menuGuidance },
+  crab: { allergen: 'shellfish', ...menuGuidance },
+} as const
+export function ingredientLink(term: string) {
+  return Object.hasOwn(ingredientLinks, term)
+    ? ingredientLinks[term as keyof typeof ingredientLinks]
+    : undefined
+}
+export function relatedFamilies(family: string, choices: string[]) {
+  const terms = (name: string) =>
+    new Set(
+      translate(name + ' ' + description(name))
+        .split(' ')
+        .filter((word) => word.length > 3),
+    )
+  const key = terms(family)
+  return choices
+    .filter((n) => n !== family)
+    .map((n) => {
+      const other = terms(n)
+      const overlap = [...other].filter((t) => key.has(t)).length
+      return { name: n, similarity: overlap / Math.max(1, key.size + other.size - overlap) }
+    })
+    .filter((row) => row.similarity >= 0.13)
+    .sort((a, b) => b.similarity - a.similarity || a.name.localeCompare(b.name))
+    .slice(0, 3)
+    .map((x) => x.name)
 }

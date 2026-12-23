@@ -1,3 +1,5 @@
+import { eraseEpisodes } from './episodes.ts'
+import { clearRecommendationFeedback } from './recommendation-feedback.ts'
 import { z } from 'zod'
 import { all, one, run, db, hash, tx, user } from './db.ts'
 import type { Item } from './catalogue.ts'
@@ -33,7 +35,7 @@ BEGIN INSERT OR IGNORE INTO memory_orders(uid,oid) VALUES(NEW.uid,NEW.id); END;
 if (!one("SELECT 1 FROM meta WHERE key='memory-migrated-v1'"))
   tx(() => {
     run(
-      `INSERT OR IGNORE INTO memory_orders(uid,oid) SELECT o.uid,o.id FROM orders o JOIN users u ON o.uid=u.id WHERE COALESCE(json_extract(u.profile,'$.memory'),1) AND o.status!='CANCELLED' AND o.created>=? ORDER BY o.created,o.rowid`,
+      `INSERT OR IGNORE INTO memory_orders(uid,oid) SELECT o.uid,o.id FROM orders o JOIN users u ON o.uid=u.id WHERE COALESCE(json_extract(u.profile,'$.memory'),1) AND o.status NOT IN ('CANCELLED','REJECTED') AND o.created>=? ORDER BY o.created,o.rowid`,
       Date.now() - retention,
     )
     run("INSERT INTO meta VALUES('memory-migrated-v1','1')")
@@ -53,7 +55,7 @@ function synchronize(uid: number) {
   const cutoff = Date.now() - retention
   run('DELETE FROM memory_revisions WHERE uid=? AND at<?', uid, cutoff)
   const rows = all<{ seq: number; id: string; created: number; receipt: string }>(
-    `SELECT m.seq,o.id,o.created,o.receipt FROM memory_orders m JOIN orders o ON o.id=m.oid WHERE m.uid=? AND o.status!='CANCELLED' AND o.created>=? ORDER BY m.seq DESC LIMIT 20`,
+    `SELECT m.seq,o.id,o.created,o.receipt FROM memory_orders m JOIN orders o ON o.id=m.oid WHERE m.uid=? AND o.status NOT IN ('CANCELLED','REJECTED') AND o.created>=? ORDER BY m.seq DESC LIMIT 20`,
     uid,
     cutoff,
   )
@@ -62,7 +64,7 @@ function synchronize(uid: number) {
   if (entries.length)
     run('DELETE FROM memory_orders WHERE uid=? AND seq<?', uid, entries[entries.length - 1].seq)
   run(
-    "DELETE FROM memory_orders WHERE uid=? AND oid IN (SELECT id FROM orders WHERE uid=? AND (created<? OR status='CANCELLED'))",
+    "DELETE FROM memory_orders WHERE uid=? AND oid IN (SELECT id FROM orders WHERE uid=? AND (created<? OR status IN ('CANCELLED','REJECTED')))",
     uid,
     uid,
     cutoff,
@@ -134,7 +136,7 @@ export function pruneMemory() {
   const expired = all<{ uid: number }>(
     `
     SELECT DISTINCT m.uid FROM memory_orders m JOIN orders o ON o.id=m.oid
-    WHERE o.created<? OR o.status='CANCELLED' ORDER BY m.uid LIMIT 100`,
+    WHERE o.created<? OR o.status IN ('CANCELLED','REJECTED') ORDER BY m.uid LIMIT 100`,
     cutoff,
   )
   for (const { uid } of expired) tx(() => synchronize(uid))
@@ -276,6 +278,8 @@ export function clearMemory(uid: number) {
   tx(() => {
     for (const table of ['memory_orders', 'memory_revisions', 'memory_facts', 'memory_cutoffs'])
       run('DELETE FROM ' + table + ' WHERE uid=?', uid)
+    eraseEpisodes(uid)
+    clearRecommendationFeedback(uid)
     revision(uid, null, 'all preference memory deleted')
   })
 }

@@ -1,3 +1,5 @@
+import './order-audit.ts'
+import { initializeOrderSimulation, orderSimulation } from './simulation-events.ts'
 import { memory } from './memory.ts'
 import { manualFulfillment, checkStock, allocate, restoreStock } from './inventory.ts'
 import { verifyGroupCheckout, recordGroupOrder } from './groups.ts'
@@ -93,7 +95,7 @@ export function changeInTx(uid: number, input: z.infer<typeof edit>) {
   if (!qty) {
     if (!run('DELETE FROM cart WHERE uid=? AND did=?', uid, id).changes)
       fail('NOT_FOUND', 'Item not in cart.', 404)
-  } else {
+  } else if (qty !== prev?.qty) {
     const p = effective(uid),
       d = item(id, p)
     validate(d, p)
@@ -106,7 +108,7 @@ export function changeInTx(uid: number, input: z.infer<typeof edit>) {
       qty,
     )
   }
-  changed(uid)
+  if (replace_dish_id || qty !== prev?.qty) changed(uid)
   const c = cart(uid, qty > 0)
   if (max_total && c.total > max_total)
     fail('BUDGET', 'The new total would exceed ₹' + max_total + '.')
@@ -180,9 +182,10 @@ export function preview(uid: number, session: string, renew?: string) {
 export const stages = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'] as const
 export type Order = Cart & {
   order_id: string
-  status: (typeof stages)[number] | 'CANCELLED'
+  status: (typeof stages)[number] | 'CANCELLED' | 'REJECTED'
   created: number
   simulated: true
+  simulation?: ReturnType<typeof orderSimulation>
 }
 export function placeOrder(uid: number, session: string, confirmation: string) {
   const result = tx(() => {
@@ -215,6 +218,7 @@ export function placeOrder(uid: number, session: string, confirmation: string) {
       now,
       hash(confirmation),
     )
+    initializeOrderSimulation(id, c.items[0].restaurant_id)
     if (user(uid).memory) memory(uid)
     allocate(id, c.items)
     recordGroupOrder(uid, id)
@@ -224,7 +228,14 @@ export function placeOrder(uid: number, session: string, confirmation: string) {
     run('DELETE FROM invitations WHERE uid=?', uid)
     run('DELETE FROM proposals WHERE uid=?', uid)
     changed(uid)
-    return { ...c, order_id: id, status: 'PLACED', created: now, simulated: true } satisfies Order
+    return {
+      ...c,
+      order_id: id,
+      status: 'PLACED',
+      created: now,
+      simulated: true,
+      simulation: orderSimulation(id),
+    } satisfies Order
   })
   log('placed', { uid, order: result.order_id })
   return result
@@ -239,37 +250,46 @@ function readOrder(uid: number, id: string): Order {
     order_id: id,
     created: row.created,
     simulated: true,
+    simulation: orderSimulation(id),
   }
 }
 export function transition(uid: number, id: string, from: Order['status'], to: Order['status']) {
-  if (
-    from === 'CANCELLED' ||
-    (to === 'CANCELLED'
-      ? !['PLACED', 'ACCEPTED'].includes(from)
-      : stages[stages.indexOf(from) + 1] !== to)
-  )
-    fail('STATE', 'This order can no longer be changed.')
+  const allowed =
+    to === 'CANCELLED'
+      ? from === 'PLACED' || from === 'ACCEPTED'
+      : to === 'REJECTED'
+        ? from === 'PLACED'
+        : stageNumber(from) >= 0 && stages[stageNumber(from) + 1] === to
+  if (!allowed) fail('STATE', 'This order can no longer be changed.')
   if (
     !run('UPDATE orders SET status=? WHERE uid=? AND id=? AND status=?', to, uid, id, from).changes
   )
     fail('STALE', 'Refresh the order status.')
   log('transition', { uid, order: id, from, to })
 }
+const stageNumber = (status: Order['status']) => stages.findIndex((stage) => stage === status)
 const step = Math.max(1000, Number(process.env.STEP_MS) || 30000)
 export function track(uid: number, id: string) {
   const o = readOrder(uid, id)
   if (o.items.length && manualFulfillment(o.items[0].restaurant_id)) return o
-  const target = Math.min(4, Math.floor((Date.now() - o.created) / step))
-  while (o.status !== 'CANCELLED' && stages.indexOf(o.status) < target) {
-    const next = stages[stages.indexOf(o.status) + 1]
-    transition(uid, id, o.status, next)
-    o.status = next
+  const elapsed = Date.now() - o.created
+  const delay = orderSimulation(id)
+  const trackable = !(o.status === 'REJECTED' || o.status === 'CANCELLED')
+  let index = stageNumber(o.status)
+  while (trackable && index < stages.length - 1) {
+    const upcoming = index + 1
+    const additional =
+      upcoming >= 3 ? delay.preparation * 60000 + (upcoming === 4 ? delay.delivery * 60000 : 0) : 0
+    if (elapsed < upcoming * step + additional) break
+    transition(uid, id, o.status, stages[upcoming])
+    o.status = stages[upcoming]
+    index = upcoming
   }
   return o
 }
 export function tick() {
   for (const r of all<{ uid: number; id: string }>(
-    "SELECT uid,id FROM orders WHERE status NOT IN ('DELIVERED','CANCELLED')",
+    "SELECT uid,id FROM orders WHERE status NOT IN ('DELIVERED','CANCELLED','REJECTED')",
   ))
     track(r.uid, r.id)
 }
@@ -285,4 +305,29 @@ export function cancel(uid: number, id: string) {
     memory(uid)
   })
   return readOrder(uid, id)
+}
+
+export function rejectOrder(uid: number, id: string) {
+  const current = track(uid, id)
+  return tx(() => {
+    transition(uid, id, current.status, 'REJECTED')
+    restoreStock(id)
+    memory(uid)
+    return readOrder(uid, id)
+  })
+}
+
+export function reorder(uid: number, id: string) {
+  return tx(() => {
+    const original = readOrder(uid, id)
+    if (
+      cart(uid).items.length ||
+      one("SELECT 1 FROM shared_groups WHERE host=? AND state='staged'", uid)
+    )
+      fail('CART_BUSY', 'Finish or empty your current cart before preparing this order again.')
+    if (!original.items.length) fail('EMPTY', 'This receipt has no items to reorder.')
+    for (const d of original.items)
+      changeInTx(uid, { dish_id: d.id, quantity: d.quantity, mode: 'set' })
+    return cart(uid, true)
+  })
 }

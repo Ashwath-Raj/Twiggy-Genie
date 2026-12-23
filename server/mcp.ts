@@ -1,3 +1,5 @@
+import { coreOutput, structuredOutput } from './mcp-output.ts'
+import { registerCommerceMcp } from './commerce-mcp.ts'
 import type { Request, Response } from 'express'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -11,7 +13,10 @@ import { cart, change, preview, previewInput, placeOrder, track, cancel } from '
 import { recordToolPolicy } from './control-runtime.ts'
 import { log } from './db.ts'
 import { registerPlanningTools } from './planning-mcp.ts'
-function define<S extends z.ZodObject, R extends Record<string, unknown> | Promise<Record<string, unknown>>>(
+function define<
+  S extends z.ZodObject,
+  R extends Record<string, unknown> | Promise<Record<string, unknown>>,
+>(
   name: string,
   description: string,
   schema: S,
@@ -24,13 +29,16 @@ function define<S extends z.ZodObject, R extends Record<string, unknown> | Promi
       try {
         const result = execute(uid, schema.parse(args), session)
         if (result instanceof Promise) {
-          return result.then(value => {
-            recordToolPolicy(name, true, value)
-            return value
-          }, error => {
-            recordToolPolicy(name, false, errorResult(error))
-            throw error
-          }) as R
+          return result.then(
+            (value) => {
+              recordToolPolicy(name, true, value)
+              return value
+            },
+            (error) => {
+              recordToolPolicy(name, false, errorResult(error))
+              throw error
+            },
+          ) as R
         }
         recordToolPolicy(name, true, result)
         return result
@@ -42,40 +50,50 @@ function define<S extends z.ZodObject, R extends Record<string, unknown> | Promi
   }
 }
 export const tools = {
-  search_restaurants: define('search_restaurants',
+  search_restaurants: define(
+    'search_restaurants',
     'Find matching restaurants and eligible dishes in the delivery city. Prices in INR, times in minutes. Use open_only false to include closed restaurants.',
     filters,
     hybridSearch,
   ),
-  get_menu: define('get_menu',
+  get_menu: define(
+    'get_menu',
     'Get restaurant details and dishes with dietary and budget filters.',
     filters.extend({ restaurant_id: rid }),
     menu,
   ),
-  add_to_cart: define('add_to_cart',
+  add_to_cart: define(
+    'add_to_cart',
     'Add units, set an absolute quantity with mode set (zero removes), or atomically substitute using replace_dish_id. Optional also lines are added in the same transaction.',
     edit,
     change,
   ),
-  view_cart: define('view_cart',
+  view_cart: define(
+    'view_cart',
     'Read the current cart with server totals and ETA.',
     z.strictObject({}),
     cartView,
   ),
-  preview_order: define('preview_order',
+  preview_order: define(
+    'preview_order',
     'Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.',
     previewInput,
     (u, a, session) => preview(u, session, a.renew_confirmation_id),
   ),
-  place_order: define('place_order',
+  place_order: define(
+    'place_order',
     'Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once.',
     place,
     (u, a, session) => placeOrder(u, session, a.confirmation_id),
   ),
-  track_order: define('track_order','Read the current simulated status of your order.', orderRef, (u, a) =>
-    track(u, a.order_id),
+  track_order: define(
+    'track_order',
+    'Read the current simulated status of your order.',
+    orderRef,
+    (u, a) => track(u, a.order_id),
   ),
-  cancel_order: define('cancel_order',
+  cancel_order: define(
+    'cancel_order',
     'Cancel your PLACED or ACCEPTED order after explicit approval.',
     orderRef,
     (u, a) => cancel(u, a.order_id),
@@ -92,7 +110,11 @@ export async function serveMcp(req: Request, res: Response) {
   for (const [name, tool] of Object.entries(tools)) {
     server.registerTool(
       name,
-      { description: tool.description, inputSchema: tool.schema as z.ZodObject },
+      {
+        description: tool.description,
+        inputSchema: tool.schema as z.ZodObject,
+        outputSchema: structuredOutput(coreOutput[name as Tool]),
+      },
       async (args: unknown) => {
         const start = performance.now()
         try {
@@ -114,7 +136,10 @@ export async function serveMcp(req: Request, res: Response) {
       },
     )
   }
-  if (req.query.extensions === 'planning') registerPlanningTools(server,uid)
+  if (req.query.extensions === 'all' || req.query.extensions === 'planning')
+    registerPlanningTools(server, uid)
+  if (req.query.extensions === 'all' || req.query.extensions === 'commerce')
+    registerCommerceMcp(server, uid)
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

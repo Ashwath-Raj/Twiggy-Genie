@@ -1,3 +1,5 @@
+import { estimate, hasSavedAddress } from './delivery-estimates.ts'
+import { restaurantSimulation } from './simulation-events.ts'
 import { memory } from './memory.ts'
 export { memory } from './memory.ts'
 import { all, one, log } from './db.ts'
@@ -13,8 +15,15 @@ export function distance(r: Restaurant, p: Profile) {
     Math.cos(r.lat * rad) * Math.cos(lat * rad) * Math.sin(((lng - r.lng) * rad) / 2) ** 2
   return Math.round(12742 * Math.asin(Math.sqrt(Math.min(1, h))) * 100) / 100
 }
-export function decorate(d: Dish, r: Restaurant, p: Profile, available: boolean) {
+export function decorate(
+  d: Dish,
+  r: Restaurant,
+  p: Profile,
+  available: boolean,
+  adjustments = restaurantSimulation(r.id),
+) {
   const km = distance(r, p)
+  const etaDetail = estimate(km, d.prep_minutes, hasSavedAddress(p, r.city), adjustments)
   return {
     ...d,
     restaurant: r.name,
@@ -23,7 +32,8 @@ export function decorate(d: Dish, r: Restaurant, p: Profile, available: boolean)
     is_open: r.is_open,
     available,
     km,
-    eta: d.prep_minutes + Math.ceil((km * 60) / 25),
+    eta: etaDetail.minutes,
+    etaDetail,
   }
 }
 export type Item = ReturnType<typeof decorate>
@@ -68,6 +78,7 @@ export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
     )
       continue
     const before = found.length
+    const adjustments = restaurantSimulation(r.id)
     let fastest = Infinity
     for (const row of all<{ body: string }>(
       'SELECT body FROM dishes WHERE rid=? AND available=1',
@@ -89,10 +100,10 @@ export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
         d.rating < (f.min_dish_rating ?? 0) ||
         d.spice_level < (f.min_spice ?? 0) ||
         d.spice_level > (f.max_spice ?? 5) ||
-        d.prep_minutes > (f.max_prep ?? Infinity)
+        d.prep_minutes + adjustments.preparation > (f.max_prep ?? Infinity)
       )
         continue
-      const it = decorate(d, r, p, true)
+      const it = decorate(d, r, p, true, adjustments)
       if (it.eta > (f.max_eta ?? Infinity)) {
         excluded.add('Outside the requested delivery time.')
         continue
@@ -124,7 +135,9 @@ export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
         : key === 'eta'
           ? a.eta - b.eta
           : key === 'prep'
-            ? a.prep_minutes - b.prep_minutes
+            ? a.prep_minutes +
+              a.etaDetail.preparationDelayMinutes -
+              (b.prep_minutes + b.etaDetail.preparationDelayMinutes)
             : b.score - a.score,
   )
   restaurants.sort((a, b) =>

@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { indexReport } from '../bench/evaluate.ts'
 import { seed } from './seed.ts'
 import { makeApp } from './app.ts'
+import { pruneEpisodes } from './episodes.ts'
+import { pruneRecommendationFeedback } from './recommendation-feedback.ts'
 import { pruneMemory } from './memory.ts'
 import { tick } from './commerce.ts'
 import { log, run, db } from './db.ts'
@@ -14,8 +16,13 @@ const server = makeApp().listen(
   () => log('ready', { port: process.env.PORT || 3000 }),
 )
 setInterval(tick, 1000).unref()
-pruneMemory()
-setInterval(pruneMemory, 60 * 60 * 1000).unref()
+const prune = () => {
+  pruneMemory()
+  pruneEpisodes()
+  pruneRecommendationFeedback()
+}
+prune()
+setInterval(prune, 60 * 60 * 1000).unref()
 setInterval(() => {
   for (const table of ['sessions', 'confirmations', 'invitations', 'proposals'])
     run('DELETE FROM ' + table + ' WHERE expires<=?', Date.now())

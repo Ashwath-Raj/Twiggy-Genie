@@ -1,6 +1,6 @@
 # Release status
 
-**Expanded local candidate, 23 December 2026.** The storefront now includes Food discovery, Plans & groups, Preference memory and role-gated operations and experiment consoles. Current evidence and setup are in [Product verification](PRODUCT_VERIFICATION.md). The [release checklist](completion_checklist_rules.md) and [public release gates](FINAL_RELEASE_GATES.md) remain separate from feature verification.
+**Expanded local candidate, 23 December 2026.** The storefront now includes Food discovery, Plans & groups, Preference memory and role-gated operations and experiment consoles. Current evidence is in [Product verification](PRODUCT_VERIFICATION.md) and [Feature coverage](FEATURE_COVERAGE.md). The [release checklist](completion_checklist_rules.md) and [public release gates](FINAL_RELEASE_GATES.md) remain separate from feature verification.
 
 ## Historical core ordering evidence
 

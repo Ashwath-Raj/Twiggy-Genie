@@ -33,6 +33,7 @@ COPY --from=builder /app/dist ./dist
 COPY evidence/official.json ./evidence/official.json
 COPY --from=builder /app/var/discovery-model ./var/discovery-model
 COPY --from=builder /app/var/voice-model ./var/voice-model
+COPY --from=builder /app/var/voice-small ./var/voice-small
 RUN chown node:node var
 USER node
 VOLUME ["/data"]

@@ -1,0 +1,53 @@
+import type { Express } from 'express'
+import { z } from 'zod'
+import { getRestaurant, item, validate } from './catalogue.ts'
+import { cart, reorder, track } from './commerce.ts'
+import { orderEvents } from './order-audit.ts'
+import { effective } from './policy.ts'
+import { did, rid, fail } from './schema.ts'
+
+export function availability(uid: number, id: string) {
+  const restaurant = getRestaurant(id)
+  const { city } = effective(uid)
+  return {
+    restaurant_id: id,
+    name: restaurant.name,
+    city: restaurant.city,
+    hours: restaurant.open_hours,
+    open: restaurant.is_open,
+    delivers_to_city: restaurant.city === city,
+    status_basis: 'simulator',
+  }
+}
+
+export const deliveryInput = z.strictObject({ dish_id: did.optional() })
+export function delivery(uid: number, dishId?: string) {
+  if (dishId) {
+    const p = effective(uid)
+    const d = item(dishId, p)
+    validate(d, p)
+    return d.etaDetail
+  }
+  const current = cart(uid, true)
+  if (!current.items.length) fail('EMPTY', 'Choose a dish or add an item to your cart.')
+  // The kitchen's slowest selected dish determines the preparation estimate.
+  return current.items.reduce((a, b) => (a.eta >= b.eta ? a : b)).etaDetail
+}
+
+export function mountCommerce(app: Express) {
+  app.get('/api/orders/:id/events', (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    const order = track(res.locals.uid, id)
+    res.json({ events: orderEvents(res.locals.uid, id), simulation: order.simulation })
+  })
+  app.post('/api/orders/:id/reorder', (req, res) => {
+    z.strictObject({}).parse(req.body)
+    res.json(reorder(res.locals.uid, z.uuid().parse(req.params.id)))
+  })
+  app.post('/api/delivery/estimate', (req, res) =>
+    res.json(delivery(res.locals.uid, deliveryInput.parse(req.body).dish_id)),
+  )
+  app.get('/api/restaurants/:id/availability', (req, res) =>
+    res.json(availability(res.locals.uid, rid.parse(req.params.id))),
+  )
+}

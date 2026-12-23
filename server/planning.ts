@@ -1,3 +1,4 @@
+import { rememberEpisode } from './episodes.ts'
 import { checkStock } from './inventory.ts'
 import type { Express } from 'express'
 import { randomUUID } from 'node:crypto'
@@ -138,7 +139,10 @@ export function generatePlan(uid: number, body: unknown) {
       p.slots.push({ date: localDate(dateStart(input.start) + d * day), meal, dish_id: chosen.id })
     }
   }
-  save(uid, p)
+  tx(() => {
+    save(uid, p)
+    rememberEpisode(uid, 'plan created', p.id, p.days + '-day meal plan')
+  })
   return describe(uid, p)
 }
 const slotIndex = z.int().nonnegative().max(20)
@@ -197,7 +201,7 @@ function schedule(uid: number, body: unknown) {
         source = cart(uid, true)
       } else {
         const row = one<{ receipt: string }>(
-          "SELECT receipt FROM orders WHERE uid=? AND id=? AND status!='CANCELLED'",
+          "SELECT receipt FROM orders WHERE uid=? AND id=? AND status NOT IN ('CANCELLED','REJECTED')",
           uid,
           input.order_id,
         )
@@ -283,7 +287,10 @@ function actOnReminder(uid: number, id: string, body: unknown) {
     }
     let draft: Cart | undefined
     const saved = snapshot(r)
-    if (action === 'prepare') draft = stageLines(uid, saved.lines)
+    if (action === 'prepare') {
+      draft = stageLines(uid, saved.lines)
+      rememberEpisode(uid, 'reminder prepared', r.id, draft.items.map((d) => d.name).join(', '))
+    }
     if (action === 'cancel' || r.repeat === 'once') {
       run(
         'UPDATE draft_reminders SET status=? WHERE id=?',
@@ -321,7 +328,7 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
       ? start - 7 * day
       : Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1) - india
   const rows = all<{ id: string; receipt: string; created: number }>(
-    "SELECT id,receipt,created FROM orders WHERE uid=? AND status!='CANCELLED' AND created>=? AND created<? ORDER BY created DESC",
+    "SELECT id,receipt,created FROM orders WHERE uid=? AND status NOT IN ('CANCELLED','REJECTED') AND created>=? AND created<? ORDER BY created DESC",
     uid,
     previousStart,
     end,
@@ -359,7 +366,7 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
     })
   }
   const allocations = all<{ order_id: string; amount: number; organizer: number; created: number }>(
-    "SELECT a.order_id,a.amount,o.uid AS organizer,o.created FROM group_allocations a JOIN orders o ON a.order_id=o.id WHERE a.uid=? AND o.status!='CANCELLED' AND o.created>=? AND o.created<? ORDER BY o.created DESC",
+    "SELECT a.order_id,a.amount,o.uid AS organizer,o.created FROM group_allocations a JOIN orders o ON a.order_id=o.id WHERE a.uid=? AND o.status NOT IN ('CANCELLED','REJECTED') AND o.created>=? AND o.created<? ORDER BY o.created DESC",
     uid,
     start,
     end,
@@ -446,6 +453,7 @@ export function mountPlanning(app: Express) {
         const priced = describe(uid, p)
         if (priced.total > p.budget) fail('BUDGET', 'That substitution exceeds the plan budget.')
         save(uid, p)
+        rememberEpisode(uid, 'meal substituted', p.id, d.name)
         return priced
       }),
     ),

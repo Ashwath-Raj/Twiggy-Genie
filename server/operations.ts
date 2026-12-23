@@ -4,8 +4,15 @@ import { all, one, run, tx } from './db.ts'
 import { dish, did, restaurant, rid, fail, type Dish, type Restaurant } from './schema.ts'
 import { access, restaurantAccess } from './roles.ts'
 import { manualFulfillment, stock, syncStock } from './inventory.ts'
-import { track, transition, stages, type Order } from './commerce.ts'
+import { track, transition, rejectOrder, stages, type Order } from './commerce.ts'
 import { getRestaurant } from './catalogue.ts'
+import {
+  delayInput,
+  restaurantSimulation,
+  orderSimulation,
+  setRestaurantSimulation,
+  setOrderSimulation,
+} from './simulation-events.ts'
 
 const menuFields = dish.omit({ id: true, restaurant_id: true, rating: true })
 const availability = z.strictObject({
@@ -34,24 +41,26 @@ export function dashboard(r: string) {
       id: t.id,
       status: t.status,
       created: t.created,
+      simulation: orderSimulation(t.id),
       total: c.total,
       items: c.items.map((d) => ({ name: d.name, quantity: d.quantity })),
     }
   })
   const since = Date.now() - 30 * 86400000
-  const summary = one<{ orders: number; revenue: number; cancelled: number }>(
-    `SELECT COUNT(*) orders,COALESCE(SUM(CASE WHEN status!='CANCELLED' THEN json_extract(receipt,'$.total') ELSE 0 END),0) revenue,COUNT(*) FILTER(WHERE status='CANCELLED') cancelled FROM orders WHERE json_extract(receipt,'$.items[0].restaurant_id')=? AND created>=?`,
+  const summary = one<{ orders: number; revenue: number; cancelled: number; rejected: number }>(
+    `SELECT COUNT(*) orders,COALESCE(SUM(CASE WHEN status NOT IN ('CANCELLED','REJECTED') THEN json_extract(receipt,'$.total') ELSE 0 END),0) revenue,COUNT(*) FILTER(WHERE status='CANCELLED') cancelled,COUNT(*) FILTER(WHERE status='REJECTED') rejected FROM orders WHERE json_extract(receipt,'$.items[0].restaurant_id')=? AND created>=?`,
     r,
     since,
   )!
   const demand = all<{ name: string; quantity: number }>(
-    `SELECT json_extract(j.value,'$.name') name,SUM(json_extract(j.value,'$.quantity')) quantity FROM orders o,json_each(o.receipt,'$.items') j WHERE o.created>=? AND o.status!='CANCELLED' AND json_extract(j.value,'$.restaurant_id')=? GROUP BY name ORDER BY quantity DESC,name LIMIT 10`,
+    `SELECT json_extract(j.value,'$.name') name,SUM(json_extract(j.value,'$.quantity')) quantity FROM orders o,json_each(o.receipt,'$.items') j WHERE o.created>=? AND o.status NOT IN ('CANCELLED','REJECTED') AND json_extract(j.value,'$.restaurant_id')=? GROUP BY name ORDER BY quantity DESC,name LIMIT 10`,
     since,
     r,
   )
   return {
     restaurant: getRestaurant(r),
     manualFulfillment: manualFulfillment(r),
+    simulation: restaurantSimulation(r),
     menu: all<{ body: string; available: number }>(
       'SELECT body,available FROM dishes WHERE rid=? ORDER BY id',
       r,
@@ -81,19 +90,25 @@ export function mountOperations(app: Express) {
   const base = '/api/operations/:rid'
   app.get(base, (req, res) => res.json(dashboard(req.params.rid)))
   app.patch(base, (req, res) => {
-    const r = req.params.rid
-    const { manual, ...changes } = restaurant
+    const r = rid.parse(req.params.rid)
+    const { manual, simulation, ...changes } = restaurant
       .pick({ name: true, cuisine: true, open_hours: true, is_open: true })
-      .extend({ manual: z.boolean() })
+      .extend({ manual: z.boolean(), simulation: delayInput })
       .partial()
       .parse(req.body)
     tx(() => {
       if (manual !== undefined)
         run('INSERT OR REPLACE INTO restaurant_fulfillment VALUES(?,?)', r, Number(manual))
+      if (simulation) setRestaurantSimulation(r, simulation)
       const value: Restaurant = { ...getRestaurant(r), ...changes }
       run('UPDATE restaurants SET body=? WHERE id=?', JSON.stringify(value), r)
       run('INSERT OR REPLACE INTO restaurant_overrides VALUES(?,?)', r, JSON.stringify(value))
-      audit(res.locals.uid, r, 'restaurant updated', JSON.stringify({ ...changes, manual }))
+      audit(
+        res.locals.uid,
+        r,
+        'restaurant updated',
+        JSON.stringify({ ...changes, manual, simulation }),
+      )
     })
     res.json({ ok: true })
   })
@@ -156,25 +171,53 @@ export function mountOperations(app: Express) {
     })
     res.json({ ok: true })
   })
+  const participant = (restaurantId: string, orderId: string) => {
+    const row = one<{ uid: number }>(
+      `SELECT uid FROM orders WHERE id=? AND json_extract(receipt,'$.items[0].restaurant_id')=?`,
+      orderId,
+      restaurantId,
+    )
+    if (!row) fail('NOT_FOUND', 'Order not found.', 404)
+    return row.uid
+  }
+  app.put(base + '/orders/:oid/delay', (req, res) => {
+    const delay = delayInput.parse(req.body)
+    const id = z.uuid().parse(req.params.oid),
+      r = rid.parse(req.params.rid)
+    tx(() => {
+      const order = track(participant(r, id), id)
+      if (['DELIVERED', 'CANCELLED', 'REJECTED'].includes(order.status))
+        fail('STATE', 'This order has finished.')
+      if (
+        order.status === 'OUT_FOR_DELIVERY' &&
+        delay.preparation !== orderSimulation(id).preparation
+      )
+        fail('STATE', 'Preparation is complete.')
+      setOrderSimulation(id, delay)
+      audit(res.locals.uid, r, 'simulated order delays', id + ' ' + JSON.stringify(delay))
+    })
+    res.json({ ok: true })
+  })
   app.post(base + '/orders/:oid', (req, res) => {
     const { stage } = z
-      .strictObject({ stage: z.enum(['ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']) })
+      .strictObject({
+        stage: z.enum(['ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'REJECTED']),
+      })
       .parse(req.body)
     const id = z.uuid().parse(req.params.oid),
-      r = String(req.params.rid)
-    tx(() => {
-      const row = one<{ uid: number }>(
-        `SELECT uid FROM orders WHERE id=? AND json_extract(receipt,'$.items[0].restaurant_id')=?`,
-        id,
-        r,
-      )
-      if (!row) fail('NOT_FOUND', 'Order not found.', 404)
-      const current = track(row.uid, id)
-      if (stages.indexOf(stage) !== stages.indexOf(current.status as (typeof stages)[number]) + 1)
-        fail('STATE', 'Refresh the queue and select the next stage.')
-      transition(row.uid, id, current.status, stage)
-      audit(res.locals.uid, r, 'order advanced', id + ' ' + stage)
-    })
+      r = rid.parse(req.params.rid),
+      uid = participant(r, id)
+    if (stage === 'REJECTED') {
+      rejectOrder(uid, id)
+      audit(res.locals.uid, r, 'order rejected', id)
+    } else
+      tx(() => {
+        const current = track(uid, id)
+        if (stages.indexOf(stage) !== stages.indexOf(current.status as (typeof stages)[number]) + 1)
+          fail('STATE', 'Refresh the queue and select the next stage.')
+        transition(uid, id, current.status, stage)
+        audit(res.locals.uid, r, 'order advanced', id + ' ' + stage)
+      })
     res.json({ ok: true })
   })
 }
