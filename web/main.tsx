@@ -765,7 +765,7 @@ function App() {
                   onChange={(e) => setLang(e.target.value as Language)}
                 >
                   <option value="en-IN">English</option>
-                  <option value="hi-IN">Hindi / Hinglish</option>
+                  <option value="hi-IN">Hindi / Hinglish (beta)</option>
                 </select>
                 {
                   <button

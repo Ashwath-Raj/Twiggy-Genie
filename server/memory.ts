@@ -118,7 +118,7 @@ function synchronize(uid: number) {
     if (f.source === 'receipt' && !gathered.has(key)) {
       run('DELETE FROM memory_facts WHERE uid=? AND key=?', uid, key)
       stored.delete(key)
-      revision(uid, key, 'evidence expired', f.value)
+      revision(uid, null, 'evidence expired')
     }
   const facts = [...stored.values()].sort(
     (a, b) =>
@@ -128,6 +128,20 @@ function synchronize(uid: number) {
   )
   return { facts, entries, blocked }
 }
+export function pruneMemory() {
+  const cutoff = Date.now() - retention
+  run('DELETE FROM memory_revisions WHERE at<?', cutoff)
+  const expired = all<{ uid: number }>(
+    `
+    SELECT DISTINCT m.uid FROM memory_orders m JOIN orders o ON o.id=m.oid
+    WHERE o.created<? OR o.status='CANCELLED' ORDER BY m.uid LIMIT 100`,
+    cutoff,
+  )
+  for (const { uid } of expired) tx(() => synchronize(uid))
+  run(`DELETE FROM memory_cutoffs WHERE NOT EXISTS(
+    SELECT 1 FROM memory_orders m WHERE m.uid=memory_cutoffs.uid AND m.seq<=memory_cutoffs.seq)`)
+}
+
 function snapshot(uid: number) {
   const { facts, entries, blocked } = synchronize(uid),
     enabled = user(uid).memory

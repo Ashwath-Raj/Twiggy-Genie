@@ -35,6 +35,15 @@ test('upgrading an existing SQLite file and reopening after erasure preserves re
       `import {one} from './server/db.ts';import {memory} from './server/memory.ts';console.log(JSON.stringify([memory(1).facts,one('SELECT COUNT(*) n FROM orders').n]))`,
     )
     assert.deepEqual(after, [[], 2])
+    const expired = node(`
+      import {one,run} from './server/db.ts';import {memory,pruneMemory} from './server/memory.ts';
+      run("INSERT INTO orders SELECT 'new-1',uid,receipt,status,created,'fresh-1' FROM orders WHERE id='old-1'");
+      memory(1);
+      run("UPDATE orders SET created=? WHERE id='new-1'",Date.now()-91*86400000);
+      pruneMemory();
+      console.log(JSON.stringify([one('SELECT COUNT(*) n FROM memory_facts').n,one('SELECT COUNT(*) n FROM orders').n]));
+    `)
+    assert.deepEqual(expired, [0, 3])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
