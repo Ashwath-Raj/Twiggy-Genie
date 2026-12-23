@@ -4,6 +4,8 @@ A six-city food ordering app with an authenticated Commerce API, a Streamable HT
 
 [Repository](https://github.com/Ashwath-Raj/Twiggy-Genie) · [Architecture](ARCHITECTURE.md) · [API](API.md) · [Evaluation](EVALUATION.md) · [Status and limitations](STATUS.md) · [AI usage](AI_USAGE.md)
 
+[Watch the 49-second ordering demo](evidence/ordering-demo/Twiggy-Genie-demo.webm). A demo guest creates an account, saves a vegetarian profile, and asks “Find a dosa”, “Add the first one”, then “Make it two”. The [checkout preview](evidence/ordering-demo/preview.png) shows two Masala Dosas at ₹272 each. After explicit confirmation, the simulated order moves from Placed to Accepted and the [saved receipt](evidence/ordering-demo/history.png) shows ₹544.
+
 **Approved local candidate** · `ab93275`. SkyDive verified SD-01 through SD-04 in the packaged image, including the combined dish-removal and dietary-change regression. The final test suite passed 40/40. The official benchmark met 34/40 tasks. Public hosting remains deferred. [Independent verdict and receipts](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Submission artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
 
 The required MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`.
