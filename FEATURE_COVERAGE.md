@@ -65,6 +65,7 @@
 | Check | Observed result |
 | --- | --- |
 | Type check, production frontend build and integration suite | Passed. 86/86 integration tests, including deterministic policy and consent, persisted receipts, hours boundaries, cart retry, privacy, discovery, and the Bench outage and archive checks. |
+| Packaged candidate | On `d1eb31c`, GitHub Actions passed the Docker build and integration tests, Chromium suite and retrieval holdout, container restart and all 40 official runs. A separate local process restart confirmed the saved receipt retained its ID and total and stayed scoped to its owner. [Passing CI run](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51366505760) |
 | Chromium browser workflows | Desktop and narrow checkout, registration, Bench filter and trace, group proposals, image and menu discovery, weekly plans, scheduled drafts, shared balances, live synthetic microphone capture and spoken approval all passed. |
 | Cross-engine browser checks | Chromium, Firefox and WebKit passed the keyboard-only purchase path, Escape and focus return, and synthetic English audio upload. axe-core had zero findings on the storefront and preview in these runs. |
 | Hindi/Hinglish | Local speech-to-text found `Masala Dosa` in the synthetic Hindi phrase. F26 repeats the real upload in Chromium and sends the resulting editable draft to Genie. |
