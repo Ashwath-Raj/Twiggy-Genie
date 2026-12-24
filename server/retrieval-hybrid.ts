@@ -36,7 +36,7 @@ export function refreshCatalogueIndex() {
 }
 
 const stop = new Set(
-  'i a an the for or of want some me show could please dish meal something any would like with to find looking is served get my food'.split(
+  'i a an the for or of want some me show could please dish meal something any would like with to find looking is served get my food and'.split(
     ' ',
   ),
 )
@@ -44,6 +44,42 @@ const tokens = (s: string) =>
   normalizeTerms(s)
     .split(' ')
     .filter((t) => t && !stop.has(t))
+const recognisableScript = /[\u0900-\u0d7f]/u
+const genericFoodWords = new Set([
+  'food',
+  'dish',
+  'meal',
+  'breakfast',
+  'lunch',
+  'dinner',
+  'snack',
+  'dessert',
+])
+const conversationalWords = /(?:^|\s)(?:मेरे लिए|मुझे|दिखाइए|दिखाओ|पाहिजे|दाखवा)(?=\s|$)/gu
+function queryTerms(raw: string) {
+  return translate(normalizeTerms(raw).replace(conversationalWords, ' '))
+}
+function hasIndicFoodAnchor(raw: string, words: string[], names: string[]) {
+  if (!recognisableScript.test(raw)) return true
+  const content = words.filter((word) => !genericFoodWords.has(word))
+  if (!content.length) return false
+  const phrase = ' ' + content.join(' ') + ' '
+  const dictionaries = names.map((family) => tokens(translate(family)))
+  if (
+    dictionaries.some((parts) => parts.length > 0 && phrase.includes(' ' + parts.join(' ') + ' '))
+  )
+    return true
+  const accepted = new Set(
+    names.flatMap((family) => tokens(queryTerms(family + ' ' + description(family)))),
+  )
+  return content.every(
+    (word) =>
+      accepted.has(word) ||
+      [...accepted].some(
+        (term) => word.length >= 3 && term.length >= 3 && transliterationMatch(word, term) >= 0.58,
+      ),
+  )
+}
 const queryCache = new Map<string, number[]>()
 async function queryVector(query: string) {
   const key = hash(query)
@@ -99,12 +135,12 @@ function scopedListings(uid: number, f: Filters, listings: Item[]): StructuredSc
 
 async function rankFamilyEvidence(raw: string, names: string[], scope?: StructuredScope) {
   const started = performance.now()
-  const query = translate(raw)
+  const query = queryTerms(raw)
   const words = tokens(query)
   const lanes = { lexical: 0, semantic: 0, fused: 0 }
-  if (!names.length || !words.length)
-    return { ranked: [] as Family[], lanes, sqlMs: 0, rankingMs: 0 }
   const families = knownFamilies()
+  if (!names.length || !words.length || !hasIndicFoodAnchor(raw, words, families))
+    return { ranked: [] as Family[], lanes, sqlMs: 0, rankingMs: 0 }
   const known = new Set(families)
   const temporary = names.some((name) => !known.has(name)) ? catalogueIndex() : undefined
   const filter = JSON.stringify(names)
@@ -198,9 +234,14 @@ async function rankFamilyEvidence(raw: string, names: string[], scope?: Structur
   const ranked = result.rows
     .map(({ family, similarity, lexicalRank, semanticRank }) => {
       const canonical = normalizeTerms(family)
-      const nameMatch = words.every(
-        (w) => canonical.split(' ').includes(w) || translate(family).split(' ').includes(w),
-      )
+      const familyTokens = tokens(queryTerms(family))
+      const nameParts = new Set([...canonical.split(' '), ...familyTokens])
+      const nameMatch = words.every((word) => nameParts.has(word))
+      const documentTerms = new Set(tokens(queryTerms(family + ' ' + description(family))))
+      const overlap = words.filter((word) => documentTerms.has(word)).length / words.length
+      const fullNameMention =
+        familyTokens.length > 1 &&
+        (' ' + words.join(' ') + ' ').includes(' ' + familyTokens.join(' ') + ' ')
       const fusion =
         (semanticRank ? 1 / (60 + semanticRank) : 0) + (lexicalRank ? 1 / (60 + lexicalRank) : 0)
       const phonetic = /[\u0900-\u0d7f]/u.test(raw) ? transliterationMatch(query, family) : 0
@@ -208,6 +249,8 @@ async function rankFamilyEvidence(raw: string, names: string[], scope?: Structur
         (phonetic > 0.45 ? phonetic * 1.5 : 0) +
         fusion * 18 +
         similarity * 0.75 +
+        overlap * 0.65 +
+        (fullNameMention ? 0.45 : 0) +
         (nameMatch ? 0.8 : 0) +
         (query === canonical ? 0.6 : 0)
       return {
