@@ -1,3 +1,4 @@
+import { acknowledgeReminder, reminderInbox } from './reminder-inbox.ts'
 import { rememberEpisode } from './episodes.ts'
 import { checkStock } from './inventory.ts'
 import type { Express } from 'express'
@@ -68,6 +69,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS draft_reminders(id TEXT PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
     label TEXT NOT NULL,did TEXT NOT NULL REFERENCES dishes,quantity INTEGER NOT NULL,due INTEGER NOT NULL,repeat TEXT NOT NULL,status TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS reminders_due ON draft_reminders(uid,status,due);
+  CREATE INDEX IF NOT EXISTS active_reminders_by_time ON draft_reminders(due,id) WHERE status='active';
   CREATE TABLE IF NOT EXISTS reminder_baskets(id TEXT PRIMARY KEY REFERENCES draft_reminders ON DELETE CASCADE, body TEXT NOT NULL, cadence INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS reminder_settings(uid INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,body TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS spending_targets(uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, period TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY(uid,period));
@@ -283,6 +285,7 @@ function actOnReminder(uid: number, id: string, body: unknown) {
       z.uuid().parse(id),
     )
     if (!r) fail('NOT_FOUND', 'Active reminder unavailable.', 404)
+    acknowledgeReminder(uid, r.id, r.due)
     if (action === 'snooze') {
       if (r.due > Date.now()) fail('DATE', 'Only a due reminder can be snoozed.')
       run('UPDATE draft_reminders SET due=? WHERE id=?', Date.now() + 3600000, id)
@@ -497,6 +500,7 @@ export function mountPlanning(app: Express) {
   app.get('/api/reminders', (_, res) =>
     res.json({
       settings: preferences(res.locals.uid),
+      inbox: reminderInbox(res.locals.uid),
       due: dueReminders(res.locals.uid),
       reminders: all<Reminder>(
         'SELECT id,label,did,quantity,due,repeat,status FROM draft_reminders WHERE uid=? ORDER BY due',
@@ -511,6 +515,13 @@ export function mountPlanning(app: Express) {
       })),
     }),
   )
+  app.post('/api/reminders/:id/read', (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    const { due } = z.strictObject({ due: z.int().positive() }).parse(req.body)
+    if (!acknowledgeReminder(res.locals.uid, id, due))
+      fail('NOT_FOUND', 'Reminder notice unavailable.', 404)
+    res.json({ ok: true })
+  })
   app.put('/api/reminders/settings', (req, res) => {
     const input = settingsField.parse(req.body)
     const settings = { ...preferences(res.locals.uid), ...input }

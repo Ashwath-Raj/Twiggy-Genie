@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+See the [local product guide](LOCAL_PRODUCT.md) for the graph explorer, persistent reminder inbox, private menu-scan review and weekly service schedules.
+
 A six-city food ordering app with an authenticated Commerce API, a Streamable HTTP MCP server and a conversational web client. Try “Find spicy vegetarian food below ₹300”, “Add the first one”, then review the total before confirming. Orders and delivery are simulated. There are no payments or restaurant dispatches.
 
 [Repository](https://github.com/Ashwath-Raj/Twiggy-Genie) · [Architecture](ARCHITECTURE.md) · [API](API.md) · [Evaluation](EVALUATION.md) · [Status and limitations](STATUS.md) · [AI usage](AI_USAGE.md)

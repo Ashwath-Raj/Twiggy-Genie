@@ -1216,10 +1216,14 @@ function App() {
                 {menu.restaurant.is_open ? 'Open' : 'Closed'} · ★ {menu.restaurant.rating}
               </p>
               <p>
-                Listed hours {menu.restaurant.open_hours} IST ·{' '}
-                {menu.restaurant.availability.status_basis === 'daily_hours'
-                  ? 'Daily schedule enforced'
-                  : 'Simulated open status'}
+                {menu.restaurant.availability.schedule
+                  ? 'Simulated weekly schedule · ' + menu.restaurant.availability.timezone
+                  : 'Listed hours ' +
+                    menu.restaurant.open_hours +
+                    ' IST · ' +
+                    (menu.restaurant.availability.status_basis === 'daily_hours'
+                      ? 'Daily schedule enforced'
+                      : 'Simulated open status')}
                 {menu.restaurant.availability.reason
                   ? ' · ' +
                     ({
@@ -1229,6 +1233,24 @@ function App() {
                     }[menu.restaurant.availability.reason] ?? 'Kitchen unavailable')
                   : ''}
               </p>
+              {menu.restaurant.availability.schedule && (
+                <details>
+                  <summary>Weekly service windows</summary>
+                  <ul>
+                    {(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const).map((day) => (
+                      <li key={day}>
+                        {day} ·{' '}
+                        {menu.restaurant.availability.schedule?.week[day]?.join(', ') || 'Closed'}
+                      </li>
+                    ))}
+                    {menu.restaurant.availability.schedule.exceptions.map((exception) => (
+                      <li key={exception.date}>
+                        {exception.date} · {exception.windows.join(', ') || 'Closed'}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
               {!menu.dishes.length && <p>No dishes fit your current preferences.</p>}
               <div className="grid">{menu.dishes.map(card)}</div>
             </div>

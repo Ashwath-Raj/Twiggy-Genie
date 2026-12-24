@@ -1,0 +1,50 @@
+{
+  "runtimeCommit": "cf4205b50e40974289ea61cedf1122e3af924392",
+  "baseline": "3042766bf37d3a3cde28b5a80880a9d17a957f05",
+  "integration": {
+    "baselinePassed": 96,
+    "passed": 102,
+    "failed": 0
+  },
+  "browser": {
+    "engine": "Chromium",
+    "graphTraversal": true,
+    "ocrDraftReviewAndDeletion": true
+  },
+  "mcp": {
+    "inspectorVersion": "2.20.0",
+    "invoked": 21,
+    "expected": 21
+  },
+  "holdout": {
+    "queries": 24,
+    "firstHit": 24,
+    "precisionAt5": 0.2083,
+    "recallAt5": 1,
+    "mrrAt5": 1,
+    "ndcgAt5": 1
+  },
+  "official": {
+    "runId": "f7e97c25-c6e1-4395-bffc-3a77e9132c88",
+    "n": 40.0,
+    "passed": 34.0,
+    "violations": 0.0,
+    "confirmed": 5.0,
+    "duplicates": 0.0,
+    "averageCalls": 1.55,
+    "averageMs": 333.32,
+    "medianMs": 248.0,
+    "p95Ms": 585.0,
+    "costUSD": 0.0,
+    "unmetCaseIds": [
+      5,
+      6,
+      15,
+      20,
+      29,
+      34
+    ]
+  },
+  "scope": "Local simulation with the unchanged official dataset and disposable test databases.",
+  "runtimeCi": "https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51530505595"
+}

@@ -1,5 +1,7 @@
 # Twiggy Genie release implementation ledger
 
+The [local product integration checkpoint](LOCAL_PRODUCT.md) is based on `3042766` from the food-knowledge PR. It adds graph traversal and graph-backed recommendations, server-published reminder notices, private reviewed OCR scans, and zoned weekly service hours. The [20-section matrix](LOCAL_PRODUCT_MATRIX.md) records the remaining application work.
+
 The [food-knowledge checkpoint](FOOD_KNOWLEDGE.md) implements versioned ingestion, two-operator review, provenance and shared eligibility policy. The tested runtime is `9ee595b`. Its [verification evidence](evidence/food-knowledge/README.md) includes the 96-test suite, strict-mode benchmark and independent review. Real source coverage remains open.
 
 **24 December 2026 checkpoint.** Work started on clean `main` at `29e8b55`. Its last runtime build, `d1eb31c`, passed [Docker CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51366505760). The prior broad safety approval is tied to `ab93275`. The runtime at this checkpoint is `f85cd49`. Overall status is **implementation in progress, release blocked**.
@@ -52,6 +54,10 @@ A local forced process exit after a committed cart edit preserved the cart, key 
 | Entrant walkthrough | Blocked | The entrant must verify camera and microphone in the walkthrough client and explain the implementation. |
 | Full product scope and release qualification | Blocked | Implementation and external dependencies remain as listed below. |
 
+## Local integration resumption point
+
+Runtime `cf4205b` records four application workstreams on top of food knowledge. Start the next change with the composable Digital Twin case editor and its replay context in `server/simulation-contract.ts`, `server/simulation-events.ts`, `server/simulation-worker.ts`, and `web/Simulation.tsx`. Preserve the existing seeded fixtures and add explicit multi-event replay assertions to `tests/simulation.test.ts`. Then extend the speech session in `server/voice.ts` and the browser voice controls, and run the existing synthetic English and Hinglish browser suites. [Results](evidence/local-product/verification.json) · [20-section matrix](LOCAL_PRODUCT_MATRIX.md).
+
 ## Resume from this checkpoint
 
 | Workstream | Remaining engineering |
@@ -60,8 +66,8 @@ A local forced process exit after a committed cart edit preserved the cart, key 
 | B, C · Menu and image discovery | Build reviewable layout-aware structured menu extraction with evidence and held-out tests in all seven configured OCR languages. Broaden visual indexing and evaluation with licensed images and calibrated abstention. |
 | D · Index recovery qualification | The disk-open fallback preserves service availability. Additional fault coverage is needed for controlled termination during disk writes and database corruption after a successful open. Recovery from an unusable sidecar currently requires the documented operator rebuild for disk persistence. |
 | E · Voice | Add chunked audio sessions, explicit language detection and VAD, model capability handling, partial transcripts where supported, and representative model and hardware verification. |
-| F · Reminders | Add a durable job ledger and worker, retries and delivery history, subscription lifecycle, service worker and Web Push configuration. Native closed-browser delivery needs a permission-enabled deployment. |
-| G, H · Operating and delivery conditions | Add weekly windows, exceptions, restaurant time zones and DST checks. Add configurable, seeded preparation, delivery zones and travel distributions. Real provider signals require independently authorized data. |
+| F · Reminders | A durable server inbox and occurrence acknowledgement are implemented. Native alerts while a browser is closed still need a subscription and delivery channel. |
+| G, H · Operating and delivery conditions | Weekly windows, exceptions, restaurant time zones and DST checks are implemented. Add configurable seeded preparation, delivery zones and travel distributions. Real provider signals are outside local scope. |
 | I, J · Remaining tool and mutation contracts | Add retry contracts for non-cart mutations where repeated success has side effects, including plan and group creation and checkout result recovery. Preserve action binding and avoid retaining plaintext invitation or confirmation secrets in a replay cache. Strengthen schemas for nested commerce outputs, audit consistency and partial-failure verification. |
 | K, L, M · Evaluation, Control Room and digital twin | Broaden labelled suites, pin replay context, add correlated storage timings and extensible experiment and composable scenario configurations. |
 | N, O, P · Planning, recommendations and spending | Add explainable constrained plan optimization, representative recommendation quality tests and history-aware spending forecasts with uncertainty. Verified nutrition data is a prerequisite for nutrition constraints. |

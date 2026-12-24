@@ -3,6 +3,9 @@ import type { Item } from '../server/catalogue.ts'
 import type { MenuLanguage } from '../server/discovery-ocr.ts'
 import { api, apiRaw } from './api.ts'
 import { Photo } from './cards.tsx'
+import KnowledgeGraph from './KnowledgeGraph'
+import MenuDrafts from './MenuDrafts'
+import type { OCRMenu } from '../server/menu-drafts.ts'
 
 type Hit = {
   family: string
@@ -26,6 +29,8 @@ type Results = {
   ocr?: { scripts: string[]; confidence: number; language: MenuLanguage }
   backend: string
   excluded?: string[]
+  draftId?: string
+  menu?: OCRMenu
   unknownReason?: string
 }
 const ocrChoices: Record<MenuLanguage, string> = {
@@ -56,6 +61,7 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
   const [language, setLanguage] = useState<MenuLanguage>('auto')
   const [query, setQuery] = useState('')
   const [file, setFile] = useState<File | null>(null)
+  const [saveMenu, setSaveMenu] = useState(false)
   const [preview, setPreview] = useState('')
   useEffect(() => {
     if (
@@ -85,7 +91,10 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
       else {
         if (!file || file.size > 4 * 1024 * 1024)
           throw Error('Choose a PNG, JPEG or WebP under 4 MB.')
-        const route = 'discovery/image/' + mode + (mode === 'menu' ? '?language=' + language : '')
+        const route =
+          'discovery/image/' +
+          mode +
+          (mode === 'menu' ? '?language=' + language + (saveMenu ? '&save=1' : '') : '')
         const r = await apiRaw(route, {
           method: 'POST',
           headers: { 'Content-Type': file.type },
@@ -108,6 +117,14 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
   }
   return (
     <section className="stack">
+      <details>
+        <summary>Explore the knowledge graph</summary>
+        <KnowledgeGraph renderDish={renderDish} />
+      </details>
+      <details open={Boolean(result?.draftId) || undefined}>
+        <summary>Saved menu scans</summary>
+        <MenuDrafts latest={result?.draftId} />
+      </details>
       <form className="stack" onSubmit={submit}>
         <label>
           Search with
@@ -155,6 +172,16 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
             </small>
           </label>
         )}
+        {mode === 'menu' && (
+          <label>
+            <input
+              type="checkbox"
+              checked={saveMenu}
+              onChange={(event) => setSaveMenu(event.target.checked)}
+            />
+            Save transcription for review
+          </label>
+        )}
         {preview && mode !== 'text' && (
           <img
             src={preview}
@@ -191,6 +218,25 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
         </button>
       </form>
       {error && <p role="alert">{error}</p>}
+      {result?.menu && (
+        <details>
+          <summary>Extracted menu rows ({result.menu.entries.length})</summary>
+          {!result.menu.entries.length && (
+            <p>
+              No priced rows were identified. You can review and add rows from the original text in
+              a saved scan.
+            </p>
+          )}
+          <ul>
+            {result.menu.entries.map((row) => (
+              <li key={row.line}>
+                {row.section && row.section + ' · '}
+                {row.name} · {row.price} {row.currency ?? '(currency unspecified)'}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {result && (
         <>
           <p role="status">

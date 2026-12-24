@@ -485,3 +485,60 @@ test('food migration is repeatable on a legacy SQLite file and rolls back partia
     await rm(path, { recursive: true, force: true })
   }
 })
+
+test('scoped graph traverses reviewed ingredient paths, uses them to rank and tracks current corrections', async () => {
+  const token = account()
+  const candidate = 'D0005'
+  const revised = structuredClone(fixture)
+  revised.version = 'synthetic-graph-ingredient'
+  revised.ingredients[0].allergens[0].status = 'present'
+  const current = one<{ batch: string; id: string }>(
+    'SELECT a.batch,r.id FROM food_active a JOIN food_recipes r ON r.batch=a.batch AND r.dish=a.dish WHERE a.dish=?',
+    candidate,
+  )!
+  revised.recipes[0] = {
+    ...revised.recipes[0],
+    id: current.id,
+    dishId: candidate,
+    supersedes: current.batch,
+  }
+  const approved = await submit(revised)
+  await review(approved.id)
+  const graph = await api(token, 'discovery/graph', { root: 'dish:D0001', depth: 2 })
+  assert.ok(
+    graph.nodes.some(
+      (n: { id: string; hops: number }) => n.id === 'dish:' + candidate && n.hops === 2,
+    ),
+  )
+  const edge = graph.edges.find(
+    (e: { relation: string; from: string }) =>
+      e.relation === 'CONTAINS' && e.from === 'dish:' + candidate,
+  )
+  assert.equal(edge.to, 'ingredient:fixture-quinoa')
+  assert.equal(edge.source.version, revised.version)
+  assert.equal(edge.source.synthetic, true)
+  assert.ok(graph.nodes.length <= 60)
+  const byAlias = await api(token, 'discovery/graph', { query: 'किनोआ', depth: 1 })
+  assert.ok(byAlias.roots.includes('ingredient:fixture-quinoa'))
+  assert.ok(byAlias.matches.some((d: { id: string }) => d.id === candidate))
+  const allergic = account(['peanut'])
+  await api(allergic, 'discovery/graph', { root: 'dish:' + candidate, depth: 2 }, 404)
+  const recs = await api(token, 'recommendations', { similarTo: 'D0001', limit: 20 })
+  const byIngredient = recs.picks.find((p: { dish: { id: string } }) => p.dish.id === candidate)
+  assert.ok(byIngredient?.reasons.some((r: string) => r.includes('Reviewed recipes share Quinoa')))
+
+  const next = structuredClone(revised)
+  next.version = 'synthetic-graph-corrected'
+  next.recipes[0].supersedes = approved.id
+  next.ingredients[0].id = 'fixture-other-ingredient'
+  next.ingredients[0].name = 'Synthetic lentil'
+  next.ingredients[0].aliases = []
+  next.recipes[0].ingredients[0].ingredient = 'fixture-other-ingredient'
+  await review((await submit(next)).id)
+  const corrected = await api(token, 'discovery/graph', { root: 'dish:' + candidate, depth: 1 })
+  assert.ok(
+    corrected.nodes.some((n: { id: string }) => n.id === 'ingredient:fixture-other-ingredient'),
+  )
+  assert.ok(!corrected.nodes.some((n: { id: string }) => n.id === 'ingredient:fixture-quinoa'))
+  assert.equal(corrected.roots[0], 'dish:' + candidate)
+})

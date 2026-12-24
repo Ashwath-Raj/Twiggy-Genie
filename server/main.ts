@@ -1,3 +1,4 @@
+import { deliverDueReminders } from './reminder-inbox.ts'
 import { closeBenchArchive, configureBenchArchive } from '../bench/archive.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { indexReport } from '../bench/evaluate.ts'
@@ -23,6 +24,15 @@ const server = makeApp().listen(
   () => log('ready', { port: process.env.PORT || 3000 }),
 )
 setInterval(tick, 1000).unref()
+const reminders = () => {
+  try {
+    deliverDueReminders()
+  } catch {
+    log('reminder delivery deferred')
+  }
+}
+reminders()
+setInterval(reminders, 3000).unref()
 const prune = () => {
   pruneMemory()
   pruneEpisodes()

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import Memory from './Memory'
 import { Bench } from './panels'
 import { RetrievalExplorer } from './Discovery'
+import KnowledgeGraph from './KnowledgeGraph'
 import { api } from './api'
 import type { ControlData, StepList } from '../server/control.ts'
 import type { ProfileKey } from '../server/control-runtime.ts'
@@ -12,6 +13,7 @@ const views = {
   experiments: 'Experiments',
   registry: 'Model registry',
   retrieval: 'Retrieval explorer',
+  graph: 'Knowledge graph',
   memory: 'My memory',
   evaluations: 'Evaluation centre',
 } as const
@@ -154,6 +156,7 @@ export default function Control() {
           {page === 'memory' && <Memory />}
           {page === 'evaluations' && <Bench operator />}
           {page === 'retrieval' && <RetrievalExplorer />}
+          {page === 'graph' && <KnowledgeGraph />}
           {page === 'workflows' && (
             <>
               <p>

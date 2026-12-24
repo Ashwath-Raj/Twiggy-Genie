@@ -36,6 +36,7 @@ type Source = {
   confidence: string
 }
 type Ingredient = {
+  aliases: string[]
   id: string
   name: string
   source: string
@@ -69,12 +70,19 @@ export function evidence(dish: Dish) {
     (revision.kind === 'synthetic' && process.env.FOOD_KNOWLEDGE_SYNTHETIC !== '1')
   )
     return { state: 'stale' as const, version: revision.version }
-  const ingredients = all<Ingredient>(
+  const ingredients = all<Omit<Ingredient, 'aliases'>>(
     `
     SELECT i.id,i.name,i.source,l.quantity,l.unit FROM food_recipe_ingredients l
     JOIN food_ingredients i ON i.batch=l.batch AND i.id=l.ingredient
     WHERE l.batch=? AND l.recipe=? ORDER BY i.id
   `,
+    revision.batch,
+    revision.id,
+  )
+  const names = all<{ ingredient: string; name: string }>(
+    `SELECT a.ingredient,a.name FROM food_aliases a JOIN food_recipe_ingredients l
+      ON a.batch=l.batch AND a.ingredient=l.ingredient
+      WHERE l.batch=? AND l.recipe=? ORDER BY a.language,a.normalized`,
     revision.batch,
     revision.id,
   )
@@ -105,7 +113,10 @@ export function evidence(dish: Dish) {
   return {
     state: 'reviewed' as const,
     revision,
-    ingredients,
+    ingredients: ingredients.map((item) => ({
+      ...item,
+      aliases: names.filter((row) => row.ingredient === item.id).map((row) => row.name),
+    })),
     assessments,
     declared,
     crossContact,
