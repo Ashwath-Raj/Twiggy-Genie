@@ -60,8 +60,12 @@ jobs:
           name: integrity-evidence
           path: verification/
           if-no-files-found: warn
-  verify:
+  qualification:
+    name: Application and package
     needs: integrity
+    outputs:
+      release_findings: ${{ steps.image_scan.outputs.release_findings }}
+      fixable_findings: ${{ steps.image_scan.outputs.fixable_findings }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
@@ -78,6 +82,22 @@ jobs:
           mkdir -p verification
           docker build --build-arg BUILD_REVISION="$GITHUB_SHA" --progress=plain -t "twiggy:$GITHUB_SHA" . 2>&1 | tee verification/container-build.log
           grep -E 'ℹ pass [1-9][0-9]+' verification/container-build.log
+      - name: Scan and record the exact production image
+        id: image_scan
+        run: |
+          image="twiggy:$GITHUB_SHA"
+          bash scripts/ci/install-tools.sh "$RUNNER_TEMP/twiggy-tools" image
+          scanner="$RUNNER_TEMP/twiggy-tools/trivy"
+          cache="$RUNNER_TEMP/twiggy-trivy-cache"
+          "$scanner" image --cache-dir "$cache" --image-src docker --format json --scanners vuln --list-all-pkgs --output verification/container-vulnerabilities.json "$image"
+          "$scanner" version --cache-dir "$cache" --format json > verification/scanner.json
+          jq -e '.Version and .VulnerabilityDB.UpdatedAt' verification/scanner.json >/dev/null
+          "$scanner" convert --format cyclonedx --output verification/container.cdx.json verification/container-vulnerabilities.json
+          jq -e '.metadata.component and (.components|length > 0)' verification/container.cdx.json >/dev/null
+          image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+          jq -e --arg id "$image_id"             '.Metadata.ImageID == $id and (.Results | type == "array" and length > 0)'             verification/container-vulnerabilities.json >/dev/null
+          jq '{imageId:.Metadata.ImageID, releaseFindings:([.Results[].Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length), fixableFindings:([.Results[].Vulnerabilities[]? | select((.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") | length > 0))] | length)}'             verification/container-vulnerabilities.json > verification/release-security.json
+          jq -r '"release_findings=\(.releaseFindings)", "fixable_findings=\(.fixableFindings)"' verification/release-security.json >> "$GITHUB_OUTPUT"
       - name: Start image with persistent storage
         run: bash scripts/ci/container.sh "twiggy:$GITHUB_SHA" start | tee verification/startup.log
       - name: Run Chromium and keyboard accessibility workflows
@@ -115,15 +135,7 @@ jobs:
           test -s verification/product-ranking.json
           docker exec twiggy-ci node bench/run.ts | tee verification/official.log
           docker exec -i twiggy-ci node --input-type=module < scripts/ci/official-evidence.mjs > verification/official.json
-      - name: Generate the image inventory and scan the production image
-        run: |
-          bash scripts/ci/install-tools.sh "$RUNNER_TEMP/twiggy-tools" image
-          "$RUNNER_TEMP/twiggy-tools/trivy" image --image-src docker --format json --scanners vuln --list-all-pkgs --output verification/container-vulnerabilities.json "twiggy:$GITHUB_SHA"
-          "$RUNNER_TEMP/twiggy-tools/trivy" convert --format cyclonedx --output verification/container.cdx.json verification/container-vulnerabilities.json
-          jq -e '.metadata.component and (.components|length > 0)' verification/container.cdx.json >/dev/null
-          jq -e '[.Results[]?.Vulnerabilities[]? | select((.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") | length > 0))] | length == 0' verification/container-vulnerabilities.json >/dev/null
-      - name: Build and reload the downloadable local package
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+      - name: Build and reload the local package
         run: bash scripts/ci/release.sh "twiggy:$GITHUB_SHA" "$GITHUB_SHA" | tee verification/release-smoke.log
       - name: Upload the verified clean-install candidate
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
@@ -134,14 +146,11 @@ jobs:
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
-      - name: Require a clean high and critical image scan for release approval
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
-        run: |
-          jq -e '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length == 0' verification/container-vulnerabilities.json >/dev/null
       - name: Write verification summary
         run: |
           jq -r '"### Verified " + .build, "- Official evaluation " + (.metrics.passed|tostring) + "/40", "- Constraint violations " + (.metrics.violations|tostring), "- Duplicate orders " + (.metrics.duplicates|tostring)' verification/official.json >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\n' '- All 21 tools exercised with MCP Inspector' '- Browser and persistent container checks passed' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' '- All 21 tools exercised with MCP Inspector' '- Browser, persistence and clean package installation passed' >> "$GITHUB_STEP_SUMMARY"
+          jq -r '"- HIGH and CRITICAL image findings: " + (.releaseFindings|tostring), "- Findings with fixes: " + (.fixableFindings|tostring)' verification/release-security.json >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verification evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -151,4 +160,29 @@ jobs:
           if-no-files-found: error
       - name: Show recent container logs on failure
         if: failure()
-        run: docker logs --tail 80 twiggy-ci
+        run: |
+          if docker container inspect twiggy-ci >/dev/null 2>&1; then
+            docker logs --tail 80 twiggy-ci
+          fi
+  verify:
+    name: verify
+    needs: [integrity, qualification]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Enforce application, package and release security policy
+        env:
+          INTEGRITY: ${{ needs.integrity.result }}
+          QUALIFICATION: ${{ needs.qualification.result }}
+          RELEASE_FINDINGS: ${{ needs.qualification.outputs.release_findings }}
+          FIXABLE_FINDINGS: ${{ needs.qualification.outputs.fixable_findings }}
+        run: |
+          if [[ "$INTEGRITY" != success || "$QUALIFICATION" != success ]]; then
+            echo '::error::Source, application or package qualification did not pass.'
+            exit 1
+          fi
+          if [[ "$RELEASE_FINDINGS" != 0 || "$FIXABLE_FINDINGS" != 0 ]]; then
+            echo "::error::Release requires zero HIGH or CRITICAL image findings. See the current image scan and SBOM."
+            exit 1
+          fi
