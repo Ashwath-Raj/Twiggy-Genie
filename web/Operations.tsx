@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import type { dashboard } from '../server/operations.ts'
 import type { Dish } from '../server/schema.ts'
+import type { WeeklyHours } from '../server/weekly-hours.ts'
 import { api } from './api'
 type Board = ReturnType<typeof dashboard>
+const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
 const blank = {
   name: '',
   price: 100,
@@ -123,7 +125,7 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
               <input
                 name="enforce_hours"
                 type="checkbox"
-                defaultChecked={board.restaurant.availability.status_basis === 'daily_hours'}
+                defaultChecked={board.restaurant.availability.enforces_daily_hours}
               />{' '}
               Enforce daily hours in India time
             </label>
@@ -166,6 +168,91 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
               Save restaurant
             </button>
           </form>
+          <details>
+            <summary>Weekly service schedule</summary>
+            <form
+              className="stack"
+              key={JSON.stringify(board.restaurant.availability.schedule)}
+              onSubmit={(event) => {
+                event.preventDefault()
+                const form = new FormData(event.currentTarget)
+                const parts = (raw: string) =>
+                  raw
+                    .split(',')
+                    .map((item) => item.trim())
+                    .filter(Boolean)
+                const data: WeeklyHours = {
+                  timezone: String(form.get('timezone')).trim(),
+                  week: Object.fromEntries(
+                    weekdays.map((day) => [day, parts(String(form.get(day)))]),
+                  ),
+                  exceptions: String(form.get('exceptions'))
+                    .split(/\r?\n/u)
+                    .map((line) => line.trim())
+                    .filter(Boolean)
+                    .map((line) => {
+                      const [date, ...windows] = line.split(/\s+/u)
+                      return { date, windows: parts(windows.join(' ')) }
+                    }),
+                }
+                void save('/schedule', 'PUT', { schedule: data })
+              }}
+            >
+              <p>
+                Use comma-separated windows such as 09:00-14:00, 17:00-23:00. A blank day is closed.
+              </p>
+              <label>
+                Schedule time zone
+                <input
+                  name="timezone"
+                  required
+                  defaultValue={board.restaurant.availability.schedule?.timezone ?? 'Asia/Kolkata'}
+                />
+              </label>
+              <div className="row">
+                {weekdays.map((day) => (
+                  <label key={day}>
+                    {day}
+                    <input
+                      name={day}
+                      defaultValue={
+                        board.restaurant.availability.schedule?.week[day]?.join(', ') ?? ''
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              <label>
+                Date exceptions
+                <textarea
+                  name="exceptions"
+                  rows={3}
+                  placeholder="2027-01-01 10:00-16:00"
+                  defaultValue={
+                    board.restaurant.availability.schedule?.exceptions
+                      .map((e) => e.date + ' ' + e.windows.join(', '))
+                      .join('\n') ?? ''
+                  }
+                />
+              </label>
+              <small>
+                Use one YYYY-MM-DD per line, followed by windows. A date by itself is closed.
+              </small>
+              <div className="row">
+                <button disabled={busy}>Save weekly schedule</button>
+                {board.restaurant.availability.schedule && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className="outline"
+                    onClick={() => void save('/schedule', 'PUT', { schedule: null })}
+                  >
+                    Restore daily availability settings
+                  </button>
+                )}
+              </div>
+            </form>
+          </details>
           <h3>Menu & inventory</h3>
           <label>
             Menu item

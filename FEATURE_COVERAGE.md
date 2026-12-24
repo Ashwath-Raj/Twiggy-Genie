@@ -1,5 +1,7 @@
 # Twiggy Genie full specification audit
 
+The [local product matrix](LOCAL_PRODUCT_MATRIX.md) is the current assessment of all 20 sections. This file retains the historical showcase mapping and measurements.
+
 The [food-knowledge checkpoint](FOOD_KNOWLEDGE.md) adds reviewed recipe and ingredient relationships, separate kitchen evidence, explicit serving-basis nutrition and versioned imports. The bundled menu declarations remain menu-only.
 
 **Audit date** · 23 December 2026. **Comparison baseline** · `a60a76c`. The supplied 838-line [product specification](features.md) and the repository copy match in substance. This report checks the requirements against the implementation, local test evidence, and the browser showcase. Hosting and billing remain deferred.

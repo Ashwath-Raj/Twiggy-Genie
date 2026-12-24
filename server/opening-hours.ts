@@ -1,3 +1,4 @@
+import { isScheduledOpen, type WeeklyHours } from './weekly-hours.ts'
 import { isMainThread } from 'node:worker_threads'
 import { z } from 'zod'
 import { db, one, run } from './db.ts'
@@ -20,6 +21,7 @@ export const operatingHours = z
   .refine((value) => value.slice(0, 5) !== value.slice(6), 'Opening and closing times must differ.')
 
 db.exec(`
+  CREATE TABLE IF NOT EXISTS restaurant_weekly_hours (rid TEXT PRIMARY KEY REFERENCES restaurants ON DELETE CASCADE, body TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS restaurant_hours_policy (
     rid TEXT PRIMARY KEY REFERENCES restaurants ON DELETE CASCADE,
     enforce INTEGER NOT NULL CHECK(enforce IN (0,1))
@@ -48,19 +50,43 @@ export function withinListedHours(hours: string, at: number) {
   return start < end ? local >= start && local < end : local >= start || local < end
 }
 
+export function configuredSchedule(id: string): WeeklyHours | null {
+  const row = one<{ body: string }>('SELECT body FROM restaurant_weekly_hours WHERE rid=?', id)
+  return row ? JSON.parse(row.body) : null
+}
+export function setWeeklySchedule(id: string, schedule: WeeklyHours | null) {
+  if (JSON.stringify(configuredSchedule(id)) === JSON.stringify(schedule)) return
+  if (schedule)
+    run(
+      'INSERT INTO restaurant_weekly_hours VALUES(?,?) ON CONFLICT(rid) DO UPDATE SET body=excluded.body',
+      id,
+      JSON.stringify(schedule),
+    )
+  else run('DELETE FROM restaurant_weekly_hours WHERE rid=?', id)
+  invalidateRestaurant(id)
+}
+
 export function serviceStatus(r: Restaurant, now = Date.now()) {
   const enforce = !!one<{ enforce: number }>(
     'SELECT enforce FROM restaurant_hours_policy WHERE rid=?',
     r.id,
   )?.enforce
-  const listedOpen = withinListedHours(r.open_hours, fixtureTime ?? now)
-  const open = r.is_open && (!enforce || listedOpen === true)
+  const schedule = configuredSchedule(r.id)
+  const at = fixtureTime ?? now
+  const listedOpen = schedule ? isScheduledOpen(schedule, at) : withinListedHours(r.open_hours, at)
+  const open = r.is_open && (!(enforce || schedule) || listedOpen === true)
   return {
     open,
     accepts_orders: r.is_open,
     listed_hours_open: listedOpen,
-    status_basis: enforce ? ('daily_hours' as const) : ('simulator' as const),
-    timezone: 'Asia/Kolkata' as const,
+    status_basis: schedule
+      ? ('weekly_schedule' as const)
+      : enforce
+        ? ('daily_hours' as const)
+        : ('simulator' as const),
+    timezone: schedule?.timezone ?? 'Asia/Kolkata',
+    enforces_daily_hours: enforce,
+    schedule,
     reason: !r.is_open
       ? ('paused' as const)
       : open

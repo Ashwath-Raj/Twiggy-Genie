@@ -1,3 +1,5 @@
+import { mountMenuDrafts } from './menu-drafts.ts'
+import { graphQuery, queryKnowledgeGraph } from './knowledge-graph.ts'
 import { evidence, foodSources, summarizeFood } from './food-knowledge.ts'
 import express, { type Express } from 'express'
 import { z } from 'zod'
@@ -128,6 +130,10 @@ export function foodGraph(uid: number, id: string) {
   }
 }
 export function mountDiscovery(app: Express) {
+  mountMenuDrafts(app)
+  app.post('/api/discovery/graph', (req, res) =>
+    res.json(queryKnowledgeGraph(res.locals.uid, graphQuery.parse(req.body))),
+  )
   app.post('/api/discovery/explore', requireOperator, async (req, res) => {
     const { query, collection } = collectionInput.parse(req.body)
     res.json(await explore(res.locals.uid, collection, query))
@@ -179,7 +185,8 @@ export function mountDiscovery(app: Express) {
       const mode = z.enum(['menu', 'photo']).parse(req.params.mode)
       if (!Buffer.isBuffer(req.body)) fail('IMAGE', 'Upload PNG, JPEG or WebP image bytes.', 415)
       const language = menuLanguage.default('eng').parse(req.query.language)
-      res.json(await imageSearch(res.locals.uid, mode, req.body, language))
+      const save = z.enum(['0', '1']).optional().parse(req.query.save) === '1'
+      res.json(await imageSearch(res.locals.uid, mode, req.body, language, save))
     },
   )
 }

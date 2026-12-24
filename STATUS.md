@@ -1,5 +1,7 @@
 # Release status
 
+The [local product checkpoint](LOCAL_PRODUCT.md) adds graph traversal, a durable reminder inbox, OCR review and weekly restaurant service schedules. See the [current matrix](LOCAL_PRODUCT_MATRIX.md) for remaining scope.
+
 The [food-knowledge checkpoint](FOOD_KNOWLEDGE.md) adds source-backed review and stricter allergy enforcement when a dish has active evidence. Real recipe and kitchen evidence is still needed.
 
 **Local product audit, 23 December 2026.** The current candidate passed 86 integration tests and the checked Chromium, Firefox and WebKit flows. The official dataset scored 34/40 with zero recorded policy violations. The [full specification audit](FEATURE_COVERAGE.md) records implemented, partial and deferred requirements. The [updated video showcase](evidence/feature-showcase/README.md) contains 30 feature chapters. The [release checklist](completion_checklist_rules.md) and [public release gates](FINAL_RELEASE_GATES.md) track submission qualification.

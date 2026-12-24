@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { parseMenu, saveMenuDraft } from './menu-drafts.ts'
 import sharp from 'sharp'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -92,6 +94,7 @@ export async function imageSearch(
   mode: 'menu' | 'photo',
   buffer: Buffer,
   language: MenuLanguage = 'eng',
+  save = false,
 ) {
   if (busy) fail('BUSY', 'Another image is being processed. Try again shortly.', 429)
   busy = true
@@ -126,9 +129,19 @@ export async function imageSearch(
         : mode === 'photo'
           ? 'No close catalogue image match. Try a clear photo of one dish, or search by name.'
           : 'No menu names were recognized reliably. Try a sharper screenshot or another text language.'
+    const menu =
+      ocr &&
+      parseMenu(ocr.text, {
+        language,
+        confidence: ocr.confidence,
+        checksum: createHash('sha256').update(buffer).digest('hex'),
+      })
+    const draftId = menu && save ? saveMenuDraft(uid, menu) : undefined
     return {
       mode,
       hits,
+      menu,
+      draftId,
       text: ocr?.text,
       ocr: ocr
         ? { scripts: ocr.scripts, confidence: ocr.confidence, language: ocr.language }

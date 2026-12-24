@@ -1,3 +1,4 @@
+import { ingredientNeighbours } from './knowledge-graph.ts'
 import type { Express } from 'express'
 import { z } from 'zod'
 import { item, memory, search, type Item } from './catalogue.ts'
@@ -217,6 +218,9 @@ export async function recommend(uid: number, body: unknown) {
       fail('POLICY_CHANGED', 'Your preferences or group cart changed. Run recommendations again.')
   }
   const live = request.similarTo ? search(uid, f, Number.MAX_SAFE_INTEGER) : source
+  const graph = request.similarTo
+    ? ingredientNeighbours(item(request.similarTo, effective(uid)), live.dishes.filter(compatible))
+    : new Map<string, string[]>()
   const learned = memory(uid)
   const feedback = learned.enabled
     ? new Map(feedbackFor(uid).map((m) => [m.dish_id, m.value]))
@@ -230,7 +234,11 @@ export async function recommend(uid: number, body: unknown) {
     if (!compatible(d) || feedback.get(d.id) === 'not_for_me') continue
     if (request.reorder && !reorder.has(d.id)) continue
     const family = familyName(d.name)
-    if (request.similarTo && (d.id === request.similarTo || !content.has(family))) continue
+    if (
+      request.similarTo &&
+      (d.id === request.similarTo || (!content.has(family) && !graph.has(d.id)))
+    )
+      continue
     const signals = contextMatch(d, meal, request.occasion, weather)
     const reasons = signals.map((s) => s.why)
     let score = d.rating - d.eta * 0.008 + signals.reduce((acc, s) => acc + s.weight, 0)
@@ -241,6 +249,11 @@ export async function recommend(uid: number, body: unknown) {
           ? 'Another menu listing of the same dish family.'
           : 'Similar menu terminology and dish-family description.',
       )
+    }
+    const sharedIngredients = graph.get(d.id)
+    if (sharedIngredients?.length) {
+      score += 0.8 + Math.min(2, sharedIngredients.length) * 0.2
+      reasons.unshift('Reviewed recipes share ' + sharedIngredients.slice(0, 3).join(', ') + '.')
     }
     const preference =
       learned.enabled &&
@@ -290,7 +303,11 @@ export async function recommend(uid: number, body: unknown) {
     })
   }
   ranked.sort(
-    (a, b) => b.score - a.score || a.total - b.total || a.dish.id.localeCompare(b.dish.id),
+    (a, b) =>
+      Number(graph.has(b.dish.id)) - Number(graph.has(a.dish.id)) ||
+      b.score - a.score ||
+      a.total - b.total ||
+      a.dish.id.localeCompare(b.dish.id),
   )
   const seen = new Set<string>()
   const picks = ranked

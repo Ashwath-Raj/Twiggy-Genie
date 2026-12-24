@@ -1,3 +1,4 @@
+import { weeklyHours } from './weekly-hours.ts'
 import type { Express } from 'express'
 import { z } from 'zod'
 import { all, one, run, tx } from './db.ts'
@@ -6,7 +7,7 @@ import { access, restaurantAccess } from './roles.ts'
 import { manualFulfillment, stock, syncStock } from './inventory.ts'
 import { track, transition, rejectOrder, stages, type Order } from './commerce.ts'
 import { getRestaurant, getRestaurantConfig } from './catalogue.ts'
-import { operatingHours, setHoursPolicy } from './opening-hours.ts'
+import { operatingHours, setHoursPolicy, setWeeklySchedule } from './opening-hours.ts'
 import {
   delayInput,
   restaurantSimulation,
@@ -116,6 +117,15 @@ export function mountOperations(app: Express) {
         'restaurant updated',
         JSON.stringify({ ...changes, manual, enforce_hours, simulation }),
       )
+    })
+    res.json({ ok: true })
+  })
+  app.put(base + '/schedule', (req, res) => {
+    const { schedule } = z.strictObject({ schedule: weeklyHours.nullable() }).parse(req.body)
+    const restaurant = rid.parse(req.params.rid)
+    tx(() => {
+      setWeeklySchedule(restaurant, schedule)
+      audit(res.locals.uid, restaurant, 'service schedule updated', JSON.stringify(schedule))
     })
     res.json({ ok: true })
   })

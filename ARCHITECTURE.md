@@ -1,5 +1,7 @@
 # Architecture
 
+The [local product guide](LOCAL_PRODUCT.md) documents the scoped graph projection and the SQLite reminder inbox, OCR review records and timezone-aware restaurant schedule.
+
 ## Runtime
 
 ```mermaid

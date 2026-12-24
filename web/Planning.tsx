@@ -329,6 +329,14 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
   )
 }
 type ReminderData = {
+  inbox?: {
+    id: string
+    due: number
+    received: number
+    seen: number | null
+    label: string
+    actionable: number
+  }[]
   settings: { enabled: boolean; quietStart: number; quietEnd: number; browserAlerts?: boolean }
   reminders: {
     id: string
@@ -382,7 +390,7 @@ function Reminders({ run, report, version, onCartReady }: SectionProps) {
         <h3>Reminder preferences</h3>
         <label>
           <input type="checkbox" name="enabled" defaultChecked={p.enabled} />
-          Show due reminders while Twiggy Genie is open
+          Receive scheduled drafts in your reminder inbox
         </label>
         <div className="row">
           {(['start', 'end'] as const).map((key) => (
@@ -453,6 +461,28 @@ function Reminders({ run, report, version, onCartReady }: SectionProps) {
       {source && (
         <ScheduleForm key={source.id} dish={source} run={run} done={() => setSource(undefined)} />
       )}
+      <h3>Reminder inbox</h3>
+      {!data.inbox?.length && (
+        <p>Scheduled notices appear here once their due time and quiet hours allow delivery.</p>
+      )}
+      <ul>
+        {data.inbox?.map((notice) => (
+          <li key={notice.id + ':' + notice.due}>
+            <strong>{notice.label}</strong> · {dateTime(notice.received)} IST ·{' '}
+            {notice.actionable ? 'Draft ready' : 'Past occurrence'}
+            {notice.seen === null && (
+              <button
+                className="link"
+                onClick={() =>
+                  run(() => api('reminders/' + notice.id + '/read', { due: notice.due }))
+                }
+              >
+                Mark read
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
       <h3>Scheduled drafts</h3>
       {!data.reminders.length && <p>Choose Schedule draft on a meal in your plan.</p>}
       {data.reminders.map((r) => (
