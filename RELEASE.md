@@ -4,7 +4,7 @@ The GitHub Actions workflow **Verify ordering** checks pull request merge candid
 
 ## Run from a clean checkout
 
-Install Node 24, Docker with Compose, Python 3 and Git. Run commands from the repository root.
+Install Node 24, Docker with Compose, Python 3 and Git. The source-hosted tests also use eSpeak NG and Poppler. Run commands from the repository root.
 
 ```sh
 npm ci

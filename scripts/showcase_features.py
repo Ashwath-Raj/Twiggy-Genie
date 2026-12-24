@@ -77,7 +77,7 @@ def chat(d):
     send(d, "Add the first one")
     expect(d.page.get_by_role("button", name=re.compile("Confirm order"))).to_be_visible()
     send(d, "Make it two")
-    expect(d.page.get_by_role("button",name="Cart, 2 items",exact=True)).to_be_visible()
+    expect(d.page.get_by_role("button",name="Cart 2",exact=True)).to_be_visible()
     d.step("Follow-up reference resolves the selected dish", "The quantity changes on the same cart")
     d.page.locator(".answer details").last.locator("summary").click()
     d.step("Inspect the tool call", "Name, result and response time")
@@ -94,7 +94,7 @@ def review(d, *, group=False):
 
 def checkout(d):
     d.page.locator(".dish .add").first.click()
-    d.button("Cart, 1 items").click()
+    d.button("Cart 1").click()
     review(d)
     d.step("Place the simulated order", "A receipt appears after backend confirmation")
     d.button("Orders").click()
@@ -128,7 +128,7 @@ def high_value(d):
     qty=2000//dish["price"]+1
     d.api("cart/items", {"dish_id":dish["id"],"quantity":qty})
     d.page.reload(wait_until="domcontentloaded")
-    d.button("Cart, "+str(qty)+" items").click()
+    d.button("Cart "+str(qty)).click()
     d.page.get_by_role("dialog").get_by_role("button",name=re.compile("Review order")).click()
     approve=d.page.get_by_role("button",name=re.compile("Approve high total"))
     expect(approve).to_be_visible()
@@ -353,7 +353,7 @@ def voice(d):
     d.step("The reply is synthesized locally", "Spoken output can be interrupted")
     expect(d.page.locator(".answer .dish").first).to_be_visible()
     d.page.locator(".answer .dish .add").first.click()
-    d.button("Cart, 1 items").click()
+    d.button("Cart 1").click()
     with d.page.expect_response(lambda r:"/api/voice/speak" in r.url and "Review your cart." in (r.request.post_data or "") and r.ok,timeout=45000) as spoken:
         d.page.get_by_role("dialog",name="Your cart").get_by_role("button",name=re.compile("Review order")).click()
     d.audio=spoken.value.body()
@@ -409,7 +409,7 @@ def mobile(d):
     expect(tools).to_be_focused()
     d.step("Close the dialog with Escape and restore keyboard focus")
     d.page.locator(".dish .add").first.click()
-    d.button("Cart, 1 items").click()
+    d.button("Cart 1").click()
     expect(d.page.get_by_role("dialog")).to_be_visible()
     d.step("Open the same cart and review the total on mobile")
 

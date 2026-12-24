@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory() as directory:
         expect(page.get_by_label("Spoken replies")).to_have_attribute("aria-pressed","false")
         page.get_by_label("Spoken replies").click()
         page.locator(".answer .dish .add").first.click()
-        page.get_by_role("button",name="Cart 1 item",exact=True).click()
+        page.get_by_role("button",name="Cart 1",exact=True).click()
         with page.expect_response(lambda r:"/api/voice/speak" in r.url and "Review your cart." in (r.request.post_data or "") and r.ok,timeout=90000) as review:
             page.get_by_role("dialog",name="Your cart").get_by_role("button",name="Review order").click()
         assert review.value.body()[:4]==b"RIFF"

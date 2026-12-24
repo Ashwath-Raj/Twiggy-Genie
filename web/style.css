@@ -1009,9 +1009,16 @@ summary {
   }
   nav button[aria-label='Chat'],
   nav button[aria-label='Explore'],
-  nav button[aria-label='Saved dishes'],
-  nav .cartBtn span {
+  nav button[aria-label='Saved dishes'] {
     display: none;
+  }
+  nav .cartBtn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .nav nav {
     gap: 10px;

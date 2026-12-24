@@ -964,14 +964,9 @@ function App() {
             <button aria-label="Saved dishes" onClick={() => show('saved')}>
               <Heart size={20} />
             </button>
-            <button
-              className="cartBtn"
-              onClick={() => show('cart')}
-              aria-label={'Cart ' + count + (count === 1 ? ' item' : ' items')}
-            >
-              <ShoppingBag size={18} />
-              <span>Cart</span>
-              <b>{count}</b>
+            <button className="cartBtn" onClick={() => show('cart')}>
+              <ShoppingBag size={18} aria-hidden="true" />
+              <span>Cart</span> <b>{count}</b>
             </button>
             <button
               className="account"
