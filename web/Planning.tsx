@@ -390,7 +390,7 @@ function Reminders({ run, report, version, onCartReady }: SectionProps) {
         <h3>Reminder preferences</h3>
         <label>
           <input type="checkbox" name="enabled" defaultChecked={p.enabled} />
-          Receive scheduled drafts in your reminder inbox
+          Show due reminders
         </label>
         <div className="row">
           {(['start', 'end'] as const).map((key) => (
