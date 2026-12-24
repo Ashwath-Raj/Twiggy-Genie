@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { api, apiRaw } from './api'
 import type { Item } from '../server/catalogue.ts'
-import type { generatePlan, spending } from '../server/planning.ts'
+import type { generatePlan, MealParticipant, spending } from '../server/planning.ts'
 import type { sharedGroup, sharedGroups } from '../server/groups.ts'
 import type { Order, Cart } from '../server/commerce.ts'
 import type { Restaurant } from '../server/schema.ts'
@@ -148,7 +148,14 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
   const plans = useLoad<Plan[]>('plans', report, version)
   const [selected, select] = useState(''),
     [swap, setSwap] = useState<number>(),
-    [schedule, setSchedule] = useState<ScheduleDish>()
+    [schedule, setSchedule] = useState<ScheduleDish>(),
+    [participants, setParticipants] = useState<(MealParticipant & { key: number })[]>([])
+  const participantKey = useRef(0)
+  function editParticipant(key: number, change: Partial<MealParticipant>) {
+    setParticipants((previous) =>
+      previous.map((member) => (member.key === key ? { ...member, ...change } : member)),
+    )
+  }
   const plan = plans?.find((p) => p.id === selected) ?? plans?.[0]
   const choices = useLoad<Item[]>(
     plan && swap !== undefined ? 'plans/' + plan.id + '/options/' + swap : '',
@@ -170,6 +177,9 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
               budget: Number(f.get('budget')),
               constraints: {
                 portions: Number(f.get('portions')),
+                participants: participants.length
+                  ? participants.map(({ name, diet, allergens }) => ({ name, diet, allergens }))
+                  : undefined,
                 maxPrep: read(f, 'maxPrep') ? Number(f.get('maxPrep')) : undefined,
                 maxRepeats: read(f, 'maxRepeats') ? Number(f.get('maxRepeats')) : undefined,
               },
@@ -208,7 +218,14 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
         <div className="row">
           <label>
             Portions per meal
-            <input name="portions" type="number" min={1} max={100} defaultValue={1} required />
+            <input
+              name="portions"
+              type="number"
+              min={Math.max(1, participants.length)}
+              max={100}
+              defaultValue={1}
+              required
+            />
           </label>
           <label>
             Max preparation (minutes)
@@ -219,6 +236,86 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
             <input name="maxRepeats" type="number" min={1} max={56} placeholder="Any" />
           </label>
         </div>
+        <details>
+          <summary>
+            Household restrictions{participants.length > 0 ? ' (' + participants.length + ')' : ''}
+          </summary>
+          <p>Each shared dish must meet every listed member’s restrictions.</p>
+          {participants.map(({ key, name, diet, allergens }, index) => (
+            <fieldset className="stack" key={key}>
+              <legend>Household member {index + 1}</legend>
+              <div className="row">
+                <label>
+                  Name{' '}
+                  <input
+                    value={name}
+                    maxLength={40}
+                    required
+                    onChange={(event) => editParticipant(key, { name: event.target.value })}
+                  />
+                </label>
+                <label>
+                  Diet
+                  <select
+                    value={diet}
+                    onChange={(event) =>
+                      editParticipant(key, { diet: event.target.value as MealParticipant['diet'] })
+                    }
+                  >
+                    <option value="nonveg">No added diet restriction</option>
+                    <option value="eggetarian">Eggetarian</option>
+                    <option value="veg">Vegetarian</option>
+                    <option value="jain">Jain</option>
+                  </select>
+                </label>
+              </div>
+              <fieldset>
+                <legend>Exclude allergens</legend>
+                {(
+                  ['dairy', 'egg', 'peanut', 'tree_nut', 'soy', 'shellfish', 'gluten'] as const
+                ).map((allergen) => (
+                  <label key={allergen}>
+                    <input
+                      type="checkbox"
+                      checked={allergens.includes(allergen)}
+                      onChange={(event) =>
+                        editParticipant(key, {
+                          allergens: event.target.checked
+                            ? [...allergens, allergen]
+                            : allergens.filter((value) => value !== allergen),
+                        })
+                      }
+                    />
+                    {allergen.replace('_', ' ')}
+                  </label>
+                ))}
+              </fieldset>
+              <button
+                type="button"
+                className="link"
+                onClick={() =>
+                  setParticipants((members) => members.filter((member) => member.key !== key))
+                }
+              >
+                Remove household member {index + 1}
+              </button>
+            </fieldset>
+          ))}
+          <button
+            type="button"
+            className="outline"
+            disabled={participants.length >= 12}
+            onClick={() => {
+              const key = ++participantKey.current
+              setParticipants((members) => [
+                ...members,
+                { key, name: '', diet: 'nonveg', allergens: [] },
+              ])
+            }}
+          >
+            Add household member
+          </button>
+        </details>
         <fieldset>
           <legend>Meals each day</legend>
           {['Breakfast', 'Lunch', 'Snack', 'Dinner'].map((s) => (
@@ -253,9 +350,15 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
             <>
               <h3>{plan.name}</h3>
               <p>
-                {money(plan.total)} of {money(plan.budget)} · {plan.constraints?.portions ?? 1} per
+                {money(plan.total)} of {money(plan.budget)} · {plan.slots[0]?.quantity ?? 1} per
                 meal
               </p>
+              {!!plan.constraints?.participants?.length && (
+                <p>
+                  Household members ·{' '}
+                  {plan.constraints.participants.map(({ name }) => name).join(', ')}
+                </p>
+              )}
               {plan.minimum !== undefined && (
                 <small>
                   The least expensive plan at creation was {money(plan.minimum)}. This plan uses the

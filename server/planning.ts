@@ -11,8 +11,8 @@ import type { Express } from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { all, db, hash, one, run, tx } from './db.ts'
-import { did, fail } from './schema.ts'
-import { effective } from './policy.ts'
+import { allergens, diet, did, fail } from './schema.ts'
+import { combine, effective, tightenInTx, type Restrictions } from './policy.ts'
 import { getRestaurantConfig, item, search, validate, type Item } from './catalogue.ts'
 import { cart, cartRequestKey, changeInTx, type Cart } from './commerce.ts'
 import {
@@ -43,11 +43,31 @@ const slotsField = z
   .min(1)
   .max(4)
   .refine((slots) => new Set(slots).size === slots.length)
-const planConstraints = z.strictObject({
-  portions: z.int().min(1).max(100).optional(),
-  maxPrep: z.int().min(1).max(240).optional(),
-  maxRepeats: z.int().min(1).max(maxPlanMeals).optional(),
-})
+const mealParticipants = z
+  .array(
+    z.strictObject({
+      name: z.string().trim().min(1).max(40),
+      diet: diet.default('nonveg'),
+      allergens: z.array(allergens).max(7).default([]),
+    }),
+  )
+  .max(12)
+  .refine(
+    (members) => new Set(members.map(({ name }) => name.toLowerCase())).size === members.length,
+    'Give each household member a distinct name.',
+  )
+export type MealParticipant = z.output<typeof mealParticipants>[number]
+const planConstraints = z
+  .strictObject({
+    portions: z.int().min(1).max(100).optional(),
+    maxPrep: z.int().min(1).max(240).optional(),
+    maxRepeats: z.int().min(1).max(maxPlanMeals).optional(),
+    participants: mealParticipants.optional(),
+  })
+  .refine(
+    (input) => input.portions === undefined || input.portions >= (input.participants?.length ?? 0),
+    'Provide at least one portion for each household member.',
+  )
 export const generatePlanInput = z.strictObject({
   name: labelField,
   start: dateField,
@@ -123,9 +143,23 @@ const quantityOf = (slot: Slot) => slot.quantity ?? 1
 function pickupPrep(dish: Item) {
   return dish.prep_minutes + restaurantSimulation(dish.restaurant_id).preparation
 }
+function planRestrictions(constraints: Plan['constraints']): Restrictions | undefined {
+  if (!constraints?.participants?.length) return
+  return constraints.participants.reduce<Restrictions>(
+    (limits, member) => combine(limits, member),
+    { allergens: [] },
+  )
+}
+function planLimits(limits: ReturnType<typeof effective>, constraints: Plan['constraints']) {
+  const extra = planRestrictions(constraints)
+  return extra ? { ...limits, ...combine(limits, extra) } : limits
+}
 function validatePlanned(dish: Item, limits: ReturnType<typeof effective>, plan: Plan, slot: Slot) {
   const status = serviceStatus(getRestaurantConfig(dish.restaurant_id), slotTime(slot))
-  validate({ ...dish, is_open: status.open, closed_reason: status.reason }, limits)
+  validate(
+    { ...dish, is_open: status.open, closed_reason: status.reason },
+    planLimits(limits, plan.constraints),
+  )
   checkStock(dish.id, quantityOf(slot))
   if (dish.price * quantityOf(slot) > limits.budget)
     fail('BUDGET', 'Over your current order limit for this quantity.')
@@ -152,8 +186,8 @@ function describe(uid: number, p: Plan) {
   }
 }
 function createPlan(uid: number, input: z.infer<typeof generatePlanInput>) {
-  const limits = effective(uid)
-  const quantity = input.constraints?.portions ?? 1
+  const limits = planLimits(effective(uid), input.constraints)
+  const quantity = input.constraints?.portions ?? (input.constraints?.participants?.length || 1)
   const familyLimit = input.constraints?.maxRepeats ?? input.days * input.meals.length
   const maxPrice = Math.floor(Math.min(input.budget, limits.budget) / quantity)
   if (!maxPrice) fail('NO_MEALS', 'Increase the budget for this portion count, or reduce portions.')
@@ -161,6 +195,8 @@ function createPlan(uid: number, input: z.infer<typeof generatePlanInput>) {
     uid,
     {
       max_price: maxPrice,
+      diet: limits.diet,
+      exclude_allergens: limits.allergens,
       max_prep: input.constraints?.maxPrep,
       open_only: false,
       sort: 'recommended',
@@ -204,7 +240,9 @@ function createPlan(uid: number, input: z.infer<typeof generatePlanInput>) {
     fail(
       'NO_MEALS',
       minimum === null
-        ? 'No schedule meets your limits. Try a different meal time, fewer portions, a higher preparation limit, or more repeats.'
+        ? input.constraints?.participants?.length
+          ? 'No shared dish meets every household restriction for this schedule. Try another meal time, a higher budget or more repeats.'
+          : 'No schedule meets your limits. Try a different meal time, fewer portions, a higher preparation limit, or more repeats.'
         : 'The least expensive eligible plan costs ₹' +
             minimum +
             '. Increase the budget or reduce meals or portions.',
@@ -259,12 +297,13 @@ function slotAt(p: Plan, i: number) {
   return p.slots[i]
 }
 type DraftLine = { dish_id: string; quantity: number }
-function stageLines(uid: number, lines: DraftLine[]) {
+function stageLines(uid: number, lines: DraftLine[], extra?: Restrictions) {
   if (
     cart(uid).items.length ||
     one("SELECT 1 FROM shared_groups WHERE host=? AND state='staged'", uid)
   )
     fail('CART_BUSY', 'Finish your current cart before opening a separate meal draft.')
+  if (extra) tightenInTx(uid, extra)
   let next = cart(uid)
   for (const l of lines) next = changeInTx(uid, { ...l, mode: 'add' })
   return next
@@ -325,6 +364,7 @@ function schedule(uid: number, body: unknown) {
     fail('DATE', 'Choose a time in the coming year.')
   return tx(() => {
     let lines: DraftLine[]
+    let extra: Restrictions | undefined
     if ('dish_id' in input) lines = [{ dish_id: input.dish_id, quantity: input.quantity }]
     else if (input.source === 'plan') {
       const plan = getPlan(uid, input.plan_id)
@@ -333,6 +373,7 @@ function schedule(uid: number, body: unknown) {
       validatePlanned(item(slot.dish_id, limits), limits, plan, slot)
       if (describe(uid, plan).total > plan.budget)
         fail('BUDGET', 'Prices changed. Review the plan budget before scheduling a meal.')
+      extra = planRestrictions(plan.constraints)
       lines = [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }]
     } else {
       let source: Cart
@@ -357,7 +398,8 @@ function schedule(uid: number, body: unknown) {
       lines = source.items.map((l) => ({ dish_id: l.id, quantity: l.quantity }))
     }
     if (!lines.length) fail('EMPTY', 'Add dishes to your cart before scheduling.')
-    const limits = effective(uid)
+    const baseLimits = effective(uid)
+    const limits = extra ? { ...baseLimits, ...combine(baseLimits, extra) } : baseLimits
     const total = lines.reduce((sum, l) => {
       const d = item(l.dish_id, limits)
       validate(d, limits)
@@ -376,7 +418,12 @@ function schedule(uid: number, body: unknown) {
       due,
       repeat,
     )
-    run('INSERT INTO reminder_baskets VALUES(?,?,?)', id, JSON.stringify(lines), due)
+    run(
+      'INSERT INTO reminder_baskets VALUES(?,?,?)',
+      id,
+      JSON.stringify(extra ? { lines, extra } : lines),
+      due,
+    )
     return { id }
   })
 }
@@ -410,8 +457,11 @@ function snapshot(r: Reminder) {
     'SELECT body,cadence FROM reminder_baskets WHERE id=?',
     r.id,
   )
+  const saved = b
+    ? (JSON.parse(b.body) as DraftLine[] | { lines: DraftLine[]; extra: Restrictions })
+    : [{ dish_id: r.did, quantity: r.quantity }]
   return {
-    lines: b ? (JSON.parse(b.body) as DraftLine[]) : [{ dish_id: r.did, quantity: r.quantity }],
+    ...(Array.isArray(saved) ? { lines: saved, extra: undefined } : saved),
     cadence: b?.cadence ?? r.due,
   }
 }
@@ -435,7 +485,7 @@ function actOnReminder(uid: number, id: string, body: unknown) {
     let draft: Cart | undefined
     const saved = snapshot(r)
     if (action === 'prepare') {
-      draft = stageLines(uid, saved.lines)
+      draft = stageLines(uid, saved.lines, saved.extra)
       rememberEpisode(uid, 'reminder prepared', r.id, draft.items.map((d) => d.name).join(', '))
     }
     if (action === 'cancel' || r.repeat === 'once') {
@@ -727,7 +777,11 @@ export function mountPlanning(app: Express) {
           fail('BUDGET', 'Prices changed. Review the plan budget before preparing a meal.')
         const slot = slotAt(p, index)
         validatePlanned(item(slot.dish_id, effective(uid)), effective(uid), p, slot)
-        return stageLines(uid, [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }])
+        return stageLines(
+          uid,
+          [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }],
+          planRestrictions(p.constraints),
+        )
       }),
     ),
   )

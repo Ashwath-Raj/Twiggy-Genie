@@ -36,17 +36,18 @@ export function effective(uid: number): Policy {
   const p = user(uid)
   return { ...p, ...combine(p, restrictions(uid)) }
 }
-// Commit even if the requested cart edit fails. A failed edit must never roll back a declaration.
+export function tightenInTx(uid: number, extra: Restrictions) {
+  const prior = restrictions(uid)
+  const next = combine(prior, extra)
+  if (JSON.stringify(prior) !== JSON.stringify(next)) {
+    run('INSERT OR REPLACE INTO order_policy(uid,body) VALUES(?,?)', uid, JSON.stringify(next))
+    changed(uid)
+  }
+  return next
+}
+// Commit explicit chat declarations even if a subsequent cart edit fails.
 export function tighten(uid: number, extra: Restrictions) {
-  return tx(() => {
-    const prior = restrictions(uid)
-    const next = combine(prior, extra)
-    if (JSON.stringify(prior) !== JSON.stringify(next)) {
-      run('INSERT OR REPLACE INTO order_policy(uid,body) VALUES(?,?)', uid, JSON.stringify(next))
-      changed(uid)
-    }
-    return next
-  })
+  return tx(() => tightenInTx(uid, extra))
 }
 export function endOrder(uid: number, version: number) {
   return tx(() => {

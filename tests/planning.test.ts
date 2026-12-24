@@ -487,3 +487,62 @@ test('group creation retries return the selected group without retaining or rota
     freshGroup.group.id,
   )
 })
+
+test('household restrictions apply to plan generation, substitutions, reuse and scheduled checkout', async () => {
+  const host = await fresh()
+  const outsider = await fresh()
+  const input = {
+    name: 'Household lunch',
+    days: 2,
+    meals: ['Lunch'],
+    start: '2027-01-11',
+    budget: 4000,
+    constraints: {
+      participants: [
+        { name: 'Person A', diet: 'jain', allergens: ['peanut'] },
+        { name: 'Person B', diet: 'eggetarian', allergens: ['dairy'] },
+      ],
+    },
+  }
+  await request(
+    host,
+    'plans',
+    { ...input, constraints: { ...input.constraints, portions: 1 } },
+    400,
+  )
+  const plan = await request(host, 'plans', input)
+  const path = 'plans/' + plan.id
+  const safe = (dish: { jain_friendly: boolean; veg_type: string; allergens: string[] }) =>
+    dish.jain_friendly &&
+    dish.veg_type === 'veg' &&
+    !dish.allergens.some((allergen) => ['peanut', 'dairy'].includes(allergen))
+  assert.ok(
+    plan.slots.every(
+      (slot: { quantity: number; dish: Parameters<typeof safe>[0] }) =>
+        slot.quantity === 2 && safe(slot.dish),
+    ),
+  )
+  assert.equal((await request(outsider, 'plans')).length, 0)
+  const options = await request(host, path + '/options/0')
+  assert.ok(options.every(safe))
+  const copy = await request(host, path + '/reuse', { start: '2027-02-03' })
+  assert.deepEqual(copy.constraints.participants, plan.constraints.participants)
+  assert.deepEqual((await request(host, 'cart')).limits.allergens, [])
+  const scheduled = await request(host, 'reminders', {
+    source: 'plan',
+    plan_id: copy.id,
+    index: 0,
+    label: 'Shared lunch',
+    due: Date.now() + 3600_000,
+    repeat: 'once',
+  })
+  const prepared = await request(host, 'reminders/' + scheduled.id, { action: 'prepare' })
+  assert.equal(prepared.draft.limits.diet, 'jain')
+  assert.deepEqual(prepared.draft.limits.allergens, ['dairy', 'peanut'])
+  assert.deepEqual(await request(host, 'orders'), [])
+  const preview = await request(host, 'orders/preview', {})
+  const receipt = await request(host, 'orders', { confirmation_id: preview.confirmation_id })
+  assert.equal(receipt.items[0].quantity, 2)
+  assert.ok(receipt.items.every(safe))
+  assert.equal((await request(host, 'orders'))[0].order_id, receipt.order_id)
+})
