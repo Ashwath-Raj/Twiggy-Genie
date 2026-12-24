@@ -23,7 +23,7 @@ The runtime workflow builds and tests the Docker image, starts it, exercises bro
 
 ## Commands and records
 
-The commands run from the checkout root after copying journal-receipt.mjs there. The adjacent review.log contains the selected test invocation results, bench-full.log the complete Bench file results, and journal-receipt.mjs/log the independent receipt probe.
+The commands run from the checkout root after copying journal-receipt.mjs there. The adjacent review.txt contains the selected test invocation results, bench-full.txt the complete Bench file results, and journal-receipt.mjs and journal-receipt.txt the independent receipt probe.
 
 ```sh
 node --test --test-concurrency=1 --test-name-pattern='a mixed turn|unsafe mixed requests|request IDs replay|startup recovery|authored datasets|household restrictions|a lost checkout response' tests/agent-supervisor.test.ts tests/bench.test.ts tests/planning.test.ts tests/commerce-extensions.test.ts

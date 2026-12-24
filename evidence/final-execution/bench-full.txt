@@ -1,0 +1,13 @@
+✔ explicit fixture extraction, scoped semantic archive, immutable run pairing and replay (24998.973675ms)
+✔ ranking metrics have correct denominators and empty evaluations are unmeasured (1.652803ms)
+✔ one controlled MCP read outage is recovered and reported separately from task success (324.564467ms)
+✔ configured benchmark runs persist fixture inputs and replay lineage through the same journal (18097.501676ms)
+✔ authored datasets assert real receipt state, replay identical inputs, and remain operator-only (30312.8211ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 74871.562081

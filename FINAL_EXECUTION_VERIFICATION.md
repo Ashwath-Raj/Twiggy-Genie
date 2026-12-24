@@ -1,6 +1,6 @@
 # Twiggy Genie final execution audit
 
-**24 December 2026, India Standard Time.** The local application and release pipeline have advanced. The complete specification and final release approval remain open. PRs [#1](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/1) and [#2](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/2) are merged in dependency order. The integration candidate is [PR #3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3), based on `main`. Hosting and billing are deferred.
+**24 December 2026, India Standard Time.** The local application and release pipeline have advanced. The complete specification and final release approval remain open. PRs [#1](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/1) and [#2](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/2) are merged in dependency order. Default-branch CI passed after both merges. [Main CI after PR #2](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51547239610) The integration candidate is [PR #3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3), based on `main`. Hosting and billing are deferred.
 
 The [previous Astra audit](ASTRA_COMPLETION_REPORT.md), [original specification](features.md), and [original ordering evidence](evidence/astra-local/official.json) remain available for comparison. The links in this report point to the current application paths.
 
@@ -43,6 +43,6 @@ The [previous Astra audit](ASTRA_COMPLETION_REPORT.md), [original specification]
 
 ## Release decisions
 
-The integration candidate cannot be approved until the unresolved in-scope requirements and final verification gates pass. Production trust configuration also remains open. At inspection, the repository had no required-check branch protection or ruleset. Passing workflow jobs provide evidence but cannot enforce default-branch protection by themselves. Final SkyDive approval requires an independently reviewed exact final candidate SHA.
+The integration candidate cannot be approved until the unresolved in-scope requirements and final verification gates pass. GitHub branch protection requires the GitHub Actions `integrity` and `verify` checks on up-to-date pull requests to `main`, including for administrators. Force pushes and deletion of `main` are disabled. Final SkyDive approval requires an independently reviewed exact final candidate SHA.
 
 See [RELEASE.md](RELEASE.md) for clean source commands, Docker startup, candidate verification, installation and backup and restore.

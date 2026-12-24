@@ -1,0 +1,1 @@
+{"receiptsBeforeApproval":0,"receiptsAfterReplay":1,"quantity":1,"total":272,"recoveredSameReceipt":true,"approvalTokenInStoredReply":false}

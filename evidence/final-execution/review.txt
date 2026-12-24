@@ -1,0 +1,25 @@
+✔ a mixed turn runs independent spending and ordered discovery, stages a dish and waits for separate consent (4926.604013ms)
+✔ unsafe mixed requests do not place orders, hard constraints apply before dependent writes and failed steps skip dependants (1266.116375ms)
+✔ request IDs replay committed results and preserve mixed-task outcomes without making a second cart edit (517.17268ms)
+✔ startup recovery preserves completed task outcomes and refuses to replay an uncertain write (314.673909ms)
+✖ authored datasets assert real receipt state, replay identical inputs, and remain operator-only (14208.313752ms)
+✔ a lost checkout response can recover the owned persisted receipt without resubmitting placement (166.629481ms)
+✔ household restrictions apply to plan generation, substitutions, reuse and scheduled checkout (299.82621ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 6
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 35870.107793
+
+✖ failing tests:
+
+test at tests/bench.test.ts:151:1
+✖ authored datasets assert real receipt state, replay identical inputs, and remain operator-only (14208.313752ms)
+  TypeError: Cannot read properties of undefined (reading 'id')
+      at TestContext.<anonymous> (file:///tmp/skydive-5b454c9.HI4vXW/tests/bench.test.ts:186:49)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
