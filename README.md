@@ -10,6 +10,8 @@ A six-city food ordering app with an authenticated Commerce API, a Streamable HT
 
 **Previous approved ordering candidate** · `ab93275`. SkyDive verified SD-01 through SD-04 in the packaged image, including the combined dish-removal and dietary-change regression. The final test suite passed 40/40. The official benchmark met 34/40 tasks. Public hosting remains deferred. [Independent verdict and receipts](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Submission artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
 
+**Local implementation status.** See the [Astra completion report](ASTRA_COMPLETION_REPORT.md) for the updated workflows, recovery commands, measured checks and remaining specification gaps.
+
 **Explore the expanded product.** Open **Tools** for text, photo and menu search, meal plans, scheduled drafts, shared carts, spending and preference memory. Restaurant and platform operators see the consoles granted to their accounts. [Full specification audit](FEATURE_COVERAGE.md) · [Current video chapters](evidence/feature-showcase/README.md) · [Verification and operator setup](PRODUCT_VERIFICATION.md) · [Planning workflows](PLANNING.md) · [Control Room](CONTROL_ROOM.md).
 
 The required MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`.

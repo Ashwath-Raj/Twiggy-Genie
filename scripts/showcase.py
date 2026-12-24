@@ -147,7 +147,7 @@ def encode(chapter, title, output, duration, audio=None, audio_at=None):
            "-c:a","aac","-b:a","96k","-ac","1","-movflags", "+faststart", output)
 
 
-def run_parts(browser, base, database, output, work, parts):
+def run_parts(browser, base, database, output, work, parts, silent=False):
     logs = []
     for part, scenes in enumerate(SECTIONS, 1):
         if part not in parts:
@@ -173,7 +173,7 @@ def run_parts(browser, base, database, output, work, parts):
             title = work / f"feature-{num:02}.png"
             title_card(title, part, num, label, description)
             audio=None
-            if demo.audio:
+            if demo.audio and not silent:
                 audio=work / f"feature-{num:02}.wav"
                 audio.write_bytes(demo.audio)
             encode(raw, title, chapter, media_length(raw),audio,demo.audio_at)
@@ -207,6 +207,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--parts", nargs="+", type=int)
+    parser.add_argument("--silent", action="store_true")
     parser.add_argument("--port", type=int, default=3223)
     args = parser.parse_args()
     os.chdir(ROOT)
@@ -234,7 +235,7 @@ def main():
                         time.sleep(.25)
                 else:
                     raise RuntimeError("The isolated demo did not start")
-                voice_token=request(base,"eval/token",body={"city":"Bengaluru","diet":"veg","allergens":[],"budget":500})["token"]
+                voice_token=request(base,"eval/token",body={"city":"Bengaluru","diet":"veg","allergens":[],"budget":500})["token"] if parts.intersection({5, 7}) else None
                 def input_file(text, language, name):
                     mouth=Request(base+"/api/voice/speak",data=json.dumps({"text":text,"lang":language}).encode(),headers={"Content-Type":"application/json","Authorization":"Bearer "+voice_token})
                     speech=work/name
@@ -244,14 +245,17 @@ def main():
                     with wave.open(str(speech),"wb") as f:
                         f.setparams(params);f.writeframes(bytes(params.framerate*params.sampwidth//3)+payload+bytes(params.framerate*params.sampwidth*2))
                     return speech
-                english=input_file("Please show me a chocolate brownie.","en-IN","english.wav")
+                args_chromium = []
+                if 5 in parts:
+                    english = input_file("Please show me a chocolate brownie.", "en-IN", "english.wav")
+                    args_chromium = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+                                     "--use-file-for-fake-audio-capture=" + str(english),
+                                     "--autoplay-policy=no-user-gesture-required"]
                 if 7 in parts:
                     input_file("मुझे मसाला डोसा दिखाओ", "hi-IN", "hindi.wav")
                 with sync_playwright() as pw:
-                    def capture(wav):
-                        return pw.chromium.launch(slow_mo=135,args=["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--use-file-for-fake-audio-capture="+str(wav),"--autoplay-policy=no-user-gesture-required"])
-                    browser=capture(english)
-                    run_parts(browser, base, database, args.out, work, parts)
+                    browser = pw.chromium.launch(slow_mo=135, args=args_chromium)
+                    run_parts(browser, base, database, args.out, work, parts, args.silent)
                     browser.close()
             finally:
                 server.terminate()

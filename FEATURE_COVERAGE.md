@@ -1,5 +1,7 @@
 # Twiggy Genie full specification audit
 
+The [24 December Astra audit](ASTRA_COMPLETION_REPORT.md) is the updated specification comparison for PR #3. The audit below preserves the earlier product evidence.
+
 The [local product matrix](LOCAL_PRODUCT_MATRIX.md) is the current assessment of all 20 sections. This file retains the historical showcase mapping and measurements.
 
 The [food-knowledge checkpoint](FOOD_KNOWLEDGE.md) adds reviewed recipe and ingredient relationships, separate kitchen evidence, explicit serving-basis nutrition and versioned imports. The bundled menu declarations remain menu-only.

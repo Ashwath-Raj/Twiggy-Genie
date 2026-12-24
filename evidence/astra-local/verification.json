@@ -1,0 +1,115 @@
+{
+  "date": "2026-12-24",
+  "sourceCommit": "7255f87be06489d3abfb6d67bc6fee0a0ad95d7c",
+  "pullRequest": "https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3",
+  "build": {
+    "command": "npm run build",
+    "status": "passed"
+  },
+  "integration": {
+    "command": "npm test",
+    "status": "passed",
+    "passed": 124,
+    "failed": 0,
+    "evidence": "integration-tests.txt"
+  },
+  "docker": {
+    "status": "passed",
+    "sourceCommit": "7255f87be06489d3abfb6d67bc6fee0a0ad95d7c",
+    "url": "https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51540509764",
+    "checks": [
+      "container build and tests",
+      "persistent startup",
+      "Chromium workflows and retrieval holdout",
+      "container restart and official benchmark"
+    ]
+  },
+  "official": {
+    "run": "20c03004-e397-4a25-b8fc-edf5c518f2f0",
+    "n": 40,
+    "passed": 34,
+    "violations": 0,
+    "confirmed": 5,
+    "duplicates": 0,
+    "averageCalls": 1.55,
+    "averageMs": 501.5,
+    "medianMs": 264,
+    "p95Ms": 775,
+    "costUSD": 0,
+    "evidence": "official.json",
+    "observation": "Loopback run with offline provider. Timings were measured on a shared development machine."
+  },
+  "ranking": {
+    "originalHoldout": {
+      "cases": 24,
+      "hitAt1": 1,
+      "precisionAt5": 0.2083,
+      "recallAt5": 1,
+      "mrrAt5": 1,
+      "ndcgAt5": 1
+    },
+    "retrieval": {
+      "cases": 36,
+      "positive": 32,
+      "negative": 4,
+      "means": {
+        "precision": 0.225,
+        "recall": 0.875,
+        "mrr": 0.8411,
+        "ndcg": 0.8399
+      },
+      "correctlyAbstained": 2
+    },
+    "recommendations": {
+      "cases": 8,
+      "positive": 7,
+      "negative": 1,
+      "means": {
+        "precision": 0.4571,
+        "recall": 0.4833,
+        "mrr": 0.6905,
+        "ndcg": 0.4936
+      },
+      "correctlyAbstained": 1
+    },
+    "evidence": "ranking.json"
+  },
+  "browser": [
+    "Desktop and mobile ordering, consent, cancellation and persistent shopper profile",
+    "Password reset with single-use account recovery code",
+    "Household plan, substitution, recurring draft, live receipt, daily and monthly views and a spending scenario",
+    "Two shopper sessions, participant limits, organizer checkout and contribution receipt",
+    "Two-page PDF with columns, review and deletion",
+    "Synthetic English microphone input, editable transcript, spoken preview and explicit confirmation",
+    "Synthetic Hindi speech and Romanized transcript",
+    "Composed digital twin, Control Room trace and configured evaluation suite",
+    "Encrypted backup, sign-in on restored instance and original receipt"
+  ],
+  "mcp": {
+    "toolsInvoked": 21,
+    "persistedReceiptIsolation": "passed",
+    "sourceCommit": "7255f87be06489d3abfb6d67bc6fee0a0ad95d7c"
+  },
+  "secrets": {
+    "newCodeHistoryMatches": 0,
+    "historicalMatches": 5,
+    "historicalDisposition": "Previously reviewed public model checksums and one public build comparison identifier.",
+    "showcaseFramesSampled": 403,
+    "credentialShapeMatches": 0,
+    "sampling": "1 fps OCR frames, detector and pattern checks"
+  },
+  "showcase": {
+    "parts": 9,
+    "chapters": 31,
+    "maximumPartSeconds": 76.34,
+    "manifest": "../feature-showcase/Video-manifest.json"
+  },
+  "independentReview": {
+    "reviewer": "SkyDive",
+    "sourceCommit": "7255f87be06489d3abfb6d67bc6fee0a0ad95d7c",
+    "testsPassed": 10,
+    "directChecksPassed": 2,
+    "conclusion": "approved for tested local workflows",
+    "report": "INDEPENDENT_REVIEW.md"
+  }
+}

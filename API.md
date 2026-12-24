@@ -63,3 +63,17 @@ All workspace operations require an authenticated bearer. `GET /api/access` retu
 Restaurant operators read `GET /api/operations/:rid`, edit restaurant details with PATCH, create menu entries with POST to `/menu`, edit entries with PATCH to `/menu/:did`, and set finite or unlimited stock with PUT to `/menu/:did/stock`. Queue transitions use POST to `/orders/:oid` beneath the restaurant route. Mutations generate restaurant-scoped audit events.
 
 `POST /api/voice/transcribe` accepts little-endian mono 16-bit PCM at 16 kHz, up to 30 seconds, with an optional `X-Speech-Language` of `en-IN` or `hi-IN`. The Hindi/Hinglish mode produces an editable Romanized draft with names preserved when the model recognizes them. `POST /api/voice/speak` accepts `{text,lang}` and returns WAV audio. Food discovery, group, planning and operator experiment contracts are linked from [product verification](PRODUCT_VERIFICATION.md).
+
+
+## Astra local application contracts
+
+- `POST /api/plans` and MCP `generate_meal_plan` accept an optional `Idempotency-Key` header. Replays return the existing account-scoped plan. The plan accepts one to fourteen days and optional `constraints.portions`, `constraints.maxPrep` and `constraints.maxRepeats`.
+- `POST /api/shared-groups` and MCP `create_group_order` accept the same header. A successful creation returns an invitation once. A replay returns the existing group and `replayed: true`. The organizer can renew the invitation while the group is open.
+- `POST /api/orders/recover` accepts a prior `confirmation_id` and returns its persisted owned receipt, when available. Recovery reads the order created by the original confirmation.
+- `GET /api/spending` accepts `period=day|week|month`, optional `date` in India and optional `extra` INR. The response includes personal spending, planned slots, forecast method, empirical range and the comparison scenario.
+- `POST /api/voice/sessions` starts an authenticated 16 kHz PCM session. Send even-length little-endian audio using `PUT /api/voice/sessions/:id/chunks/:sequence`, starting at zero. `POST …/:id/finish` supplies the expected chunk count. `GET …/:id` returns provisional or final transcription and `DELETE …/:id` discards state. Sessions accept up to 30 seconds.
+- `POST /api/discovery/menu/document` accepts a multipart upload with one PDF or ordered images in repeated `page` fields. Upload caps are 4 MB per file, 12 MB per request and five pages. `save=1` stores the OCR text and regions in an owned draft. Restaurant operators publish reviewed whole-rupee INR prices through the scoped draft publication route.
+- `POST /api/recovery/code` requires an authenticated member's current password. `POST /api/recovery/reset` requires email, the saved code and a new password. A successful reset revokes prior sessions and authorizations.
+- Platform operators use the Bench suite, Digital Twin and Control Room endpoints to capture evaluation context, replay matching builds and rebuild the canonical catalogue's derived projection.
+
+[Current application audit and verification](ASTRA_COMPLETION_REPORT.md).

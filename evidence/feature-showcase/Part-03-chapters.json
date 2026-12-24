@@ -4,27 +4,27 @@
     "id": "F09",
     "feature": "Hybrid retrieval and food graph",
     "start_seconds": 0,
-    "duration_seconds": 7.0
+    "duration_seconds": 7.07
   },
   {
     "part": 3,
     "id": "F10",
     "feature": "Multilingual menu screenshots",
-    "start_seconds": 7.0,
-    "duration_seconds": 8.27
+    "start_seconds": 7.07,
+    "duration_seconds": 11.67
   },
   {
     "part": 3,
     "id": "F11",
     "feature": "Food photo discovery",
-    "start_seconds": 15.27,
-    "duration_seconds": 10.88
+    "start_seconds": 18.74,
+    "duration_seconds": 12.88
   },
   {
     "part": 3,
     "id": "F12",
     "feature": "Context-aware recommendations",
-    "start_seconds": 26.15,
+    "start_seconds": 31.62,
     "duration_seconds": 14.75
   }
 ]
