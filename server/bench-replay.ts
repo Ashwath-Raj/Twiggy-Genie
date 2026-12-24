@@ -1,6 +1,8 @@
 import { mutationJob } from './mutation-jobs.ts'
 import { captureCatalogue, catalogueSnapshotBody } from './catalogue-snapshot.ts'
-import { readFileSync } from 'node:fs'
+import { createReadStream, readFileSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { Express } from 'express'
@@ -30,6 +32,34 @@ const runnerRevision = () =>
       .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
       .join('\0'),
   )
+async function replayComponents() {
+  const root = new URL('./', import.meta.url)
+  const source = (name: string) => readFileSync(new URL(name, root), 'utf8')
+  const files: { path: string }[] = JSON.parse(source('../data/discovery/models.json'))
+  const model = createHash('sha256')
+  for (const { path } of files.filter((file) => file.path.startsWith('text/'))) {
+    const asset = createHash('sha256')
+    try {
+      for await (const chunk of createReadStream(
+        resolve(process.env.DISCOVERY_MODELS || 'var/discovery-model', path),
+      )) {
+        asset.update(chunk)
+      }
+      model.update(path + ':' + asset.digest('hex') + '\n')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      model.update(path + ':missing\n')
+    }
+  }
+  const sources = readdirSync(root)
+    .filter((name) => name.endsWith('.ts'))
+    .sort()
+  return {
+    application: hash(sources.map((name) => name + '\0' + source(name)).join('\0')),
+    dependencies: hash(source('../package-lock.json')),
+    textEncoder: model.digest('hex'),
+  }
+}
 const profiles = z.enum(['classic', 'catalogue'])
 const selection = z.strictObject({
   name: z.string().trim().min(1).max(72),
@@ -59,6 +89,7 @@ export type BenchContext = {
   build: string
   dataset: string
   catalogue?: { id: string; captured: number }
+  components?: Awaited<ReturnType<typeof replayComponents>>
   environment: { node: string; runner: string; provider: 'offline'; assertions: 'deterministic' }
   replayOf?: string
   comparedTo?: string
@@ -216,6 +247,7 @@ export function mountBenchReplay(app: Express) {
           minimumPassPercent: config.minimumPassPercent,
           build: buildVersion(),
           dataset: datasetVersion(),
+          components: await replayComponents(),
           environment: {
             node: process.versions.node,
             runner: runnerRevision(),
@@ -285,7 +317,12 @@ export function mountBenchReplay(app: Express) {
       async (complete) => {
         const captured = contextFor(runId)
         if (captured) {
+          const components = await replayComponents()
           if (
+            !captured.components ||
+            captured.components.application !== components.application ||
+            captured.components.dependencies !== components.dependencies ||
+            captured.components.textEncoder !== components.textEncoder ||
             captured.build !== buildVersion() ||
             captured.dataset !== datasetVersion() ||
             captured.environment.node !== process.versions.node ||
@@ -293,7 +330,7 @@ export function mountBenchReplay(app: Express) {
           )
             fail(
               'REPLAY_CONTEXT',
-              'An exact replay requires the original local build, Node version and catalogue.',
+              'An exact replay requires the original application, dependencies, text encoder, Node version and catalogue.',
             )
           const fixtures =
             id === undefined

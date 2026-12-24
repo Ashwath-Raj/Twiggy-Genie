@@ -82,7 +82,22 @@ test('standard MCP retains eight typed tools; opted-in tools, resources and prom
     assert.equal((await full.listResources()).resources.length, 5)
     assert.equal((await full.listResourceTemplates()).resourceTemplates.length, 2)
     assert.equal((await full.listPrompts()).prompts.length, 5)
-    assert.ok((await full.getPrompt({ name: 'suitable_meal' })).messages.length)
+    for (const [name, instruction] of Object.entries({
+      suitable_meal: /eligible meals/,
+      compare_restaurants: /menu matches, availability/,
+      family_meal: /each member’s dietary restrictions/,
+      build_meal_plan: /budget, days and meals/,
+      alternatives: /available substitutes/,
+    })) {
+      const { messages } = await full.getPrompt({ name, arguments: { request: 'lunch for two' } })
+      assert.equal(messages.length, 1)
+      const [message] = messages
+      assert.equal(message.role, 'user')
+      assert.ok(message.content.type === 'text')
+      assert.match(message.content.text, instruction)
+      assert.match(message.content.text, /wait for my confirmation/)
+      assert.match(message.content.text, /lunch for two/)
+    }
     assert.ok((await full.listTools()).tools.every(({ outputSchema }) => outputSchema))
     const d = await firstDish(token)
     const all = await full.callTool({
@@ -136,6 +151,21 @@ test('standard MCP retains eight typed tools; opted-in tools, resources and prom
       ),
     )
 
+    const read = async (uri: string) => resourceJson(await full.readResource({ uri }))
+    assert.deepEqual(await read('twiggy://account/profile'), await result(token, 'profile'))
+    assert.equal(
+      resourceJson(await guest.readResource({ uri: 'twiggy://account/profile' })).budget,
+      1800,
+    )
+    const policy = await read('twiggy://policy/diet')
+    assert.equal(policy.diet, p.diet)
+    assert.deepEqual(policy.excluded_allergens, p.allergens)
+    assert.match(policy.handling, /Missing information/)
+    const catalogue = await read('twiggy://catalogue/restaurants')
+    assert.ok(catalogue.restaurants.length > 0)
+    const menu = await read('twiggy://catalogue/menu/' + d.restaurant_id)
+    assert.ok(menu.dishes.some((dish: { id: string }) => dish.id === d.id))
+    assert.deepEqual(await result(token, 'cart'), changed.structuredContent)
     const current = await full.readResource({ uri: 'twiggy://account/cart' })
     assert.equal(resourceJson(current).total, 2 * d.price)
     const protectedCart = await guest.readResource({ uri: 'twiggy://account/cart' })
@@ -143,6 +173,8 @@ test('standard MCP retains eight typed tools; opted-in tools, resources and prom
     const remove = await full.callTool({ name: 'remove_from_cart', arguments: { dish_id: d.id } })
     assert.equal(payload(remove).total, 0)
     const o = await order(token, d.id)
+    assert.deepEqual(await read('twiggy://account/orders'), await result(token, 'orders'))
+    assert.deepEqual(resourceJson(await guest.readResource({ uri: 'twiggy://account/orders' })), [])
     const scoped = await full.callTool({
       name: 'get_order_receipt',
       arguments: { order_id: o.order_id },

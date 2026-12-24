@@ -168,6 +168,19 @@ test('configured benchmark runs persist fixture inputs and replay lineage throug
   assert.equal(replay.body.mode, 'captured')
   assert.equal(replay.body.context.replayOf, id)
   assert.deepEqual(replay.body.context.fixtures, [context.fixtures[0]])
+  assert.match(context.components.textEncoder, /^[a-f0-9]{64}$/)
+  const modelDirectory = process.env.DISCOVERY_MODELS
+  const empty = mkdtempSync(join(tmpdir(), 'twiggy-missing-encoder-'))
+  try {
+    process.env.DISCOVERY_MODELS = empty
+    const mismatch = await json('bench/replay', operator, { runId: id })
+    assert.equal(mismatch.status, 409)
+    assert.equal(mismatch.body.error.code, 'REPLAY_CONTEXT')
+  } finally {
+    if (modelDirectory === undefined) delete process.env.DISCOVERY_MODELS
+    else process.env.DISCOVERY_MODELS = modelDirectory
+    rmSync(empty, { recursive: true, force: true })
+  }
 })
 
 test('authored datasets assert real receipt state, replay identical inputs, and remain operator-only', async () => {
