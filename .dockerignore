@@ -14,3 +14,5 @@
 scripts/*
 !scripts/discovery-model.mjs
 !scripts/voice-model.mjs
+!scripts/ci/
+!scripts/ci/build-speech.sh
