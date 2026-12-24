@@ -6,14 +6,18 @@ root="$(pwd)"
 directory="$root/release"
 mkdir -p "$directory"
 scratch="$(mktemp -d)"
+compose() {
+  TWIGGY_PORT=3300 docker compose --file "$scratch/compose.yaml" --env-file "$scratch/.env" \
+    --project-directory "$scratch" --project-name twiggy-release-check "$@"
+}
 clean_up() {
-  docker compose --project-directory "$scratch" --project-name twiggy-release-check down --volumes >/dev/null
+  if [[ -f "$scratch/.env" ]]; then compose down --volumes >/dev/null; fi
   rm -rf "$scratch"
 }
 trap clean_up EXIT
 
 cp compose.yaml RELEASE.md "$scratch/"
-printf 'TWIGGY_IMAGE=%s\nTWIGGY_PORT=3300\n' "$image" > "$scratch/.env"
+printf 'TWIGGY_IMAGE=%s\nTWIGGY_PORT=3000\n' "$image" > "$scratch/.env"
 docker image save "$image" | gzip -n > "$scratch/twiggy-image.tar.gz"
 cp verification/container.cdx.json "$scratch/sbom.cdx.json"
 cp verification/container-vulnerabilities.json "$scratch/vulnerabilities.json"
@@ -31,7 +35,7 @@ docker stop --time 30 twiggy-ci >/dev/null
 docker rm twiggy-ci >/dev/null
 docker image rm "$image" >/dev/null
 docker image load --input "$scratch/twiggy-image.tar.gz" >/dev/null
-docker compose --project-directory "$scratch" --project-name twiggy-release-check up -d --pull never
+compose up -d --pull never
 BASE_URL=http://127.0.0.1:3300
 curl --fail --silent --show-error --retry 24 --retry-delay 2 --retry-all-errors --max-time 3 "$BASE_URL/health"
 BASE_URL="$BASE_URL" node scripts/ci/release-smoke.mjs

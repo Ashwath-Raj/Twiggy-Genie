@@ -42,7 +42,7 @@ with sync_playwright() as pw:
     assert simulation.value.status == 201
     result = simulation.value.json()["results"][0]
     assert result["passed"] and result["receipts"] == 1
-    expect(page.get_by_text("1 receipt", exact=True)).to_be_visible()
+    expect(page.get_by_text("Expected outcome · 1 receipt", exact=False)).to_be_visible()
     browser.close()
 
 print("PASS private authored Bench fixture, captured replay and Digital Twin persisted receipt")

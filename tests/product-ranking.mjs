@@ -124,6 +124,9 @@ function report(rows) {
       ]),
     ),
     correctlyAbstained: negative.filter((row) => row.result.supportsAbstention).length,
+    returnedOnPositive: positive.filter((row) => row.found.length).length,
+    labelledHitsOnPositive: positive.filter((row) => row.result.recall > 0).length,
+    distinctReturnedFamilies: new Set(rows.flatMap((row) => row.found)).size,
     rows,
   }
 }
@@ -173,3 +176,12 @@ console.log(
     2,
   ),
 )
+
+assert.equal(
+  results.retrieval.correctlyAbstained,
+  results.retrieval.negative,
+  'Unsupported retrieval inputs must abstain',
+)
+assert.ok(results.retrieval.means.recall >= 0.8, 'Multilingual recall fell below 0.80')
+assert.ok(results.retrieval.means.ndcg >= 0.8, 'Multilingual NDCG fell below 0.80')
+assert.equal(results.recommendations.correctlyAbstained, results.recommendations.negative)
