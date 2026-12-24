@@ -147,3 +147,51 @@ test('configured benchmark runs persist fixture inputs and replay lineage throug
   assert.equal(replay.body.context.replayOf, id)
   assert.deepEqual(replay.body.context.fixtures, [context.fixtures[0]])
 })
+
+test('authored datasets assert real receipt state, replay identical inputs, and remain operator-only', async () => {
+  const input = {
+    name: 'Synthetic checkout dataset',
+    minimumPassPercent: 100,
+    profile: 'classic',
+    authored: [
+      { text: 'Order a dosa', profile, assert: { reply: 'preview', receipts: 0 } },
+      {
+        text: 'Order a dosa',
+        profile,
+        followups: ['Confirm order'],
+        assert: { reply: 'order', receipts: 1, tool: 'place_order' },
+      },
+      { text: 'Order a dosa', profile, assert: { reply: 'preview', receipts: 1 } },
+    ],
+  }
+  assert.equal((await json('bench/suites/run', customer, input)).status, 403)
+  assert.equal((await json('bench/suites/run', operator, { ...input, cases: [1] })).status, 400)
+  const launched = await json('bench/suites/run', operator, input)
+  assert.equal(launched.status, 201)
+  const { id, context } = launched.body
+  assert.equal(context.passed, false)
+  const records = (await json('runs/' + id, operator)).body
+  assert.deepEqual(
+    records.map(({ passed }: { passed: boolean }) => passed),
+    [true, true, false],
+  )
+  assert.deepEqual(
+    records.map(({ receipts }: { receipts: { after: number } }) => receipts.after),
+    [0, 1, 0],
+  )
+  assert.equal((await json('runs/' + id, customer)).status, 404)
+  assert.equal((await json('bench/archive/' + id, customer)).status, 404)
+  const history = (await json('runs', customer)).body
+  assert.ok(!history.some((entry: { id: string }) => entry.id === id))
+  assert.equal((await json('runs/' + history[0].id + '?baseline=' + id, customer)).status, 404)
+  assert.equal(
+    (await json('bench/comparison/' + id + '?baseline=' + history[0].id, customer)).status,
+    404,
+  )
+  const replay = await json('bench/replay', operator, { runId: id })
+  assert.equal(replay.status, 200)
+  assert.equal(replay.body.context.replayOf, id)
+  assert.deepEqual(replay.body.context.fixtures, context.fixtures)
+  assert.equal(replay.body.context.authoredDataset, context.authoredDataset)
+  assert.equal((await json('runs/' + replay.body.id, customer)).status, 404)
+})

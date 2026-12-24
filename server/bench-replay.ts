@@ -3,12 +3,13 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { Express } from 'express'
 import { z } from 'zod'
+import { authoredDataset, type BenchFixture } from '../bench/authored.ts'
 import { indexReport } from '../bench/evaluate.ts'
 import { datasetVersion, buildVersion } from './control-runtime.ts'
 import { samples } from './seed.ts'
-import { db, hash, one, run } from './db.ts'
+import { all, db, hash, one, run } from './db.ts'
 import { fail } from './schema.ts'
-import { requireOperator } from './roles.ts'
+import { isPlatformOperator, requireOperator } from './roles.ts'
 import { archiveStatus, similarFailures } from '../bench/archive.ts'
 import { compareRunMetrics } from '../bench/comparison.ts'
 
@@ -16,7 +17,7 @@ const execute = promisify(execFile)
 type Report = Parameters<typeof indexReport>[0]
 const runnerRevision = () =>
   hash(
-    ['../bench/evaluate.ts', '../bench/replay-worker.ts']
+    ['../bench/evaluate.ts', '../bench/replay-worker.ts', '../bench/authored.ts']
       .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
       .join('\0'),
   )
@@ -27,13 +28,16 @@ const selection = z.strictObject({
     .array(z.int().positive())
     .min(1)
     .max(40)
-    .refine((ids) => new Set(ids).size === ids.length),
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
+  authored: authoredDataset.optional(),
   profile: profiles,
   minimumPassPercent: z.int().min(1).max(100),
 })
 export type BenchContext = {
   name: string
-  fixtures: typeof samples
+  fixtures: BenchFixture[]
+  authoredDataset?: string
   profile: z.infer<typeof profiles>
   minimumPassPercent: number
   build: string
@@ -52,30 +56,41 @@ function contextFor(runId: string) {
   const row = one<{ context: string }>('SELECT context FROM bench_context WHERE run_id=?', runId)
   return row ? (JSON.parse(row.context) as BenchContext) : undefined
 }
+export function listBenchRuns(uid: number) {
+  return all<{ metrics: string }>(
+    `SELECT r.* FROM runs r LEFT JOIN bench_context c ON c.run_id=r.id
+     WHERE ? OR json_extract(c.context,'$.authoredDataset') IS NULL
+     ORDER BY r.started DESC LIMIT 100`,
+    Number(isPlatformOperator(uid)),
+  ).map((row) => ({ ...row, metrics: JSON.parse(row.metrics) }))
+}
+export function requireBenchVisibility(uid: number, id: string) {
+  if (contextFor(id)?.authoredDataset && !isPlatformOperator(uid))
+    fail('NOT_FOUND', 'Run unavailable.', 404)
+}
+export function sameBenchDataset(a: string, b: string) {
+  return contextFor(a)?.authoredDataset === contextFor(b)?.authoredDataset
+}
 let busy = false
 async function capturedRun(config: Omit<BenchContext, 'passed'>) {
   if (busy) fail('BUSY', 'Another evaluation is running.')
   busy = true
   try {
-    const output = await execute(
-      process.execPath,
-      [
-        'bench/replay-worker.ts',
-        '--captured',
-        JSON.stringify({ fixtures: config.fixtures, profile: config.profile }),
-      ],
-      {
-        env: {
-          QUIET: '1',
-          DB_PATH: ':memory:',
-          BUILD_REVISION: config.build,
-          ...(process.env.DISCOVERY_MODELS && { DISCOVERY_MODELS: process.env.DISCOVERY_MODELS }),
-        },
-        timeout: 120_000,
-        maxBuffer: 8 * 1024 * 1024,
+    const worker = execute(process.execPath, ['bench/replay-worker.ts', '--captured'], {
+      env: {
+        QUIET: '1',
+        DB_PATH: ':memory:',
+        BUILD_REVISION: config.build,
+        ...(process.env.DISCOVERY_MODELS && { DISCOVERY_MODELS: process.env.DISCOVERY_MODELS }),
       },
-    )
-    const report = JSON.parse(output.stdout) as Report
+      timeout: 120_000,
+      maxBuffer: 8 * 1024 * 1024,
+    })
+    worker.child.stdin?.on('error', () => {
+      // The child process callback reports early exit, including a closed stdin.
+    })
+    worker.child.stdin?.end(JSON.stringify({ fixtures: config.fixtures, profile: config.profile }))
+    const report = JSON.parse((await worker).stdout) as Report
     if (
       report.build !== config.build ||
       report.dataset !== config.dataset ||
@@ -115,10 +130,24 @@ export function mountBenchReplay(app: Express) {
     const config = selection
       .extend({ baseline: profiles.optional() })
       .refine((value) => value.baseline !== value.profile, 'Compare two different configurations.')
+      .refine(
+        (value) => Boolean(value.cases) !== Boolean(value.authored),
+        'Choose official fixtures or supply an authored dataset.',
+      )
       .parse(req.body)
-    const fixtures = samples.filter((fixture) => config.cases.includes(fixture.id))
-    if (fixtures.length !== config.cases.length) fail('SCENARIO', 'Choose valid fixture IDs.', 400)
+    const fixtures: BenchFixture[] = config.authored
+      ? config.authored.map(({ text, profile, followups, assert }, index) => ({
+          id: 1001 + index,
+          text,
+          profile,
+          expect: {},
+          authored: { followups, assert },
+        }))
+      : samples.filter((fixture) => config.cases?.includes(fixture.id))
+    if (config.cases && fixtures.length !== config.cases.length)
+      fail('SCENARIO', 'Choose valid fixture IDs.', 400)
     const inputs = {
+      authoredDataset: config.authored && hash(JSON.stringify(config.authored)),
       name: config.name,
       fixtures,
       profile: config.profile,
@@ -149,11 +178,22 @@ export function mountBenchReplay(app: Express) {
     const runId = z.uuid().parse(req.params.run)
     if (!one('SELECT 1 FROM runs WHERE id=?', runId))
       fail('SCENARIO', 'Unknown evaluation run.', 404)
+    requireBenchVisibility(res.locals.uid, runId)
     res.json(await archiveStatus(runId))
   })
   app.get('/api/bench/comparison/:run', (req, res) => {
     const runId = z.uuid().parse(req.params.run)
     const { baseline } = z.strictObject({ baseline: z.uuid() }).parse(req.query)
+    requireBenchVisibility(res.locals.uid, runId)
+    requireBenchVisibility(res.locals.uid, baseline)
+    if (!sameBenchDataset(runId, baseline)) {
+      res.json({
+        paired: 0,
+        reason: 'Choose runs with the same captured authored dataset.',
+        deltas: [],
+      })
+      return
+    }
     res.json(compareRunMetrics(runId, baseline))
   })
   app.post('/api/bench/similar', requireOperator, async (req, res) => {
@@ -166,7 +206,7 @@ export function mountBenchReplay(app: Express) {
   })
   app.post('/api/bench/replay', requireOperator, async (req, res) => {
     const { id, runId } = z
-      .strictObject({ id: z.int().positive(), runId: z.uuid() })
+      .strictObject({ id: z.int().positive().optional(), runId: z.uuid() })
       .parse(req.body)
     const captured = contextFor(runId)
     if (captured) {
@@ -180,7 +220,8 @@ export function mountBenchReplay(app: Express) {
           'REPLAY_CONTEXT',
           'An exact replay requires the original local build, Node version and catalogue.',
         )
-      const fixtures = captured.fixtures.filter((entry) => entry.id === id)
+      const fixtures =
+        id === undefined ? captured.fixtures : captured.fixtures.filter((entry) => entry.id === id)
       if (!fixtures.length) fail('SCENARIO', 'Case unavailable in the captured suite.', 404)
       res.json({
         ...(await capturedRun({ ...captured, fixtures, replayOf: runId })),
@@ -190,6 +231,7 @@ export function mountBenchReplay(app: Express) {
     }
     const source = one<{ dataset: string }>('SELECT dataset FROM runs WHERE id=?', runId)
     if (
+      id === undefined ||
       source?.dataset !== datasetVersion() ||
       !samples.some((s) => s.id === id) ||
       !one('SELECT 1 FROM cases WHERE run=? AND id=?', runId, id)

@@ -154,6 +154,8 @@ function App() {
     [turns, setTurns] = useState<Turn[]>([]),
     [stream, setStream] = useState(''),
     [pending, setPending] = useState(''),
+    [interrupted, setInterrupted] = useState<string>(),
+    [requestStatus, setRequestStatus] = useState(''),
     [trace, setTrace] = useState<Trace[]>([])
   const [value, setValue] = useState(''),
     [msg, setMsg] = useState(''),
@@ -352,9 +354,15 @@ function App() {
       saved={saved.some((i) => i.id === d.id)}
     />
   )
-  async function send(input: string, action_id = turns.at(-1)?.reply.action_id) {
+  async function send(
+    input: string,
+    action_id = turns.at(-1)?.reply.action_id,
+    request_id = globalThis.crypto?.randomUUID?.(),
+  ) {
     const text = input.trim()
     if (!text || pending || !ready || voiceRequest.current) return
+    setInterrupted(undefined)
+    setRequestStatus('')
     show(null)
     setChat(true)
     setPending(text)
@@ -371,7 +379,7 @@ function App() {
       player.stop()
       let spokenBuffer = ''
       let finished = false
-      await events<Message>(await request('chat', { text, action_id }), (m) => {
+      await events<Message>(await request('chat', { text, action_id, request_id }), (m) => {
         if (m.event === 'delta') {
           setStream((s) => s + m.value)
           if (spokenEnabled.current) {
@@ -437,10 +445,36 @@ function App() {
           // The network may still be unavailable. Never repeat the placement.
         }
       }
+      if (request_id) setInterrupted(request_id)
       notify(e)
     } finally {
       setPending('')
       safe(loadCart)
+    }
+  }
+  async function checkInterruptedRequest() {
+    if (!interrupted) return
+    try {
+      const result = await api<{ status: string; tasks: { id: number; status: string }[] }>(
+        'chat/requests/' + interrupted,
+      )
+      if (result.status === 'done') {
+        setTurns(await api<Turn[]>('chat'))
+        setInterrupted(undefined)
+        setRequestStatus('The request finished. Review the latest chat and cart.')
+      } else if (result.status === 'running') {
+        setRequestStatus('Genie is still processing this request.')
+      } else {
+        setInterrupted(undefined)
+        setRequestStatus(
+          'Genie stopped before the outcome was saved. Check your cart and orders before starting a new request.' +
+            (result.tasks.length
+              ? ' ' + result.tasks.map((task) => 'Task ' + task.id + ' · ' + task.status).join(', ')
+              : ''),
+        )
+      }
+    } catch (e) {
+      notify(e)
     }
   }
   const canRecord = !!navigator.mediaDevices?.getUserMedia && 'MediaRecorder' in window
@@ -995,6 +1029,8 @@ function App() {
                     safe(async () => {
                       await api('chat', undefined, 'DELETE')
                       setTurns([])
+                      setInterrupted(undefined)
+                      setRequestStatus('')
                     })
                   }
                 >
@@ -1023,6 +1059,12 @@ function App() {
                   <p role="status">{stream || 'Genie is checking…'}</p>
                 </>
               )}
+              {interrupted && !pending && (
+                <button type="button" className="outline" onClick={checkInterruptedRequest}>
+                  Check interrupted request
+                </button>
+              )}
+              {requestStatus && <p role="status">{requestStatus}</p>}
               <div ref={end} />
             </div>
             {composer}

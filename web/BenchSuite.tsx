@@ -2,6 +2,19 @@ import React, { useEffect, useState } from 'react'
 import type { BenchContext } from '../server/bench-replay.ts'
 import { api } from './api'
 
+const authoredExample = JSON.stringify(
+  [
+    {
+      text: 'Order a dosa',
+      profile: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 },
+      followups: [],
+      assert: { reply: 'preview', receipts: 0 },
+    },
+  ],
+  null,
+  2,
+)
+
 export function BenchSuite({
   active,
   useRun,
@@ -11,6 +24,7 @@ export function BenchSuite({
 }) {
   const [cases, setCases] = useState<{ id: number; text: string }[]>([])
   const [selection, setSelection] = useState<number[]>([])
+  const [authored, setAuthored] = useState(false)
   const [context, setContext] = useState<BenchContext | null>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -58,7 +72,9 @@ export function BenchSuite({
             try {
               const result = await api<{ id: string; baseline?: string }>('bench/suites/run', {
                 name: input.get('name'),
-                cases: selection,
+                ...(authored
+                  ? { authored: JSON.parse(String(input.get('dataset'))) }
+                  : { cases: selection }),
                 profile: input.get('profile'),
                 baseline: input.get('baseline') || undefined,
                 minimumPassPercent: Number(input.get('minimum')),
@@ -96,41 +112,68 @@ export function BenchSuite({
               <input name="minimum" type="number" min={1} max={100} defaultValue={85} required />
             </label>
           </div>
-          <fieldset>
-            <legend>Official fixtures</legend>
-            <div className="row">
-              <button
-                type="button"
-                className="outline"
-                onClick={() => setSelection(cases.map((fixture) => fixture.id))}
-              >
-                Select all fixtures
-              </button>
-              <button type="button" className="link" onClick={() => setSelection([])}>
-                Clear selection
-              </button>
-            </div>
-            <details>
-              <summary>Choose fixtures ({selection.length} selected)</summary>
-              {cases.map((fixture) => (
-                <label key={fixture.id}>
-                  <input
-                    type="checkbox"
-                    checked={selection.includes(fixture.id)}
-                    onChange={(event) =>
-                      setSelection(
-                        selection.includes(fixture.id)
-                          ? selection.filter((id) => id !== fixture.id)
-                          : [...selection, fixture.id],
-                      )
-                    }
-                  />
-                  {fixture.id} · {fixture.text}
-                </label>
-              ))}
-            </details>
-          </fieldset>
-          <button className="primary" disabled={busy || !selection.length}>
+          <label>
+            Dataset source
+            <select
+              value={authored ? 'authored' : 'official'}
+              onChange={(event) => setAuthored(event.target.value === 'authored')}
+            >
+              <option value="official">Official fixtures</option>
+              <option value="authored">Authored cases</option>
+            </select>
+          </label>
+          {authored ? (
+            <label>
+              Authored dataset (JSON)
+              <textarea
+                name="dataset"
+                required
+                maxLength={16000}
+                rows={10}
+                defaultValue={authoredExample}
+              />
+              <small>
+                Use synthetic requests. Turns run in sequence and only explicit follow-ups can
+                confirm an order. Each case checks the final reply and the persisted receipt count.
+              </small>
+            </label>
+          ) : (
+            <fieldset>
+              <legend>Official fixtures</legend>
+              <div className="row">
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => setSelection(cases.map((fixture) => fixture.id))}
+                >
+                  Select all fixtures
+                </button>
+                <button type="button" className="link" onClick={() => setSelection([])}>
+                  Clear selection
+                </button>
+              </div>
+              <details>
+                <summary>Choose fixtures ({selection.length} selected)</summary>
+                {cases.map((fixture) => (
+                  <label key={fixture.id}>
+                    <input
+                      type="checkbox"
+                      checked={selection.includes(fixture.id)}
+                      onChange={(event) =>
+                        setSelection(
+                          selection.includes(fixture.id)
+                            ? selection.filter((id) => id !== fixture.id)
+                            : [...selection, fixture.id],
+                        )
+                      }
+                    />
+                    {fixture.id} · {fixture.text}
+                  </label>
+                ))}
+              </details>
+            </fieldset>
+          )}
+          <button className="primary" disabled={busy || (!authored && !selection.length)}>
             {busy ? 'Running suite…' : 'Run evaluation suite'}
           </button>
         </form>
@@ -151,6 +194,27 @@ export function BenchSuite({
             Exact replay uses these inputs and checks the original build, runner and catalogue
             version.
           </p>
+          {context.authoredDataset && (
+            <button
+              type="button"
+              className="outline"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                setError('')
+                try {
+                  const result = await api<{ id: string }>('bench/replay', { runId: active })
+                  await useRun(result.id, active)
+                } catch (failure) {
+                  setError((failure as Error).message)
+                } finally {
+                  setBusy(false)
+                }
+              }}
+            >
+              Replay captured dataset
+            </button>
+          )}
           <details>
             <summary>Captured test inputs</summary>
             <pre>{JSON.stringify(context.fixtures, null, 2)}</pre>

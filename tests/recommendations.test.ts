@@ -201,6 +201,13 @@ test('recommendations for an open group honor every member and never expose the 
         !p.dish.allergens.includes('peanut'),
     ),
   )
+  const member = await rec(b, { groupId: group.id, portions: 2 })
+  assert.equal(member.context.budget, 350)
+  assert.ok(member.picks.every((entry) => entry.total <= 350))
+  assert.ok(member.pairs.every((entry) => entry.total <= 350))
+  const tooMany = await rec(b, { groupId: group.id, portions: 20 })
+  assert.deepEqual(tooMany.picks, [])
+  assert.deepEqual(tooMany.pairs, [])
   assert.ok(!JSON.stringify(r.context).includes('allergen'))
   await request(outsider, 'recommendations', { groupId: group.id }, 404)
 })

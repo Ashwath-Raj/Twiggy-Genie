@@ -294,13 +294,36 @@ export async function discover(uid: number, query: string, filters: Filters = {}
     items.push(d)
     byFamily.set(family, items)
   }
-  const { ranked, lanes, sqlMs, rankingMs } = await rankFamilyEvidence(
+  const ranks = await rankFamilyEvidence(
     query,
     [...byFamily.keys()],
     scopedListings(uid, filters, eligible.dishes),
-  )
+  ).catch(() => undefined)
+  const ranked = ranks?.ranked ?? []
+  const lanes = ranks?.lanes ?? { lexical: 0, semantic: 0, fused: 0 }
   // Models run asynchronously. Re-read the policy and live inventory after inference.
   const now = new Map(candidates(uid, filters).dishes.map((d) => [d.id, d]))
+  if (!ranks) {
+    const fallback = search(uid, { ...filters, query: queryTerms(query) }, Number.MAX_SAFE_INTEGER)
+    const fallbackFamilies = new Set<string>()
+    for (const dish of fallback.dishes) {
+      const family = familyName(dish.name)
+      if (fallbackFamilies.has(family)) continue
+      fallbackFamilies.add(family)
+      ranked.push({
+        family,
+        score: 1,
+        signals: {
+          lexicalRank: null,
+          semanticRank: null,
+          cosine: 0,
+          fusion: 0,
+          nameMatch: true,
+          phonetic: 0,
+        },
+      })
+    }
+  }
   const hits: Hit[] = []
   const exactFamilies = new Set<string>()
   for (const dish of now.values()) {
@@ -338,8 +361,8 @@ export async function discover(uid: number, query: string, filters: Filters = {}
   return {
     hits,
     query,
-    translated: translate(query),
-    backend: 'postgresql-pgvector',
+    translated: queryTerms(query),
+    backend: ranks ? 'postgresql-pgvector' : 'sqlite-exact-fallback',
     eligibleFamilies: byFamily.size,
     diagnostics: {
       eligibleListings: eligible.dishes.length,
@@ -348,8 +371,8 @@ export async function discover(uid: number, query: string, filters: Filters = {}
       fusedFamilies: lanes.fused,
       rerankedFamilies: ranked.length,
       returnedFamilies: hits.length,
-      sqlMs,
-      rankingMs,
+      sqlMs: ranks?.sqlMs ?? 0,
+      rankingMs: ranks?.rankingMs ?? 0,
       totalMs: Math.round(performance.now() - started),
     },
     excluded: eligible.excluded,

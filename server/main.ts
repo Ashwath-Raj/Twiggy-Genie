@@ -1,3 +1,4 @@
+import { pruneAgentRequests, recoverInterruptedAgentRequests } from './agent-requests.ts'
 import { deliverDueReminders } from './reminder-inbox.ts'
 import { closeBenchArchive, configureBenchArchive } from '../bench/archive.ts'
 import { existsSync, readFileSync } from 'node:fs'
@@ -12,6 +13,7 @@ import { refreshCatalogueIndex } from './retrieval-hybrid.ts'
 import { configureCatalogueIndex, foodIndex } from './retrieval-index.ts'
 import { log, run, db } from './db.ts'
 seed()
+recoverInterruptedAgentRequests()
 const sqlitePath = process.env.DB_PATH || 'var/twiggy.sqlite'
 configureBenchArchive(sqlitePath)
 configureCatalogueIndex(sqlitePath)
@@ -35,6 +37,7 @@ reminders()
 setInterval(reminders, 3000).unref()
 const prune = () => {
   pruneMemory()
+  pruneAgentRequests()
   pruneEpisodes()
   pruneRecommendationFeedback()
 }

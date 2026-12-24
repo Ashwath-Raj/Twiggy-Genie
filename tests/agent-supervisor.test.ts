@@ -71,3 +71,69 @@ test('unsafe mixed requests do not place orders, hard constraints apply before d
   assert.equal(ignored.kind, 'clarify')
   assert.equal((await data(fresh, 'cart')).items.length, 0)
 })
+
+test('request IDs replay committed results and preserve mixed-task outcomes without making a second cart edit', async () => {
+  const token = shopper()
+  const id = crypto.randomUUID()
+  const input = { text: 'Find masala dosa then add the first one', request_id: id }
+  const first = await request(base, 'chat', token, input)
+  assert.match(await first.text(), /"kind":"preview"/)
+  const cart = await data(token, 'cart')
+  assert.equal(cart.items[0].quantity, 1)
+  const replay = await request(base, 'chat', token, input)
+  const saved = await replay.text()
+  assert.match(saved, /"intent":"request-recovery"/)
+  assert.doesNotMatch(saved, /action_id|confirmation_id/)
+  assert.deepEqual(await data(token, 'cart'), cart)
+  const progress = await data(token, 'chat/requests/' + id)
+  assert.equal(progress.input, input.text)
+  assert.equal(progress.status, 'done')
+  assert.deepEqual(
+    progress.tasks.map(({ status }: { status: string }) => status),
+    ['results', 'preview'],
+  )
+  await assert.rejects(request(base, 'chat/requests/' + id, shopper()), /HTTP 404/)
+  await assert.rejects(
+    request(base, 'chat', token, { ...input, text: 'Add a second dosa' }),
+    /HTTP 409/,
+  )
+  assert.equal((await data(token, 'orders')).length, 0)
+})
+
+test('startup recovery preserves completed task outcomes and refuses to replay an uncertain write', async () => {
+  const { authenticate } = await import('../server/auth.ts')
+  const {
+    claimAgentRequest,
+    createRequestTasks,
+    recordRequestTask,
+    recoverInterruptedAgentRequests,
+  } = await import('../server/agent-requests.ts')
+  const token = shopper()
+  const { uid, session } = authenticate('Bearer ' + token)
+  const id = crypto.randomUUID()
+  const text = 'Find masala dosa then add the first one'
+  claimAgentRequest(uid, session, id, text)
+  createRequestTasks(uid, id, [
+    { id: 1, specialist: 'conversation', text: 'Find masala dosa' },
+    { id: 2, specialist: 'conversation', text: 'add the first one', dependsOn: 1 },
+  ])
+  recordRequestTask(uid, id, 1, 'results', {
+    kind: 'results',
+    text: 'Found a dosa',
+    trace: [],
+    model: 'local',
+    tokens: null,
+    intent: 'search',
+  })
+  recordRequestTask(uid, id, 2, 'running')
+  const placed = await say(base, token, 'Add a masala dosa')
+  assert.equal(placed.kind, 'preview')
+  recoverInterruptedAgentRequests()
+  const progress = await data(token, 'chat/requests/' + id)
+  assert.equal(progress.status, 'interrupted')
+  assert.equal(progress.tasks[0].outcome.text, 'Found a dosa')
+  assert.equal(progress.tasks[1].status, 'running')
+  await assert.rejects(request(base, 'chat', token, { text, request_id: id }), /HTTP 409/)
+  assert.equal((await data(token, 'cart')).items[0].quantity, 1)
+  assert.deepEqual(await data(token, 'orders'), [])
+})

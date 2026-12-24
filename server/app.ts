@@ -2,7 +2,12 @@ import { mountFoodKnowledge } from './food-knowledge-import.ts'
 import { mountCommerce } from './commerce-http.ts'
 import { mountSimulation } from './simulation.ts'
 import { mountRecommendations } from './recommendations.ts'
-import { mountBenchReplay } from './bench-replay.ts'
+import {
+  listBenchRuns,
+  mountBenchReplay,
+  requireBenchVisibility,
+  sameBenchDataset,
+} from './bench-replay.ts'
 import { episodes, forgetEpisode } from './episodes.ts'
 import { mountDiscovery } from './discovery.ts'
 import { mountPlanning, dueReminders, reminderBrowserAlerts } from './planning.ts'
@@ -13,6 +18,7 @@ import { mountVoice } from './voice.ts'
 import { addMemory, clearMemory, editMemory } from './memory.ts'
 import { effective, endOrder } from './policy.ts'
 import { compare } from '../bench/evaluate.ts'
+import { agentRequestProgress } from './agent-requests.ts'
 import { chat, turns, reset } from './agent.ts'
 import express, { type Request, type Response, type NextFunction } from 'express'
 import { rateLimit } from 'express-rate-limit'
@@ -126,14 +132,7 @@ export function makeApp() {
     res.json({ ok: true })
   })
   app.all('/mcp', serveMcp)
-  app.get('/api/runs', (_, res) =>
-    res.json(
-      all<{ metrics: string }>('SELECT * FROM runs ORDER BY started DESC LIMIT 100').map((r) => ({
-        ...r,
-        metrics: JSON.parse(r.metrics),
-      })),
-    ),
-  )
+  app.get('/api/runs', (_, res) => res.json(listBenchRuns(res.locals.uid)))
   app.get('/api/runs/:id', (req, res) => {
     const { baseline, q, category, status } = z
       .strictObject({
@@ -144,9 +143,25 @@ export function makeApp() {
       })
       .partial()
       .parse(req.query)
-    res.json(compare(z.uuid().parse(req.params.id), baseline, q, category, status))
+    const runId = z.uuid().parse(req.params.id)
+    requireBenchVisibility(res.locals.uid, runId)
+    if (baseline) requireBenchVisibility(res.locals.uid, z.uuid().parse(baseline))
+    res.json(
+      compare(
+        runId,
+        baseline && sameBenchDataset(runId, baseline) ? baseline : undefined,
+        q,
+        category,
+        status,
+      ),
+    )
   })
   app.post('/api/chat', limiter(90), chat)
+  app.get('/api/chat/requests/:id', (req, res) => {
+    res.json(
+      agentRequestProgress(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)),
+    )
+  })
   app.get('/api/chat', (_, res) => res.json(turns(res.locals.uid)))
   app.delete('/api/chat', (_, res) => {
     reset(res.locals.uid)

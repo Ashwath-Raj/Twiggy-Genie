@@ -1,3 +1,10 @@
+import {
+  claimAgentRequest,
+  createRequestTasks,
+  finishAgentRequest,
+  interruptAgentRequest,
+  recordRequestTask,
+} from './agent-requests.ts'
 import { createTaskGraph } from './agent-supervisor.ts'
 import { evaluationEvidence } from './bench-evidence.ts'
 import { addMemory, preferenceRequest } from './memory.ts'
@@ -61,6 +68,7 @@ export function reset(uid: number) {
   if (active.has(uid)) fail('BUSY', 'Wait for the active reply before clearing the conversation.')
   tx(() => {
     run('DELETE FROM dialogue WHERE uid=?', uid)
+    run('DELETE FROM agent_requests WHERE uid=?', uid)
     changed(uid)
   })
 }
@@ -74,21 +82,36 @@ function prefText(kind: string, value: string) {
 type Send = (event: string, value: unknown) => void
 const active = new Set<number>()
 export async function chat(req: Request, res: Response) {
-  const { text, action_id } = z
+  const { text, action_id, request_id } = z
     .strictObject({
       action_id: z.string().min(32).max(100).optional(),
+      request_id: z.uuid().optional(),
       text: z.string().trim().min(1).max(600),
     })
     .parse(req.body)
   const { uid, token, session } = res.locals
   if (active.has(uid)) fail('BUSY', 'Wait for the current reply first.')
-  const workflow = new Workflow()
-  active.add(uid)
-  res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
-  res.flushHeaders()
+  const previous = request_id
+    ? claimAgentRequest(uid, session, request_id, text, action_id)
+    : undefined
+  if (previous && (previous.status !== 'done' || !previous.reply))
+    fail(
+      'REQUEST_UNCERTAIN',
+      'Check the current cart and orders before continuing. This request ended before its outcome was saved.',
+      409,
+    )
   const send: Send = (event, value) =>
     res.write('data: ' + JSON.stringify({ event, value }) + '\n\n')
+  res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' })
+  if (previous?.reply) {
+    send('reply', JSON.parse(previous.reply))
+    res.end()
+    return
+  }
+  const workflow = new Workflow()
+  active.add(uid)
   try {
+    res.flushHeaders()
     const loadStart = performance.now()
     const s = state(uid)
     workflow.step('database', 'load-dialogue', performance.now() - loadStart)
@@ -786,6 +809,7 @@ export async function chat(req: Request, res: Response) {
         intent: 'mixed',
       }
     } else if (graph) {
+      if (request_id) createRequestTasks(uid, request_id, graph.tasks)
       // Apply every express restriction first so a later clause cannot authorize an earlier write.
       for (const limits of graph.explicit) {
         if (limits.declared) tighten(uid, limits.restrictions)
@@ -806,6 +830,7 @@ export async function chat(req: Request, res: Response) {
             let value: { reply: Reply; action?: string; failure?: string }
             try {
               workflow.remaining()
+              if (!skipped && request_id) recordRequestTask(uid, request_id, task.id, 'running')
               if (skipped) {
                 value = {
                   reply: {
@@ -838,6 +863,7 @@ export async function chat(req: Request, res: Response) {
               }
             }
             const status = skipped ? 'skipped' : value.reply.kind
+            if (request_id) recordRequestTask(uid, request_id, task.id, status, value.reply)
             statuses.set(task.id, status)
             workflow.step(
               'supervisor',
@@ -892,7 +918,10 @@ export async function chat(req: Request, res: Response) {
     reply.flow_id = workflow.id
     s.turns = [...s.turns.slice(-11), { input: text, reply }]
     const persistStart = performance.now()
-    run('INSERT OR REPLACE INTO dialogue VALUES(?,?)', uid, JSON.stringify(s))
+    tx(() => {
+      run('INSERT OR REPLACE INTO dialogue VALUES(?,?)', uid, JSON.stringify(s))
+      if (request_id) finishAgentRequest(uid, request_id, reply)
+    })
     workflow.step('database', 'save-dialogue', performance.now() - persistStart)
     workflow.finish(reply.kind, failure)
     // Stream the final synthesis with the same transport used by single-intent replies.
@@ -902,6 +931,7 @@ export async function chat(req: Request, res: Response) {
     }
     send('reply', { ...reply, action_id: action })
   } catch (e) {
+    if (request_id) interruptAgentRequest(uid, request_id)
     workflow.finish('error', e instanceof Fault ? e.code : 'ERROR')
     send('error', errorResult(e))
   } finally {

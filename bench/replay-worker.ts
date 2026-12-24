@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import type { BenchFixture } from './authored.ts'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { makeApp } from '../server/app.ts'
@@ -7,7 +9,7 @@ import { run } from '../server/db.ts'
 
 const config =
   process.argv[2] === '--captured'
-    ? (JSON.parse(process.argv[3]) as { fixtures: typeof samples; profile: string })
+    ? (JSON.parse(readFileSync(0, 'utf8')) as { fixtures: BenchFixture[]; profile: string })
     : undefined
 const selected =
   config?.fixtures ?? samples.filter((sample) => sample.id === Number(process.argv[2]))
