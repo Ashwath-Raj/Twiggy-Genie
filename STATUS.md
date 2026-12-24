@@ -2,6 +2,8 @@
 
 **Local product audit, 23 December 2026.** The current candidate passed 86 integration tests and the checked Chromium, Firefox and WebKit flows. The official dataset scored 34/40 with zero recorded policy violations. The [full specification audit](FEATURE_COVERAGE.md) records implemented, partial and deferred requirements. The [updated video showcase](evidence/feature-showcase/README.md) contains 30 feature chapters. The [release checklist](completion_checklist_rules.md) and [public release gates](FINAL_RELEASE_GATES.md) track submission qualification.
 
+The [24 December implementation checkpoint](IMPLEMENTATION_LEDGER.md) adds a durable catalogue index and shared HTTP/MCP cart retry auditing. Its independent retest has a narrower scope than a full release review.
+
 ## Historical core ordering evidence
 
 SkyDive approved the ordering runtime at `ab93275` for SD-01 through SD-04. Its image, media scan and approval are specific to that runtime. The table records earlier checks, including those at `d9c3757`. [Independent report](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).

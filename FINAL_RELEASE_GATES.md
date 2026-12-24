@@ -4,7 +4,7 @@ The [original checklist](completion_checklist_rules.md#17-final-release-gate) ha
 
 | Original line | Gate | Status | Evidence or outstanding action |
 |---:|---|---|---|
-| 420 | Genuine five-day Git history | IN PROGRESS | The project has genuine work on 21, 22 and 23 December IST, including this evaluation and handoff. Two further distinct work dates within the allowed window, or an organizer ruling accepting the shorter history, remain necessary. No calendar-only commits are required or recommended. |
+| 420 | Genuine five-day Git history | IN PROGRESS | Git records genuine work on 21, 22, 23 and 24 December IST. A fifth distinct work date within the allowed window, or an organizer ruling accepting the shorter history, remains necessary. No calendar-only commits are required or recommended. |
 | 422 | Public incognito live link | BLOCKED | Five [local Chromium workflows](evidence/final-gates/browser.txt) passed in fresh browser contexts. Public testing requires a hosting decision. |
 | 423 | Public availability through 2 February | BLOCKED | A persistent public host and an availability plan are prerequisites. The owner has deferred hosting. |
 | 433 | Required evaluation metrics reported honestly | VERIFIED | All checklist §7.2 and feature §9.5 measures now have measured results and defined scopes. See the evidence below. |

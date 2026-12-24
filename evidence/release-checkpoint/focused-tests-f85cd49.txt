@@ -1,0 +1,13 @@
+✔ standard MCP retains eight typed tools; opted-in tools, resources and prompts are scoped (629.415798ms)
+✔ delivery ranges expose current inputs and reorder uses current prices and stock without placing a second order (65.614875ms)
+✔ request-key replay is per-account and keeps relative quantities and cart version stable (24.300196ms)
+✔ repeated additive MCP calls and HTTP retries share the same cart request key (95.904402ms)
+✔ reversing a catalogue update cannot resurrect a checkout preview (17.908784ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1479.680352

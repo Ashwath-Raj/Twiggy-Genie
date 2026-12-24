@@ -1,6 +1,6 @@
 # Twiggy Genie release implementation ledger
 
-**24 December 2026 checkpoint.** Work started on clean `main` at `29e8b55`. Its last runtime build, `d1eb31c`, passed [Docker CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51366505760). The prior independent safety approval is tied to `ab93275`. Overall status is **implementation in progress, release blocked**.
+**24 December 2026 checkpoint.** Work started on clean `main` at `29e8b55`. Its last runtime build, `d1eb31c`, passed [Docker CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51366505760). The prior broad safety approval is tied to `ab93275`. The runtime at this checkpoint is `f85cd49`. Overall status is **implementation in progress, release blocked**.
 
 ## Implemented in this checkpoint
 
@@ -17,12 +17,38 @@ The durable catalogue cache holds public family documents only. Discovery reads 
 ### Reproduce
 
 - `npm run build` checks TypeScript and builds the frontend.
-- `npm test` runs the integration suites, including the new index and MCP regressions.
+- `npm test` passed all 89 integration tests on `f85cd49`. The unchanged baseline passed 86. The focused commerce, planning and safety command passed 34 tests. [Machine-readable verification](evidence/release-checkpoint/verification-f85cd49.json).
 - `env -u OPENAI_API_KEY -u GENIE_SECONDARY_API_KEY DB_PATH=/tmp/disposable-twiggy.sqlite npm run bench` runs the official 40 against an isolated database. Use a fresh database for each measurement.
 - On a disposable listening instance, `BASE_URL=http://127.0.0.1:3000 node tests/independent-ranking.mjs` runs the 24 labelled queries. Restart the process with the same database and repeat.
 - With Inspector 2.20.0 installed locally, use `BASE_URL=http://127.0.0.1:3000 MCP_INSPECTOR=/path/to/mcp-inspector python3 tests/inspector_contract.py` against a disposable instance. The script creates synthetic accounts and simulated orders and prints tool names only.
 
-The 40-case offline result remained **34/40**, with zero recorded constraint violations, five confirmed checkouts, zero duplicates, 1.55 mean tool calls, 343.9 ms mean, 211 ms median, and 627 ms p95 locally. Six cases remain. #5 exceeds the stated budget, #6 uses an unmatched restaurant name, and #15, #20, #29 and #34 have no eligible match under the supplied filters. The 24-query holdout returned all 24 labelled families at rank one both before and after restarting the new process. Precision@5 was 0.2083 and Recall@5, MRR@5 and NDCG@5 were 1.0. These workloads do not qualify general ranking or safety.
+The 40-case offline result remained **34/40**, with zero recorded constraint violations, five confirmed checkouts, zero duplicates, 1.55 mean tool calls, 264.88 ms mean, 182 ms median, and 515 ms p95 locally on `f85cd49`. Six cases remain. #5 exceeds the stated budget, #6 uses an unmatched restaurant name, and #15, #20, #29 and #34 have no eligible match under the supplied filters. The 24-query holdout returned all 24 labelled families at rank one both before and after restarting the new process. Precision@5 was 0.2083 and Recall@5, MRR@5 and NDCG@5 were 1.0. These workloads do not qualify general ranking or safety.
+
+## Safety retest
+
+SkyDive independently checked 16 source-runtime regressions on `8b9e595`. It found that an MCP retry added a second accepted policy event even though only one unit was purchased. The fix uses the same audited cart handler for HTTP and MCP. A follow-up on `f85cd49` passed five focused tests and confirmed one accepted edit event across the original request and both retries, one persisted unit, one receipt and one placement event. This closes the cart-retry audit finding. [Initial review](evidence/release-checkpoint/SKYDIVE-8b9e595.md) · [Follow-up review](evidence/release-checkpoint/SKYDIVE-f85cd49.md).
+
+[GitHub Actions](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51521350177) passed Docker build and integration tests, persistent startup, Chromium workflows, the retrieval holdout, container restart, and the official evaluation on `f85cd49`.
+
+A local forced process exit after a committed cart edit preserved the cart, key replay, and ranked dish IDs. This exercises reopening after an abrupt exit of the process after completed writes.
+
+## Release gates for this checkpoint
+
+| Gate | Status | Evidence or required input |
+| --- | --- | --- |
+| Public source repository | Passed | `main` is pushed to the [public repository](https://github.com/Ashwath-Raj/Twiggy-Genie). |
+| Genuine five-day history | Blocked | Git records four distinct work dates, 21–24 December. The schedule or an organizer ruling determines eligibility. |
+| Source and history secrets | Passed for the scanned scope | The redacted source scan found the same five previously reviewed public checksum matches and no new matches. Final submission media and deployment artifacts still require review. |
+| Public link in incognito and availability through 2 February | Blocked | A public host, HTTPS origin and uptime verification are deferred. |
+| Setup, configuration, feature status and AI use | Passed for local development | [README](README.md), [.env.example](.env.example), [feature coverage](FEATURE_COVERAGE.md), and [AI usage](AI_USAGE.md). |
+| Architecture diagram, data and trade-offs | Passed for current local architecture | [Architecture](ARCHITECTURE.md) and [durable retrieval operations](RECOMMENDATIONS.md#retrieval-and-evidence). |
+| Exact eval token, authenticated Streamable HTTP, and eight required tool names | Passed locally | Contract suite and 21-tool Inspector replay. Public MCP verification depends on hosting. |
+| Unexpired consent, owner isolation, dietary and budget policy, and untrusted catalogue instructions | Passed for the tested local fixtures | Safety and commerce integration suites plus the focused SkyDive retest. The expanded runtime still requires a complete independent safety release review. |
+| At least 25 executed intents and honestly measured metrics | Passed | 40 official intents executed. Six remain unmet. The ledger states the dataset and evaluation scope. |
+| Real MCP client | Passed locally | Inspector 2.20.0 listed and invoked the registered tools. |
+| Three-line submission summary | Blocked | Local draft exists. The verified public URL is pending. |
+| Entrant walkthrough | Blocked | The entrant must verify camera and microphone in the walkthrough client and explain the implementation. |
+| Full product scope and release qualification | Blocked | Implementation and external dependencies remain as listed below. |
 
 ## Resume from this checkpoint
 

@@ -21,4 +21,4 @@ env -u OPENAI_API_KEY -u GENIE_SECONDARY_API_KEY node --test --test-concurrency=
 env -u OPENAI_API_KEY -u GENIE_SECONDARY_API_KEY DB_PATH=:memory: QUIET=1 node independent-receipt.mjs
 ```
 
-The logs and reviewer-authored receipt probe accompany this report. Browser, packaged-image, hosting and media secret checks were outside the scope of this checkpoint retest.
+The [focused tests](reviewer-tests-8b9e595.txt), [receipt result](independent-receipt-8b9e595.json), and [reviewer-authored receipt probe](independent-receipt.mjs) accompany this report. Browser, packaged-image, hosting and media secret checks were outside the scope of this checkpoint retest.

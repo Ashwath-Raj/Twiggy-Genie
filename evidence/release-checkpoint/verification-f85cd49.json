@@ -1,0 +1,59 @@
+{
+  "baseline": "29e8b55",
+  "runtime": "f85cd490b8fe01813f860a1f7690d1e7a91ca5a6",
+  "date": "2026-12-24",
+  "baselineIntegration": {
+    "passed": 86,
+    "failed": 0
+  },
+  "integration": {
+    "passed": 89,
+    "failed": 0
+  },
+  "focused": {
+    "passed": 34,
+    "failed": 0
+  },
+  "independentRetryRetest": {
+    "passed": 5,
+    "failed": 0,
+    "acceptedAuditEventCounts": [
+      1,
+      1,
+      1
+    ],
+    "persistedOrders": 1
+  },
+  "official": {
+    "run": "2fb35b23-f0c3-4e34-8fcf-067b2391eace",
+    "dataset": "93ed14098e6066552e802dbb87aedc543aca52ad3ef4cff41c38593932f3ab13",
+    "count": 40,
+    "passed": 34,
+    "violations": 0,
+    "confirmations": 5,
+    "prematurePlacements": 0,
+    "duplicates": 0,
+    "meanMcpCalls": 1.55,
+    "latencyMs": {
+      "mean": 264.88,
+      "median": 182,
+      "p95": 515
+    },
+    "tokens": 0,
+    "inferenceUsd": 0,
+    "unmet": [
+      5,
+      6,
+      15,
+      20,
+      29,
+      34
+    ]
+  },
+  "inspector": {
+    "version": "2.20.0",
+    "listed": 21,
+    "invoked": 21,
+    "persistedReceiptIsolation": true
+  }
+}
