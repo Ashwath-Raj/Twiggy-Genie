@@ -1,0 +1,24 @@
+✔ standard MCP retains eight typed tools; opted-in tools, resources and prompts are scoped (552.151039ms)
+✔ delivery ranges expose current inputs and reorder uses current prices and stock without placing a second order (31.059063ms)
+✔ positive operating-hours checks use India time and model overnight and all-day service (27.785359ms)
+✔ request-key replay is per-account and keeps relative quantities and cart version stable (17.465288ms)
+✔ repeated additive MCP calls and HTTP retries share the same cart request key (65.754147ms)
+✔ reversing a catalogue update cannot resurrect a checkout preview (19.364634ms)
+✔ scoped operator, persistent overrides and finite stock across independent checkouts (433.422618ms)
+✔ shared cart locks participant budgets and restrictions through placement; persists splits and receipt analytics (148.005607ms)
+✔ MCP extensions use the same scoped plan and group services as the storefront (182.016678ms)
+✔ legacy suggestions preserve guest limits through preview and final approval (36.845232ms)
+✔ B1 B2 · same amount or fresh preview, two sessions and a stale tab (4418.4463ms)
+✔ D6 · threshold, intermediate approval replay and valid second action (1316.319461ms)
+✔ Compound declarations protect persisted orders and later MCP operations (610.042479ms)
+✔ Diet change reconciles existing chicken and revokes its preview (296.473631ms)
+✔ A spending ceiling preserves empty and populated carts (353.728302ms)
+✔ Removing a dish and tightening diet in one turn persists both decisions (150.00955ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 20129.718523

@@ -302,6 +302,11 @@ test('repeated additive MCP calls and HTTP retries share the same cart request k
   const key = 'mcp-concurrent-add'
   const c = await client(token, '/mcp', { 'Idempotency-Key': key })
   const args = { dish_id: dish.id, quantity: 1 }
+  const accepted = () =>
+    one<{ n: number }>(
+      "SELECT count(*) n FROM control_policy_events WHERE operation='add_to_cart' AND decision='accepted'",
+    )!.n
+  const before = accepted()
   try {
     const calls = await Promise.all(
       Array.from({ length: 5 }, () => c.callTool({ name: 'add_to_cart', arguments: args })),
@@ -319,6 +324,7 @@ test('repeated additive MCP calls and HTTP retries share the same cart request k
     })
     assert.equal(again.headers.get('Idempotency-Replayed'), 'true')
     assert.deepEqual(await again.json(), first)
+    assert.equal(accepted(), before + 1)
     const conflict = await c.callTool({ name: 'add_to_cart', arguments: { ...args, quantity: 2 } })
     assert.equal(conflict.isError, true)
     assert.equal(

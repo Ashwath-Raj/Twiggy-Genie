@@ -1,5 +1,6 @@
 import { coreOutput, structuredOutput } from './mcp-output.ts'
 import { registerCommerceMcp } from './commerce-mcp.ts'
+import { auditedCartRequest } from './commerce-http.ts'
 import type { Request, Response } from 'express'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -9,17 +10,7 @@ import { z } from 'zod'
 import { edit, filters, rid, orderRef, place, errorResult } from './schema.ts'
 import { hybridSearch } from './retrieval-hybrid.ts'
 import { menu } from './catalogue.ts'
-import {
-  cart,
-  change,
-  changeOnce,
-  cartRequestKey,
-  preview,
-  previewInput,
-  placeOrder,
-  track,
-  cancel,
-} from './commerce.ts'
+import { cart, change, preview, previewInput, placeOrder, track, cancel } from './commerce.ts'
 import { recordToolPolicy } from './control-runtime.ts'
 import { log } from './db.ts'
 import { registerPlanningTools } from './planning-mcp.ts'
@@ -30,14 +21,14 @@ function define<
   name: string,
   description: string,
   schema: S,
-  execute: (uid: number, input: z.output<S>, session: string, requestKey?: string) => R,
+  execute: (uid: number, input: z.output<S>, session: string) => R,
 ) {
   return {
     description,
     schema,
-    invoke: (uid: number, args: unknown, session: string, requestKey?: string): R => {
+    invoke: (uid: number, args: unknown, session: string): R => {
       try {
-        const result = execute(uid, schema.parse(args), session, requestKey)
+        const result = execute(uid, schema.parse(args), session)
         if (result instanceof Promise) {
           return result.then(
             (value) => {
@@ -76,10 +67,7 @@ export const tools = {
     'add_to_cart',
     'Add units, set an absolute quantity with mode set (zero removes), or atomically substitute using replace_dish_id. Optional also lines are added in the same transaction. Use an Idempotency-Key HTTP header for safe retries.',
     edit,
-    (uid, data, _session, requestKey) =>
-      requestKey === undefined
-        ? change(uid, data)
-        : changeOnce(uid, data, cartRequestKey.parse(requestKey)).cart,
+    change,
   ),
   view_cart: define(
     'view_cart',
@@ -132,7 +120,10 @@ export async function serveMcp(req: Request, res: Response) {
         const start = performance.now()
         try {
           const requestKey = name === 'add_to_cart' ? req.get('Idempotency-Key') : undefined
-          const result = await tool.invoke(uid, args, res.locals.session, requestKey)
+          const result =
+            requestKey === undefined
+              ? await tool.invoke(uid, args, res.locals.session)
+              : auditedCartRequest(uid, args, requestKey).cart
           log('tool', { uid, name, ok: true, ms: performance.now() - start })
           return {
             structuredContent: result,

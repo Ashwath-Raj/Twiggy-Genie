@@ -34,18 +34,23 @@ export function delivery(uid: number, dishId?: string) {
   return current.items.reduce((a, b) => (a.eta >= b.eta ? a : b)).etaDetail
 }
 
+export function auditedCartRequest(uid: number, body: unknown, key: string) {
+  try {
+    const result = changeOnce(uid, edit.parse(body), cartRequestKey.parse(key))
+    if (!result.replayed) recordToolPolicy('add_to_cart', true, result.cart)
+    return result
+  } catch (error) {
+    recordToolPolicy('add_to_cart', false, errorResult(error))
+    throw error
+  }
+}
+
 export function mountCommerce(app: Express) {
   app.post('/api/cart/items', (req, res, next) => {
     const key = req.get('Idempotency-Key')
     if (key === undefined) return next()
-    try {
-      const result = changeOnce(res.locals.uid, edit.parse(req.body), cartRequestKey.parse(key))
-      if (!result.replayed) recordToolPolicy('add_to_cart', true, result.cart)
-      res.set('Idempotency-Replayed', String(result.replayed)).json(result.cart)
-    } catch (error) {
-      recordToolPolicy('add_to_cart', false, errorResult(error))
-      throw error
-    }
+    const result = auditedCartRequest(res.locals.uid, req.body, key)
+    res.set('Idempotency-Replayed', String(result.replayed)).json(result.cart)
   })
 
   app.get('/api/orders/:id/events', (req, res) => {
