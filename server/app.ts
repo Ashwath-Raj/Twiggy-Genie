@@ -1,3 +1,4 @@
+import { mountFoodKnowledge } from './food-knowledge-import.ts'
 import { mountCommerce } from './commerce-http.ts'
 import { mountSimulation } from './simulation.ts'
 import { mountRecommendations } from './recommendations.ts'
@@ -81,6 +82,7 @@ export function makeApp() {
     next()
   })
   mountCommerce(app)
+  mountFoodKnowledge(app)
   mountSimulation(app)
   mountRecommendations(app)
   mountBenchReplay(app)

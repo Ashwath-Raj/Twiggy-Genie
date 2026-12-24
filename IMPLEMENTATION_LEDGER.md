@@ -1,5 +1,7 @@
 # Twiggy Genie release implementation ledger
 
+The [food-knowledge checkpoint](FOOD_KNOWLEDGE.md) implements versioned ingestion, two-operator review, provenance and shared eligibility policy. Real source coverage remains open.
+
 **24 December 2026 checkpoint.** Work started on clean `main` at `29e8b55`. Its last runtime build, `d1eb31c`, passed [Docker CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51366505760). The prior broad safety approval is tied to `ab93275`. The runtime at this checkpoint is `f85cd49`. Overall status is **implementation in progress, release blocked**.
 
 ## Implemented in this checkpoint

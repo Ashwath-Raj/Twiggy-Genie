@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "kind": "synthetic",
+  "version": "synthetic-food-v1",
+  "sources": [
+    {
+      "id": "fixture-recipe",
+      "category": "restaurant_recipe",
+      "restaurantId": "R001",
+      "title": "Synthetic recipe test record",
+      "issuer": "Twiggy Genie test fixtures",
+      "reference": "synthetic fixture only, not a restaurant document",
+      "published": "2026-01-01",
+      "retrieved": "2026-01-02",
+      "confidence": "high"
+    },
+    {
+      "id": "fixture-kitchen",
+      "category": "kitchen_assessment",
+      "restaurantId": "R001",
+      "title": "Synthetic cross-contact test record",
+      "issuer": "Twiggy Genie test fixtures",
+      "reference": "synthetic fixture only, no actual kitchen inspection",
+      "published": "2026-01-01",
+      "retrieved": "2026-01-02",
+      "confidence": "high"
+    }
+  ],
+  "ingredients": [
+    {
+      "id": "fixture-quinoa",
+      "name": "Quinoa",
+      "source": "fixture-recipe",
+      "aliases": [
+        { "language": "hi", "name": "किनोआ" },
+        { "language": "en", "name": "Peruvian grain" }
+      ],
+      "allergens": [{ "allergen": "peanut", "status": "absent", "source": "fixture-recipe" }]
+    }
+  ],
+  "recipes": [
+    {
+      "id": "fixture-dosa",
+      "dishId": "D0001",
+      "restaurantId": "R001",
+      "source": "fixture-recipe",
+      "complete": true,
+      "ingredients": [
+        { "ingredient": "fixture-quinoa", "quantity": { "value": 100, "unit": "g" } }
+      ],
+      "declaredAllergens": [],
+      "crossContact": [
+        { "allergen": "peanut", "status": "documented_controls", "source": "fixture-kitchen" }
+      ],
+      "nutrition": [
+        {
+          "nutrient": "energy",
+          "value": 120,
+          "unit": "kcal",
+          "serving": { "amount": 100, "unit": "g" },
+          "source": "fixture-recipe"
+        }
+      ]
+    }
+  ]
+}

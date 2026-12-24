@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { all, db, one, run, tx, user } from './db.ts'
+import { evidence, type FoodEvidence } from './food-knowledge.ts'
 import { allergens, diet, fail, type Profile, type Dish, type Filters } from './schema.ts'
 
 const schema = z.strictObject({
@@ -78,7 +79,7 @@ const metadata = z.object({
   jain_friendly: z.boolean(),
   allergens_complete: z.literal(true).optional(),
 })
-export function exclusion(d: Dish, p: Policy, f: Filters = {}) {
+export function exclusion(d: Dish, p: Policy, f: Filters = {}, knowledge?: FoodEvidence) {
   if (p.unresolved)
     return 'Ingredient information is insufficient for this restriction. End the empty order to reset its limits.'
   if (!metadata.safeParse(d).success || 'ingredients' in d)
@@ -90,6 +91,46 @@ export function exclusion(d: Dish, p: Policy, f: Filters = {}) {
     d.allergens.find((a) => avoid.includes(a)) ??
     (d.veg_type === 'egg' && avoid.includes('egg') ? 'egg' : undefined)
   if (clash) return 'This dish lists ' + clash.replace('_', ' ') + '.'
+  if (p.diet === 'veg' || p.diet === 'jain' || f.diet === 'veg' || f.diet === 'jain') {
+    const data = knowledge ?? evidence(d)
+    if (
+      data.state === 'reviewed' &&
+      [...data.declared, ...data.assessments.filter((a) => a.state === 'present')].some(
+        (a) => a.allergen === 'egg',
+      )
+    )
+      return 'Reviewed recipe evidence lists egg, which conflicts with your diet.'
+  }
+  if (avoid.length) {
+    const data = knowledge ?? evidence(d)
+    if (data.state === 'menu_only' && process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1')
+      return 'Reviewed recipe and kitchen evidence are required for your allergen restrictions.'
+    if (data.state === 'stale')
+      return 'Recipe or kitchen evidence is out of date. Choose another dish.'
+    if (data.state === 'reviewed') {
+      const named = [
+        ...data.declared,
+        ...data.assessments.filter((a) => a.state === 'present'),
+      ].find((a) => avoid.includes(a.allergen))
+      if (named) return 'Reviewed food evidence lists ' + named.allergen.replace('_', ' ') + '.'
+      for (const allergen of new Set(avoid)) {
+        const cross = data.crossContact.find((a) => a.allergen === allergen)
+        if (cross?.state === 'possible')
+          return 'Kitchen evidence lists possible ' + allergen.replace('_', ' ') + ' cross-contact.'
+        if (
+          !data.revision.complete ||
+          !data.ingredients.every((i) =>
+            data.assessments.some(
+              (a) => a.ingredient === i.id && a.allergen === allergen && a.state === 'absent',
+            ),
+          )
+        )
+          return 'Recipe evidence cannot confirm whether this dish meets your allergen restrictions.'
+        if (!cross)
+          return 'Kitchen cross-contact is undocumented for ' + allergen.replace('_', ' ') + '.'
+      }
+    }
+  }
   if (p.dislikes.some((t) => d.name.toLowerCase().includes(t.toLowerCase())))
     return 'This dish matches a saved dislike.'
 }

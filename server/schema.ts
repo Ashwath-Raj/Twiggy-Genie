@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { foodFilters } from './food-filters.ts'
 export const centers = {
   Bengaluru: [12.9716, 77.5946],
   Mumbai: [19.076, 72.8777],
@@ -77,6 +78,7 @@ export type Dish = z.infer<typeof dish>
 export const filters = z
   .strictObject({
     query: z.string().trim().max(100),
+    ...foodFilters,
     city,
     cuisine: z.string().max(50),
     diet,

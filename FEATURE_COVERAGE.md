@@ -1,5 +1,7 @@
 # Twiggy Genie full specification audit
 
+The [food-knowledge checkpoint](FOOD_KNOWLEDGE.md) adds reviewed recipe and ingredient relationships, separate kitchen evidence, explicit serving-basis nutrition and versioned imports. The bundled menu declarations remain menu-only.
+
 **Audit date** · 23 December 2026. **Comparison baseline** · `a60a76c`. The supplied 838-line [product specification](features.md) and the repository copy match in substance. This report checks the requirements against the implementation, local test evidence, and the browser showcase. Hosting and billing remain deferred.
 
 The [24 December implementation ledger](IMPLEMENTATION_LEDGER.md) records the persistent catalogue index and subsequent MCP contract changes. The assessment below retains the historical 23 December measurements.
@@ -22,7 +24,7 @@ The [24 December implementation ledger](IMPLEMENTATION_LEDGER.md) records the pe
 | Status | Requirement | Current boundary and what would close it |
 | --- | --- | --- |
 | Deferred | §1, §4.1, §9.7, §18, §20 public reliability and external qualification | The Docker workload and authenticated MCP work on loopback and CI. Public HTTPS, persistent hosting, external access, restart/uptime checks on that host, and independent sign-off need a public deployment decision. |
-| Missing source data | §2.3, §3.1, §3.3, §6.2, §7.3–7.4 dish-level ingredient and cross-contact knowledge | Official entries carry menu labels, diet flags and declared allergens. The catalogue has no authoritative recipe, nutrition or kitchen cross-contact inventory. Glossary relationships can explain ingredient terms. Dish-specific ingredient edges require authenticated, reviewed supplier data. |
+| Missing source data | §2.3, §3.1, §3.3, §6.2, §7.3–7.4 dish-level ingredient and cross-contact knowledge | Official entries carry menu labels, diet flags and declared allergens. The bundled catalogue still lacks authoritative recipe, nutrition and kitchen cross-contact coverage. The import and review pipeline can publish verified dish-level evidence when authorized supplier or restaurant documents are available. |
 | Partial | §2.1, §5.1–5.4 open-ended intent, ingredient language and recommendations | Genie resolves supported constraints, structured follow-ups and explicit preference forms. Arbitrary phrasing, ambiguous ingredient aliases, unseen dish families and requests spanning multiple unrelated goals still need reviewed labels and targeted parser or model evaluation. Six official intents remain below the task-success criterion. |
 | Partial | §2.3, §3.2, §3.4, §5.2 delivery knowledge | Coverage uses the official city. ETA uses straight-line distance and simulated stage delays. City-centre estimates have a wider uncertainty band. Road coverage, geofences, live traffic and courier positions require data and provider integrations beyond the simulator. |
 | Partial | §3.2, §10.1, §15 operating schedule | Time-of-day enforcement is opt-in. The official fixture keeps the original open flags. The schedule supports a daily window and overnight operation. Day-specific hours, holidays and external kitchen status require a richer operational source. |

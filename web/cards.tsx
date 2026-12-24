@@ -149,6 +149,8 @@ export function DishCard({ item: d, qty, edit, open, heart, saved }: DishProps) 
           {d.restaurant}
           {portion ? ' · ' + portion.slice(1, -1) : ''}
         </p>
+        {d.foodEvidence?.state === 'menu_only' && <small>Menu declarations only</small>}
+        {d.foodEvidence?.state === 'synthetic' && <small>Synthetic food evidence</small>}
         <div className="between">
           <b>₹{d.price}</b>
           <Stepper item={d} qty={qty} edit={edit} />
@@ -212,6 +214,16 @@ export function Receipt({ cart, edit }: { cart: Cart; edit?: (d: Item, n: number
         cart.items.some((i) => i.price + cart.total > cart.limits.budget) && (
           <small>Increases above your ₹{cart.limits.budget} budget are disabled.</small>
         )}
+      {cart.items.length > 0 &&
+        cart.items.some((i) => !i.foodEvidence || i.foodEvidence.state === 'menu_only') && (
+          <small>
+            Menu declarations only for some items. Recipe ingredients and kitchen cross-contact are
+            unverified.
+          </small>
+        )}
+      {cart.items.some((i) => i.foodEvidence?.state === 'synthetic') && (
+        <small>Synthetic food evidence for testing. No real restaurant claims.</small>
+      )}
       <div className="between total">
         <strong>Total</strong>
         <strong>₹{cart.total}</strong>

@@ -1,3 +1,4 @@
+import { evidence, foodSources, summarizeFood } from './food-knowledge.ts'
 import express, { type Express } from 'express'
 import { z } from 'zod'
 import { discover } from './retrieval-hybrid.ts'
@@ -36,6 +37,14 @@ export function foodGraph(uid: number, id: string) {
     to: string
     source: string
     sourceUrl?: string
+    provenance?: {
+      issuer: string
+      published: string
+      retrieved: string
+      confidence: string
+      version: string
+      kind: string
+    }
   }[] = []
   const edge = (from: string, relation: string, to: string, source: string, sourceUrl?: string) =>
     edges.push({ from, relation, to, source, sourceUrl })
@@ -44,6 +53,45 @@ export function foodGraph(uid: number, id: string) {
   edge(d.name, 'DISH_FAMILY', family, d.id)
   edge(d.name, 'DIET_CLASS', d.veg_type, d.id)
   for (const a of d.allergens) edge(d.name, 'DECLARES_ALLERGEN', a, d.id)
+  const food = evidence(d)
+  if (food.state === 'reviewed') {
+    const sources = new Map(foodSources(food).map((source) => [source.id, source]))
+    const sourced = (from: string, relation: string, to: string, sourceId: string) => {
+      const record = sources.get(sourceId)!
+      edges.push({
+        from,
+        relation,
+        to,
+        source: record.title,
+        sourceUrl: record.url ?? undefined,
+        provenance: {
+          issuer: record.issuer,
+          published: record.published,
+          retrieved: record.retrieved,
+          confidence: record.confidence,
+          version: food.revision.version,
+          kind: food.revision.kind,
+        },
+      })
+    }
+    for (const ingredient of food.ingredients)
+      sourced(d.name, 'CONTAINS', ingredient.name, food.revision.source)
+    for (const record of food.assessments.filter((a) => a.state === 'present')) {
+      const ingredient = food.ingredients.find((i) => i.id === record.ingredient)!
+      sourced(ingredient.name, 'INGREDIENT_DECLARES_ALLERGEN', record.allergen, record.source)
+    }
+    for (const record of food.declared)
+      sourced(d.name, 'RECIPE_DECLARES_ALLERGEN', record.allergen, record.source)
+    for (const record of food.crossContact)
+      sourced(d.name, 'CROSS_CONTACT_' + record.state.toUpperCase(), record.allergen, record.source)
+    for (const n of food.nutrition)
+      sourced(
+        d.name,
+        'NUTRITION',
+        n.nutrient + ': ' + n.value + ' ' + n.unit + ' per ' + n.serving + ' ' + n.servingUnit,
+        n.source,
+      )
+  }
   const aliases = aliasesFor(family + ' ' + description(family))
   for (const { term, aliases: words } of aliases) {
     edge(family, 'RELATED_TERM', term, 'curated retrieval vocabulary')
@@ -74,7 +122,9 @@ export function foodGraph(uid: number, id: string) {
     edges,
     dietaryDefinitions,
     ingredientEvidence:
-      'Recipe ingredients are unavailable. Terminology links are general, and dish allergen declarations come from the menu record.',
+      food.state === 'menu_only'
+        ? 'Recipe ingredients are unavailable. Terminology links are general, and dish allergen declarations come from the menu record.'
+        : summarizeFood(food).notice,
   }
 }
 export function mountDiscovery(app: Express) {

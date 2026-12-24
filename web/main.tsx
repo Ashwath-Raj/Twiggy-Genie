@@ -1291,7 +1291,10 @@ function App() {
                   ? item.allergens.join(', ') || 'None listed'
                   : 'Information unavailable'}
               </p>
-              <small>Ingredient lists and cross-contact information are unavailable.</small>
+              <small>
+                {item.foodEvidence?.notice ??
+                  'Ingredient and cross-contact evidence is unavailable.'}
+              </small>
               <DeliveryEstimate item={item} />
               <button
                 className="outline"
