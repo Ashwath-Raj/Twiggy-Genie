@@ -164,6 +164,7 @@ test('restaurant can adjust simulated delays and reject an unaccepted ticket wit
 })
 
 test('composed events overlap deterministically, block stale consent and recover over the real transport', async () => {
+  const originalReceipts = one<{ n: number }>('SELECT COUNT(*) n FROM orders')!.n
   const operator = evaluation(shopper).token
   run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + operator).uid)
   const events = [
@@ -232,5 +233,39 @@ test('composed events overlap deterministically, block stale consent and recover
   const replay = (await replayResponse.json()) as SimulationReport
   assert.equal(replay.replayOf, original.id)
   assert.deepEqual(replay.results, original.results)
-  assert.equal(one<{ n: number }>('SELECT COUNT(*) n FROM orders')!.n, 0)
+  assert.equal(one<{ n: number }>('SELECT COUNT(*) n FROM orders')!.n, originalReceipts)
+})
+
+test('an operator can cancel their own run and rerun a captured timeout timeline', async () => {
+  const operator = evaluation(shopper).token
+  const other = evaluation(shopper).token
+  for (const token of [operator, other])
+    run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + token).uid)
+  const payload = {
+    scenario: 'composed',
+    shopper,
+    seed: 29,
+    events: [{ id: 'slow', kind: 'timeout', tick: 1, duration: 2, priority: 0, amount: 0 }],
+  }
+  const running = api('simulation/runs', operator, payload)
+  assert.equal((await api('simulation/active', other, undefined, 'DELETE')).status, 404)
+  let cancelled = false
+  for (let attempt = 0; attempt < 30 && !cancelled; attempt++) {
+    const response = await api('simulation/active', operator, undefined, 'DELETE')
+    cancelled = response.ok
+    if (!cancelled) await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  assert.ok(cancelled)
+  assert.equal((await (await running).json()).error.code, 'CANCELLED')
+  assert.deepEqual(await (await api('simulation/runs', operator)).json(), [])
+  const result = await api('simulation/runs', operator, payload)
+  assert.equal(result.status, 201)
+  const data = (await result.json()) as SimulationReport
+  assert.equal(data.results[0].passed, true)
+  assert.ok(
+    data.results[0].trace.some(
+      (entry) => entry.operation === 'MCP initialization' && entry.decision === 'timeout',
+    ),
+  )
+  assert.equal(data.results[0].receipts, 1)
 })
