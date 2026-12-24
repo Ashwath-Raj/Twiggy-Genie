@@ -799,7 +799,9 @@ export function mountPlanning(app: Express) {
     res.json(spending(res.locals.uid, period, date, extra))
   })
   app.get('/api/shared-groups', (_, res) => res.json(sharedGroups(res.locals.uid)))
-  app.post('/api/shared-groups', (req, res) => res.json(createShared(res.locals.uid, req.body)))
+  app.post('/api/shared-groups', (req, res) =>
+    res.json(createShared(res.locals.uid, req.body, req.get('Idempotency-Key'))),
+  )
   app.post('/api/shared-groups/join', (req, res) => res.json(joinShared(res.locals.uid, req.body)))
   app.get('/api/shared-groups/:id', (req, res) =>
     res.json(sharedGroup(res.locals.uid, req.params.id)),

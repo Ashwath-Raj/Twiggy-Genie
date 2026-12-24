@@ -37,10 +37,10 @@ export function estimateSpending(input: {
     const first = remainingStart - offset
     const last = end - offset
     if (first < accountCreated || last > Math.min(start, today)) continue
-    let total = 0
-    for (let day = first; day < last; day += spendDay) total += byDay.get(day) ?? 0
     const currentDaySpend = remainingStart === today ? (input.observedToday ?? 0) : 0
-    samples.push(Math.max(0, total - currentDaySpend))
+    let total = Math.max(0, (byDay.get(first) ?? 0) - currentDaySpend)
+    for (let day = first + spendDay; day < last; day += spendDay) total += byDay.get(day) ?? 0
+    samples.push(total)
   }
   if (samples.length < 4 || samples.filter((value) => value > 0).length < 2)
     return {

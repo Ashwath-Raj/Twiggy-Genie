@@ -4,7 +4,8 @@ import { getRestaurant, item, validate } from './catalogue.ts'
 import { cart, cartRequestKey, changeOnce, reorder, track } from './commerce.ts'
 import { orderEvents } from './order-audit.ts'
 import { effective } from './policy.ts'
-import { did, edit, rid, errorResult, fail } from './schema.ts'
+import { did, edit, rid, ticket, errorResult, fail } from './schema.ts'
+import { hash, one } from './db.ts'
 import { recordToolPolicy } from './control-runtime.ts'
 
 export function availability(uid: number, id: string) {
@@ -53,6 +54,16 @@ export function mountCommerce(app: Express) {
     res.set('Idempotency-Replayed', String(result.replayed)).json(result.cart)
   })
 
+  app.post('/api/orders/recover', (req, res) => {
+    const { confirmation_id } = z.strictObject({ confirmation_id: ticket }).parse(req.body)
+    const order = one<{ id: string }>(
+      'SELECT id FROM orders WHERE uid=? AND confirmation=?',
+      res.locals.uid,
+      hash(confirmation_id),
+    )
+    if (!order) fail('NOT_FOUND', 'A receipt for this confirmation is unavailable.', 404)
+    res.json(track(res.locals.uid, order.id))
+  })
   app.get('/api/orders/:id/events', (req, res) => {
     const id = z.uuid().parse(req.params.id)
     const order = track(res.locals.uid, id)

@@ -354,3 +354,17 @@ test('reversing a catalogue update cannot resurrect a checkout preview', async (
   const placed = await result(token, 'orders', { confirmation_id: refreshed.confirmation_id })
   assert.equal(placed.total, before.total)
 })
+
+test('a lost checkout response can recover the owned persisted receipt without resubmitting placement', async () => {
+  const token = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }).token
+  const other = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }).token
+  await result(token, 'cart/items', { dish_id: 'D0001', quantity: 1 })
+  const preview = await result(token, 'orders/preview', {})
+  const confirmation_id = preview.confirmation_id
+  const receipt = await result(token, 'orders', { confirmation_id })
+  const restored = await result(token, 'orders/recover', { confirmation_id })
+  assert.equal(restored.order_id, receipt.order_id)
+  assert.equal(restored.total, receipt.total)
+  assert.equal((await api(other, 'orders/recover', { confirmation_id })).status, 404)
+  assert.equal((await api(token, 'orders', { confirmation_id })).status, 409)
+})

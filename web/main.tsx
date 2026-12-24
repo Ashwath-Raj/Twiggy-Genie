@@ -408,6 +408,35 @@ function App() {
       })
       if (!finished) throw Error('Reply interrupted. Check your cart and orders before retrying.')
     } catch (e) {
+      const approval = turns.at(-1)?.reply
+      if (
+        action_id &&
+        approval?.kind === 'preview' &&
+        !approval.renew &&
+        /^(confirm|confirm order|yes confirm|yes|i confirm|approve|haan|place it now)$/i.test(text)
+      ) {
+        try {
+          const order = await api<Order>('orders/recover', { confirmation_id: action_id })
+          setTurns((previous) => [
+            ...previous.slice(-11),
+            {
+              input: text,
+              reply: {
+                kind: 'order',
+                text: 'Your order was placed. The saved receipt is shown below.',
+                order,
+                intent: 'receipt-recovery',
+                trace: [],
+                tokens: null,
+                model: 'local',
+              },
+            },
+          ])
+          return
+        } catch {
+          // The network may still be unavailable. Never repeat the placement.
+        }
+      }
       notify(e)
     } finally {
       setPending('')

@@ -90,10 +90,10 @@ export function registerPlanningTools(server: McpServer, uid: number, requestKey
   }
   tool(
     'create_group_order',
-    'Create a separate shared cart and invitation for an open restaurant in your city. Amounts are INR; share the invitation only with intended participants.',
+    'Create a separate shared cart for an open restaurant. Send an Idempotency-Key to avoid duplicate groups. The invitation is returned only on creation. Share it only with intended participants.',
     createGroupInput,
-    z.strictObject({ group, key: z.string() }),
-    (data) => createShared(uid, data),
+    z.strictObject({ group, key: z.string().optional(), replayed: z.literal(true).optional() }),
+    (data) => createShared(uid, data, requestKey),
   )
   tool(
     'join_group_order',

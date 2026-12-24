@@ -456,3 +456,34 @@ test('HTTP and MCP keyed meal plan retries share one saved plan and reject chang
     await client.close()
   }
 })
+
+test('group creation retries return the selected group without retaining or rotating its invitation', async () => {
+  const token = await fresh()
+  const other = await fresh()
+  const key = 'unique-group-request'
+  const body = { restaurant_id: 'R001', budget: 750 }
+  const create = async (value: typeof body) =>
+    fetch(base + '/api/shared-groups', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'idempotency-key': key,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(value),
+    })
+  const responses = await Promise.all([create(body), create(body)])
+  assert.ok(responses.every((response) => response.ok))
+  const results = await Promise.all(responses.map((response) => response.json()))
+  const freshGroup = results.find((result) => result.key)
+  assert.ok(freshGroup)
+  const replay = results.find((result) => result.replayed)
+  assert.equal(replay.group.id, freshGroup.group.id)
+  assert.equal(replay.key, undefined)
+  assert.equal((await create({ ...body, budget: 950 })).status, 409)
+  assert.equal((await request(token, 'shared-groups')).length, 1)
+  assert.equal(
+    (await request(other, 'shared-groups/join', { key: freshGroup.key, budget: 250 })).id,
+    freshGroup.group.id,
+  )
+})

@@ -61,23 +61,38 @@ function OCRLines(line: Line, block: number, width: number): MenuLine[] {
     if (words[i].bbox.x0 - words[i - 1].bbox.x1 >= space) runs.push([])
     runs.at(-1)!.push(words[i])
   }
-  return runs.map((run) => ({
-    text: run
-      .map((word) => word.text)
-      .join(' ')
-      .slice(0, 300),
-    confidence: Math.round(Math.min(...run.map((word) => word.confidence))),
-    bounds: {
-      x0: run[0].bbox.x0,
-      x1: run.at(-1)!.bbox.x1,
-      y0: Math.min(...run.map((word) => word.bbox.y0)),
-      y1: Math.max(...run.map((word) => word.bbox.y1)),
-    },
-    block,
-  }))
+  return runs.map((run) => {
+    const priceStart = run.findLastIndex((word) => /\p{Nd}/u.test(word.text))
+    const pricePrefix =
+      priceStart > 0 && /^(?:₹|[a-z]{2,3}|\$|€|£)\.?$/iu.test(run[priceStart - 1].text)
+    const boundary =
+      pricePrefix && /^(?:₹|Rs\.?|INR|USD|EUR|GBP|\$|€|£)$/iu.test(run[priceStart - 1].text)
+        ? priceStart - 1
+        : priceStart
+    const score = (list: Line['words']) =>
+      Math.round(Math.min(...list.map((word) => word.confidence)))
+    return {
+      text: run
+        .map((word) => word.text)
+        .join(' ')
+        .slice(0, 300),
+      confidence: score(run),
+      nameConfidence: boundary > 0 ? score(run.slice(0, boundary)) : undefined,
+      priceConfidence: boundary > 0 ? score(run.slice(boundary)) : undefined,
+      bounds: {
+        x0: run[0].bbox.x0,
+        x1: run.at(-1)!.bbox.x1,
+        y0: Math.min(...run.map((word) => word.bbox.y0)),
+        y1: Math.max(...run.map((word) => word.bbox.y1)),
+      },
+      block,
+    }
+  })
 }
 export async function readMenuPages(images: Buffer[], language: MenuLanguage) {
-  const worker = await createWorker(language === 'auto' ? languages : [language], OEM.LSTM_ONLY, {
+  const recognitionLanguages =
+    language === 'auto' ? languages : language === 'eng' ? ['eng'] : [language, 'eng']
+  const worker = await createWorker(recognitionLanguages, OEM.LSTM_ONLY, {
     langPath,
     gzip: false,
     cacheMethod: 'none',

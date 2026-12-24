@@ -168,8 +168,8 @@ export function extractMenu(pages: MenuPage[], source: OCRMenu['source']): OCRMe
         regions,
         description: description.length ? description.join(' ') : undefined,
         confidence: {
-          name: row.confidence,
-          price: row.confidence,
+          name: row.nameConfidence ?? row.confidence,
+          price: row.priceConfidence ?? row.confidence,
           description: descriptionScores.length ? Math.min(...descriptionScores) : undefined,
         },
         reviewRequired:

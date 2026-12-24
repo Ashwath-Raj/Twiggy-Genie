@@ -46,6 +46,7 @@ export function TimelineEditor({
           <label>
             Disruption
             <select
+              aria-label="Disruption"
               value={event.kind}
               onChange={(e) => {
                 const kind = e.target.value as TimelineKind
@@ -115,6 +116,7 @@ export function TimelineEditor({
             <label>
               Depends on
               <select
+                aria-label="Depends on"
                 value={event.after ?? ''}
                 onChange={(e) => update(event.id, { after: e.target.value || undefined })}
               >

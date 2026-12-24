@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { one, run, all, hash, random, tx, db, user } from './db.ts'
 import { fail, line, ticket, edit, rid, did } from './schema.ts'
-import { changeInTx, cart, type Cart } from './commerce.ts'
+import { changeInTx, cart, cartRequestKey, type Cart } from './commerce.ts'
 import { validate, item, getRestaurant } from './catalogue.ts'
 function requirePersonalCart(uid: number) {
   if (one("SELECT 1 FROM shared_groups WHERE host=? AND state='staged'", uid))
@@ -99,6 +99,13 @@ db.exec(`
     state TEXT NOT NULL CHECK(state IN ('open','locked','staged','ordered')), created INTEGER NOT NULL,
     order_id TEXT REFERENCES orders
   );
+  CREATE TABLE IF NOT EXISTS group_creation_requests (
+    uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    digest TEXT NOT NULL, input TEXT NOT NULL,
+    gid TEXT NOT NULL REFERENCES shared_groups ON DELETE CASCADE,
+    expires INTEGER NOT NULL, PRIMARY KEY(uid,digest)
+  );
+  CREATE INDEX IF NOT EXISTS group_creation_expiry ON group_creation_requests(expires);
   CREATE UNIQUE INDEX IF NOT EXISTS one_staged_group ON shared_groups(host) WHERE state='staged';
   CREATE TABLE IF NOT EXISTS group_members (
     gid TEXT NOT NULL REFERENCES shared_groups ON DELETE CASCADE,
@@ -234,24 +241,51 @@ export function sharedGroup(uid: number, id: string): GroupDetail {
     total: lines.reduce((sum, l) => sum + l.subtotal, 0),
   }
 }
-export function createShared(uid: number, body: unknown) {
-  const input = createGroupInput.parse(body),
-    key = random(),
-    id = randomUUID(),
-    r = getRestaurant(input.restaurant_id)
-  if (r.city !== effective(uid).city || !r.is_open)
-    fail('RESTAURANT', 'Select an open restaurant in your delivery city.')
+export function createShared(uid: number, body: unknown, idempotencyKey?: string) {
+  const input = createGroupInput.parse(body)
+  const digest =
+    idempotencyKey === undefined ? undefined : hash(cartRequestKey.parse(idempotencyKey))
   return tx(() => {
+    const now = Date.now()
+    const expires = now + 86400000
+    const signature = hash(JSON.stringify(input))
+    if (digest) {
+      run('DELETE FROM group_creation_requests WHERE expires<=?', now)
+      const prior = one<{ input: string; gid: string }>(
+        'SELECT input,gid FROM group_creation_requests WHERE uid=? AND digest=?',
+        uid,
+        digest,
+      )
+      if (prior) {
+        if (prior.input !== signature)
+          fail('IDEMPOTENCY_CONFLICT', 'Use a new key for a different group request.')
+        return { group: sharedGroup(uid, prior.gid), replayed: true }
+      }
+    }
+    const restaurant = getRestaurant(input.restaurant_id)
+    if (restaurant.city !== effective(uid).city || !restaurant.is_open)
+      fail('RESTAURANT', 'Select an open restaurant in your delivery city.')
+    const key = random()
+    const id = randomUUID()
     run(
       "INSERT INTO shared_groups(id,host,rid,invitation,expires,state,created) VALUES(?,?,?,?,?,'open',?)",
       id,
       uid,
-      r.id,
+      restaurant.id,
       hash(key),
-      Date.now() + 86400000,
-      Date.now(),
+      expires,
+      now,
     )
     run('INSERT INTO group_members(gid,uid,budget) VALUES(?,?,?)', id, uid, input.budget)
+    if (digest)
+      run(
+        'INSERT INTO group_creation_requests VALUES(?,?,?,?,?)',
+        uid,
+        digest,
+        signature,
+        id,
+        expires,
+      )
     return { group: sharedGroup(uid, id), key }
   })
 }

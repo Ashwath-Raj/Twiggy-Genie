@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { api } from './api'
+import { api, apiRaw } from './api'
 import type { Item } from '../server/catalogue.ts'
 import type { generatePlan, spending } from '../server/planning.ts'
 import type { sharedGroup, sharedGroups } from '../server/groups.ts'
@@ -48,6 +48,22 @@ function useLoad<T>(url: string, report: Message, version: number, refresh = 0) 
     }
   }, [url, version, refresh, report])
   return data?.url === url ? data.value : undefined
+}
+function useDraftRequest() {
+  const pending = useRef<{ signature: string; key: string } | undefined>(undefined)
+  return async function create<T>(path: string, body: unknown): Promise<T> {
+    const signature = JSON.stringify(body)
+    if (pending.current?.signature !== signature)
+      pending.current = { signature, key: crypto.randomUUID() }
+    const response = await apiRaw(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': pending.current.key },
+      body: signature,
+    })
+    const value = (await response.json()) as T
+    pending.current = undefined
+    return value
+  }
 }
 type SectionProps = { run: Task; report: Message; version: number; onCartReady?: () => void }
 type Menu = { restaurants: Restaurant[]; dishes: Item[] }
@@ -128,6 +144,7 @@ function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done
   )
 }
 function Meals({ run, report, version, onCartReady }: SectionProps) {
+  const create = useDraftRequest()
   const plans = useLoad<Plan[]>('plans', report, version)
   const [selected, select] = useState(''),
     [swap, setSwap] = useState<number>(),
@@ -145,7 +162,7 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
         onSubmit={(e) => {
           const f = formValues(e)
           run(async () => {
-            const p = await api<Plan>('plans', {
+            const p = await create<Plan>('plans', {
               name: read(f, 'name'),
               start: read(f, 'start'),
               days: Number(f.get('days')),
@@ -566,6 +583,7 @@ function Reminders({ run, report, version, onCartReady }: SectionProps) {
   )
 }
 function Groups({ run, report, version, onCartReady }: SectionProps) {
+  const create = useDraftRequest()
   const list = useLoad<ReturnType<typeof sharedGroups>>('shared-groups', report, version, 10000)
   const [selected, select] = useState(''),
     [key, setKey] = useState(''),
@@ -619,7 +637,7 @@ function Groups({ run, report, version, onCartReady }: SectionProps) {
         onSubmit={(e) => {
           const f = formValues(e)
           run(async () => {
-            const r = await api<{ group: Group; key: string }>('shared-groups', {
+            const r = await create<{ group: Group; key?: string }>('shared-groups', {
               restaurant_id: read(f, 'restaurant'),
               budget: Number(f.get('budget')),
             })

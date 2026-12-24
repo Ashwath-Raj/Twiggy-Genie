@@ -68,6 +68,8 @@ export function layoutPage(page: MenuPage) {
           column: col,
           text: price ? line.text + ' ' + price.text : line.text,
           confidence: price ? Math.min(line.confidence, price.confidence) : line.confidence,
+          nameConfidence: price ? line.confidence : line.nameConfidence,
+          priceConfidence: price ? price.confidence : line.priceConfidence,
           bounds: price ? { ...line.bounds, x1: price.bounds.x1 } : line.bounds,
         })
       }

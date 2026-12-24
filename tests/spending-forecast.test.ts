@@ -52,3 +52,20 @@ test('account age and absence of repeated spending suppress uncertain projection
   assert.equal(future.samples, 11)
   assert.equal(future.point, 0)
 })
+
+test('an unusual purchase today does not discount the remaining days in a weekly forecast', () => {
+  const history = Array.from({ length: 12 }, (_, i) => [
+    { day: start - 7 * (i + 1) * day, amount: 100 },
+    { day: start - 7 * (i + 1) * day + day, amount: 200 },
+  ]).flat()
+  const result = estimateSpending({
+    ...origin,
+    end: start + 7 * day,
+    observed: 500,
+    observedToday: 500,
+    history,
+  })
+  assert.equal(result.point, 700)
+  assert.equal(result.lower, 700)
+  assert.equal(result.upper, 700)
+})
