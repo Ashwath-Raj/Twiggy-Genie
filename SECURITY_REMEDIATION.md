@@ -1,5 +1,7 @@
 # Security remediation and release qualification
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 ## Reproduced baseline
 
 The rescan read the published Docker archive for `dbe85667f49249aa656b6afcf7624173ff9e6bbd` directly. Trivy 0.77.0 used a newly downloaded vulnerability database published at `2026-12-24T07:22:07.352211056Z`. The image ID was `sha256:552aeb12fcfbc13ddedd815fa843469d1555701679106b3c5e8f3bee3d3a8885`. The scanner reproduced 86 HIGH findings across 32 advisories, zero CRITICAL findings and zero high or critical Node package findings. The original scan remains in the [historical dispatch](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51550589407).

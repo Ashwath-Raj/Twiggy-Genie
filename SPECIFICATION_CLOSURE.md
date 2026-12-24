@@ -1,5 +1,7 @@
 # Twiggy Genie specification reconciliation
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 **Verdict: INCOMPLETE.** [PR #3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3) remains open. The [acceptance ledger](SPECIFICATION_LEDGER.md) reconciles the original [features.md](features.md) requirement by requirement. Its evidence labels distinguish an exercised behavior, a test gap, a product gap and external qualification. Counts describe individual requirements and acceptance claims, some of which share the same workflow.
 
 | Classification | Rows |

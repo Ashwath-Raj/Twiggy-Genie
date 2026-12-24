@@ -1,5 +1,7 @@
 # Local product verification
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 Run the graph and OCR browser workflow against a disposable instance as documented in the [local product guide](LOCAL_PRODUCT.md#verification-commands).
 
 For the reviewed food-data workflow and test fixture, see [food knowledge and review](FOOD_KNOWLEDGE.md). Use a disposable database for synthetic imports.

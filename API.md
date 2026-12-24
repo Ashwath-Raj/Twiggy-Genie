@@ -117,3 +117,5 @@ For Bench runs, experiments, projection rebuilds, and saved media requests, the 
 ### Historical reviewed food evidence for Bench
 
 New catalogue snapshots capture the active reviewed recipe projections, ingredient aliases, provenance, and reviewed-evidence policy flag used by checkout and discovery. Raw supplier submissions and authenticated shopper state stay out of snapshots. Replays still require a compatible application build and runner. Select `food-evidence` in a module suite to inspect ingredient-to-dish provenance through the ordinary scoped graph endpoint. Earlier operational snapshots did not record these fields.
+
+Captured Bench runs store application, dependency and installed text-model fingerprints in `context.components`. A mismatch or a legacy capture without these fields returns `REPLAY_CONTEXT` on captured replay. Existing report reads remain available.

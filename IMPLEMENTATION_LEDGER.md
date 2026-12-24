@@ -1,5 +1,7 @@
 # Twiggy Genie release implementation ledger
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 See the [final execution audit](FINAL_EXECUTION_VERIFICATION.md) for the latest coverage and release gates. This document preserves the earlier assessment and measurements.
 
 The [Astra completion report](ASTRA_COMPLETION_REPORT.md) records the current 20-section audit, verification and remaining work on PR #3. The sections below preserve the earlier checkpoint records.

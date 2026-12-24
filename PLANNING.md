@@ -32,6 +32,8 @@ The original cart invitation flow also accepts guest dish suggestions for organi
 
 Select an India-calendar week (Monday through Sunday) or month and a date within it. For that account and period, the server totals persisted, non-cancelled order receipts and compares the result with the preceding period. Breakdowns use restaurant and cuisine data at the time of purchase. Meal comparisons include order price and average price per individual item. The forecast extrapolates period-to-date spending per elapsed calendar day. Separate group allocations show a participant’s contribution even when another user organized checkout.
 
+An explicit replacement of a prepared cart item carries its plan slot and original estimate to the replacement. The receipt assigns at most the original quantity to that slot. Additional units count as unplanned spending. Removing a line and later adding a dish independently clears the association.
+
 ## Interfaces
 
 | Authenticated route | Purpose |

@@ -1,5 +1,7 @@
 # Twiggy Genie local implementation and release audit
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 See the [final execution audit](FINAL_EXECUTION_VERIFICATION.md) for the latest coverage and release gates. This document preserves the earlier assessment and measurements.
 
 **24 December 2026.** Verified source candidate `7255f87`. This work starts from the verified local product branch at `517a883` and is submitted for review in [PR #3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3). It expands the runnable product across the eleven directive workstreams. The full feature specification remains **partially implemented**. The table identifies the gap and the verification boundary for each section. Public hosting and billing remain deferred.

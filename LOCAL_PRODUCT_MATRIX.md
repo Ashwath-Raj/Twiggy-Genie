@@ -1,5 +1,7 @@
 # Twiggy Genie local product completion matrix
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 See the [final execution audit](FINAL_EXECUTION_VERIFICATION.md) for the latest coverage and release gates. This document preserves the earlier assessment and measurements.
 
 24 December 2026. This matrix follows all 20 sections of [the product specification](features.md). The detailed [Astra audit](ASTRA_COMPLETION_REPORT.md) records the measured verification, exact release boundary and account backup procedure. The prior matrix remains linked to its [local product checkpoint](https://github.com/Ashwath-Raj/Twiggy-Genie/blob/517a8834f2016436ae572a741bccfd6327992fbd/LOCAL_PRODUCT_MATRIX.md).

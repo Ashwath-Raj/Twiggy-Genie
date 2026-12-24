@@ -1,5 +1,7 @@
 # Twiggy Genie full specification audit
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 See the [final execution audit](FINAL_EXECUTION_VERIFICATION.md) for the latest coverage and release gates. This document preserves the earlier assessment and measurements.
 
 The [24 December Astra audit](ASTRA_COMPLETION_REPORT.md) is the updated specification comparison for PR #3. The audit below preserves the earlier product evidence.

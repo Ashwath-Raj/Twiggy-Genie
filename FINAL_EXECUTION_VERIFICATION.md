@@ -1,5 +1,7 @@
 # Twiggy Genie final execution audit
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 **24 December 2026, India Standard Time.** The local application and release pipeline have advanced. The complete specification and final release approval remain open. PRs [#1](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/1) and [#2](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/2) are merged in dependency order. Default-branch CI passed after both merges. [Main CI after PR #2](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51547239610) The integration candidate is [PR #3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3), based on `main`. Hosting and billing are deferred.
 
 The [previous Astra audit](ASTRA_COMPLETION_REPORT.md), [original specification](features.md), and [original ordering evidence](evidence/astra-local/official.json) remain available for comparison. The links in this report point to the current application paths.

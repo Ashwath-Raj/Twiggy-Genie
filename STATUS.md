@@ -1,47 +1,50 @@
-# Release status
+# Twiggy Genie product status
 
-The [local product checkpoint](LOCAL_PRODUCT.md) adds graph traversal, a durable reminder inbox, OCR review and weekly restaurant service schedules. See the [current matrix](LOCAL_PRODUCT_MATRIX.md) for remaining scope.
+**Incomplete.** The local ordering product supports the supplied catalogue, account-scoped commerce, explicit checkout, simulated fulfillment and authenticated MCP. General workflow recovery, historical reproduction, operator diagnosis and experiment promotion still have open requirements. PR #3 targets `main` at `10a0df22510e9825fc5d49733b0e24afd811adb3`. The integration branch is `feature/local-intelligence`. The latest application and test commit in this handoff is `e75c79edc5cb5583ef84f5572fce64c53567eead`. The PR records the documentation-inclusive head and its exact build. [PR and checks](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3) · [Antigravity handoff](ANTIGRAVITY_HANDOFF.md)
 
-The [food-knowledge checkpoint](FOOD_KNOWLEDGE.md) adds source-backed review and stricter allergy enforcement when a dish has active evidence. Real recipe and kitchen evidence is still needed.
+React calls Express over JSON and SSE. Genie calls the authenticated MCP service over HTTP. SQLite holds carts, policy, immutable receipts, account memory, inventory and journals. PGlite and pgvector provide a rebuildable search projection. Operator-authored Bench runs and Twin scenarios execute against isolated fixture accounts. The package targets a single persistent instance. [Architecture](ARCHITECTURE.md) · [Contracts](API.md)
 
-**Local product audit, 23 December 2026.** The current candidate passed 86 integration tests and the checked Chromium, Firefox and WebKit flows. The official dataset scored 34/40 with zero recorded policy violations. The [full specification audit](FEATURE_COVERAGE.md) records implemented, partial and deferred requirements. The [updated video showcase](evidence/feature-showcase/README.md) contains 30 feature chapters. The [release checklist](completion_checklist_rules.md) and [public release gates](FINAL_RELEASE_GATES.md) track submission qualification.
+## Specification reconciliation
 
-The [24 December implementation checkpoint](IMPLEMENTATION_LEDGER.md) adds a durable catalogue index and shared HTTP/MCP cart retry auditing. Its independent retest has a narrower scope than a full release review.
+The columns below count individual requirements. A section can contain verified workflows and untested behavior. The inventory includes all 20 sections, the two opening principles, and ten supplemental closure criteria. Four substantive lines previously grouped as introductory text now have individual rows. Each ledger entry describes its implementation, evidence and remaining action. [Specification ledger](SPECIFICATION_LEDGER.md)
 
-## Historical core ordering evidence
+| Section | Verified | Verification gap | Partial | Missing | External | Out of scope |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Product vision and principle | 1 | 0 | 1 | 0 | 0 | 0 |
+| 1. Product Definition | 5 | 1 | 0 | 0 | 0 | 0 |
+| 2. User-Facing Experience | 25 | 12 | 1 | 0 | 0 | 0 |
+| 3. Core Commerce Platform | 41 | 7 | 1 | 0 | 0 | 0 |
+| 4. MCP Interoperability | 42 | 2 | 0 | 0 | 0 | 0 |
+| 5. Genie Agentic Intelligence | 37 | 26 | 3 | 0 | 0 | 0 |
+| 6. Genie Guard — Deterministic Safety and Transaction Policy | 29 | 10 | 4 | 0 | 0 | 0 |
+| 7. Retrieval Intelligence | 21 | 14 | 0 | 0 | 0 | 0 |
+| 8. Memory and Personalization | 10 | 15 | 0 | 0 | 0 | 0 |
+| 9. Genie Bench — Evaluation and Regression Platform | 32 | 60 | 10 | 0 | 1 | 0 |
+| 10. Simulation and Digital Twin | 21 | 3 | 0 | 0 | 0 | 0 |
+| 11. Recommendations and Meal Intelligence | 8 | 3 | 0 | 0 | 0 | 1 |
+| 12. Advanced Experiences | 35 | 5 | 1 | 0 | 0 | 0 |
+| 13. Genie Control Room — Agent Observability | 18 | 10 | 10 | 0 | 0 | 0 |
+| 14. Experimentation and Agent Optimization | 4 | 0 | 4 | 0 | 0 | 1 |
+| 15. Restaurant Operations Console | 7 | 2 | 0 | 0 | 0 | 0 |
+| 16. Product Design and Interaction | 8 | 16 | 0 | 0 | 0 | 0 |
+| 17. Security, Privacy, and Reliability | 9 | 3 | 4 | 0 | 0 | 0 |
+| 18. Suggested Technical Components | 3 | 5 | 0 | 0 | 1 | 5 |
+| 19. Product Boundaries and Non-Goals | 5 | 4 | 0 | 0 | 0 | 0 |
+| 20. Definition of a Complete Product | 0 | 1 | 1 | 0 | 0 | 0 |
+| Additional closure criteria | 1 | 0 | 6 | 0 | 3 | 0 |
+| Total | 362 | 199 | 46 | 0 | 5 | 7 |
 
-SkyDive approved the ordering runtime at `ab93275` for SD-01 through SD-04. Its image, media scan and approval are specific to that runtime. The table records earlier checks, including those at `d9c3757`. [Independent report](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
+## Open acceptance work
 
-| Area | Status | Evidence or boundary |
-| --- | --- | --- |
-| Source data and evaluation | VERIFIED locally | [Reconciliation](evidence/remediation/after/reconciliation.json) checked all six files, 120 restaurants, 3,000 dishes and 40 official cases. |
-| Auth, ownership, commerce and approvals | VERIFIED locally | [36/36 Node](evidence/remediation/after/integration.txt), [73/73 independent protocol](evidence/remediation/after/protocol.json). The unchanged old suite passed 17/18 because it expects an over-cap write to succeed. |
-| Current-order limits and migration | VERIFIED locally | Active limits survive a failed edit, reload, another login and restart. Existing stored restrictions migrate. Previously forgotten limits cannot be reconstructed. |
-| Conversational clients | VERIFIED with new contract | [33/33 and 8/8](evidence/remediation/after/audit.txt) when echoing the displayed action. The prior text-only clients passed 32/33 and 7/8. |
-| Browser and group flows | VERIFIED in Chromium | [5/5 existing](evidence/remediation/after/browser.txt), [4/4 consent and console](evidence/remediation/after/ui-consent.json), [37/37 expanded checks](evidence/remediation/after/ui.json). Screen readers and other engines unverified. |
-| Streamable HTTP and token contract | VERIFIED locally | [Inspector CLI](evidence/remediation/after/inspector.json) exercised 8/8 tools. The Docker client used the SDK on container loopback. |
-| Live order lifecycle | VERIFIED locally | [All five SSE states](evidence/remediation/after/live.txt) at default speed. Separate tests cover cancellation and late refusal. |
-| Evaluation and comparison | PARTIAL | [34/40 tasks](evidence/remediation/after/replay.json), 17 returned food, five approved receipts. The unchanged rubric agrees with 2/8 synthetic controls. See [supplementary checks](EVALUATION.md). |
-| Versioned AMD64 archive | VERIFIED locally | [Engine runtime](evidence/remediation/after/docker-engine.txt) loaded the new save, passed health, restart, replacement and persisted receipt checks. [Provenance](evidence/remediation/after/artifact.json). The original tar is superseded. |
-| Candidate hosted CI | NOT VERIFIED | [Run 50838518709](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/50838518709) covered earlier `96ee465` only. No candidate push. |
-| Retrieval and preference memory | IN PROGRESS | Metadata filters, local spelling and alias retrieval, recent orders, usual-order path, remembered spice, cuisine, spend and dislikes implemented. No independent ranking-quality study or long-term memory deletion UI. |
-| Free-form understanding and multilingual input | IN PROGRESS | Bounded English commands and selected Hinglish terms. Unusual phrasings can be misunderstood. Optional model path has no hosted verification. |
-| Voice input and read-aloud | IMPLEMENTED — UNVERIFIED | Controls use browser speech APIs where available. Microphone permission, local voices and speech accuracy were not tested. |
-| Diagnostics | VERIFIED | Sanitized structured events, per-turn tool summaries, timing and synthetic execution records. |
-| Public application and HTTPS MCP | BLOCKED | Hosting deferred by owner. No provider resources, public URL, billing changes, remote fresh-session test or uptime guarantee. |
-| Five-day history and submission | IN PROGRESS | Genuine work is recorded on one date. No fabricated history, event submission, walkthrough recording or calendar commitments. |
-| Payments, real restaurant integrations, live couriers, OCR and computer vision, graph database, vector service, model training, full operator console | NOT IN SCOPE | The brief uses static synthetic menus and simulated orders. The optional experiments and operations suites were excluded to keep the tested deployment small. |
+- **Agent and commerce.** Qualify multilingual edits to partially executed workflows and operation-specific recovery of uncertain non-plan writes. Keyed HTTP replay covers the 23 former unkeyed routes. Browser reload after a lost preference response is one demonstrated flow. Direct clients may omit optional keys.
+- **Bench and Twin.** Captured runs record fixture inputs, profile, catalogue and reviewed food evidence. New runs bind replay to application sources, dependency lockfile and installed text-encoder content. Reconstructing other historical environments, recording all relevant fixture memory and recovering unfinished events outside composed Twin scenarios remain partial.
+- **Control Room and experiments.** Cross-service failure correlation, authorized recovery from the operator UI and independent multi-component promotion across arbitrary safety suites remain partial.
+- **Recommendations and spending.** Cohort labels are synthetic. Cold-start, longitudinal and group evidence is limited. Explicit cart replacements now retain the original meal estimate. Receipt comparison counts excess quantities separately.
+- **External qualification.** Reviewed production-derived cases, authorized supplier and kitchen evidence, physical microphone and mobile trials, and human assistive-technology sessions still require external input. Public hosting and billing are deferred. Real payments and courier dispatch are outside the local simulator scope.
+- **Independent review.** Earlier SkyDive reviews apply to their named commits. Full-product approval remains open.
 
-## Operating limits
+## Verification and reproduction
 
-- Use one process per persistent database. There is no multi-region failover, backup automation, distributed abuse prevention or production load-test evidence.
-- One restaurant per cart. Closed-state checks use the dataset flag. No stock vendor, routing network, taxes, payment provider or address geocoder is connected. Address coordinates can be entered manually.
-- The guest session expires in 24 hours. Sign-in opens a different account cart. The browser stores credentials for the current tab and favorites for the current session. Account recovery and email verification have no implementation.
-- The app stores profiles and chat data in SQLite. Limit database access. Use only synthetic addresses and preferences in walkthroughs. Profile changes reset dialogue and can remove incompatible items.
-- Approval protects the transaction and rechecks ownership and state. A third-party program with a bearer can simulate approval steps. No out-of-band human attestation is implemented.
-- The [evaluation](EVALUATION.md) reports observed failures. A case with an unavailable dish can be handled appropriately and still fail the requested outcome.
-- There is no live URL to submit. A future release requires authorized persistent hosting, TLS, an external Inspector session, fresh browser verification and an uptime plan through 2 February. Verify competition eligibility and the required build window separately.
+The last packaged run before this handoff passed 155 source tests, eight Chromium workflow scripts and all 21 Inspector tools. The official offline run achieved 34/40, 5/5 approved checkouts, zero observed constraint violations and zero duplicates. Four missing dish matches, one restaurant mismatch and one budget/availability conflict account for the six failures. Multilingual retrieval NDCG@5 was 0.8782. The 24- and 12-case synthetic recommendation cohorts scored 0.6441 and 0.5544. That exact image had zero HIGH or CRITICAL findings. These records identify commit `c8afd75c514feda32aa9dc2480cfaaa40975a5ab`. [Prior exact CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51605983997)
 
-## Historical handoff
-
-Use the revision-tagged archive alongside the local checkout. The expanded candidate requires its own independent verification. Public release remains deferred. Follow the [verification commands](RELEASE_CANDIDATE_REPORT.md#independent-verification) on disposable data.
+Use the head-specific run and artifact commands in the [handoff](ANTIGRAVITY_HANDOFF.md) for subsequent candidates. Run `python3 scripts/check_specification.py` from the repository root to validate coverage and reproduce this table. The [release guide](RELEASE.md) covers package checksums, fresh installation, backup and restore. The [documentation map](DOCUMENTATION_MAP.md) distinguishes module references from historical audits.

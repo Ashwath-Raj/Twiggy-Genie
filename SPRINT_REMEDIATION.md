@@ -1,5 +1,7 @@
 # PR #3 remediation sprint
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 Baseline source `3bde1eadec76549ab7d0880bbaf8340f1d307068`. The [original 20-section specification audit](FINAL_EXECUTION_VERIFICATION.md) and [historical release findings](SECURITY_REMEDIATION.md) remain part of the release record. This change set targets PR #3 and local operation. Public hosting and billing are deferred.
 
 | Specification | Implementation and workflow | Verification | Remaining scope |

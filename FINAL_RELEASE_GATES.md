@@ -1,5 +1,7 @@
 # Final release gates · 23 December 2026
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 The [food-knowledge checkpoint](FOOD_KNOWLEDGE.md) provides the intake and review workflow. Authentic recipe, nutrition and site-specific kitchen coverage remain blocked by source authorization and availability.
 
 The [original checklist](completion_checklist_rules.md#17-final-release-gate) has 18 final rows. The preceding assessment verified 12. This review closes the evaluation reporting row. **13 verified, 2 in progress, 3 blocked.** The independent approval applies to the historical `ab93275` runtime only. See the [implementation ledger](IMPLEMENTATION_LEDGER.md) for the newer runtime and outstanding release work. The six rows below are the ones reopened for this review.
