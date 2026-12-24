@@ -1,0 +1,1005 @@
+{
+  "retrieval": {
+    "cases": 36,
+    "positive": 32,
+    "negative": 4,
+    "means": {
+      "precision": 0.225,
+      "recall": 0.875,
+      "mrr": 0.9063,
+      "ndcg": 0.8782
+    },
+    "correctlyAbstained": 4,
+    "returnedOnPositive": 31,
+    "labelledHitsOnPositive": 29,
+    "distinctReturnedFamilies": 31,
+    "rows": [
+      {
+        "locale": "en",
+        "query": "curd-coated paneer grilled on skewers",
+        "expected": [
+          "Paneer Tikka"
+        ],
+        "found": [
+          "Kadai Paneer",
+          "Paneer Butter Masala",
+          "Chilli Paneer",
+          "Chole Bhature",
+          "Idli Sambar"
+        ],
+        "result": {
+          "precision": 0,
+          "recall": 0,
+          "mrr": 0,
+          "ndcg": 0
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "en",
+        "query": "rice with fried eggs, please",
+        "expected": [
+          "Egg Fried Rice"
+        ],
+        "found": [
+          "Egg Fried Rice",
+          "Schezwan Fried Rice",
+          "Lemon Rice",
+          "Jeera Rice",
+          "Chilli Paneer"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "en",
+        "query": "sweet flour balls soaked in syrup",
+        "expected": [
+          "Gulab Jamun"
+        ],
+        "found": [
+          "Gulab Jamun",
+          "Rasmalai",
+          "Veg Manchurian",
+          "Peanut Chikki",
+          "Fruit Custard"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "en",
+        "query": "dried rice and lentils cooked together",
+        "expected": [
+          "Millet Khichdi"
+        ],
+        "found": [
+          "Dal Makhani",
+          "Idli Sambar",
+          "Lemon Rice",
+          "Jeera Rice",
+          "Egg Fried Rice"
+        ],
+        "result": {
+          "precision": 0,
+          "recall": 0,
+          "mrr": 0,
+          "ndcg": 0
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "en",
+        "query": "spiced chickpeas with small crisp shells",
+        "expected": [
+          "Chole Bhature",
+          "Pani Puri"
+        ],
+        "found": [
+          "Pani Puri",
+          "Dabeli",
+          "Mysore Masala Dosa",
+          "Chole Bhature",
+          "Chettinad Chicken"
+        ],
+        "result": {
+          "precision": 0.4,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 0.8772153153380493
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "hi",
+        "query": "दाल मखनी दिखाइए",
+        "expected": [
+          "Dal Makhani"
+        ],
+        "found": [
+          "Dal Makhani",
+          "Butter Chicken",
+          "Paneer Butter Masala",
+          "Aloo Paratha",
+          "Dabeli"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "hi",
+        "query": "मेरे लिए वेज थाली",
+        "expected": [
+          "Veg Thali"
+        ],
+        "found": [],
+        "result": {
+          "precision": 0,
+          "recall": 0,
+          "mrr": 0,
+          "ndcg": 0
+        },
+        "backend": "catalogue-eligibility"
+      },
+      {
+        "locale": "hi",
+        "query": "मसाला डोसा या इडली सांभर",
+        "expected": [
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Idli Sambar"
+        ],
+        "found": [
+          "Idli Sambar",
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Paneer Butter Masala",
+          "Jeera Rice"
+        ],
+        "result": {
+          "precision": 0.6,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "hi",
+        "query": "आलू पराठा",
+        "expected": [
+          "Aloo Paratha"
+        ],
+        "found": [
+          "Aloo Paratha",
+          "Vada Pav",
+          "Mysore Masala Dosa",
+          "Masala Dosa",
+          "Dabeli"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "hi",
+        "query": "चायनीज़ हक्का नूडल्स",
+        "expected": [
+          "Veg Hakka Noodles",
+          "Chicken Hakka Noodles"
+        ],
+        "found": [
+          "Veg Hakka Noodles",
+          "Kung Pao Chicken",
+          "Egg Fried Rice",
+          "Veg Manchurian",
+          "Chilli Paneer"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 0.5,
+          "mrr": 1,
+          "ndcg": 0.6131471927654584
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "hi-Latn",
+        "query": "bina anda ke fried rice",
+        "expected": [
+          "Schezwan Fried Rice",
+          "Veg Fried Rice"
+        ],
+        "found": [
+          "Schezwan Fried Rice",
+          "Masala Dosa",
+          "Chole Bhature",
+          "Jeera Rice",
+          "Lemon Rice"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 0.5,
+          "mrr": 1,
+          "ndcg": 0.6131471927654584
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "hi-Latn",
+        "query": "mujhe kuch dal makhni chahiye",
+        "expected": [
+          "Dal Makhani"
+        ],
+        "found": [
+          "Dal Makhani",
+          "Bhel Puri",
+          "Aloo Paratha",
+          "Butter Chicken",
+          "Pav Bhaji"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "hi-Latn",
+        "query": "thoda kadahi panir",
+        "expected": [
+          "Kadai Paneer"
+        ],
+        "found": [
+          "Kadai Paneer",
+          "Paneer Butter Masala",
+          "Chilli Paneer",
+          "Aloo Paratha",
+          "Butter Chicken"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "hi-Latn",
+        "query": "tava pe sekha hua paratha",
+        "expected": [
+          "Aloo Paratha"
+        ],
+        "found": [
+          "Aloo Paratha",
+          "Rava Upma",
+          "Medu Vada",
+          "Butter Chicken",
+          "Bhel Puri"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "ta",
+        "query": "மசாலா தோசை",
+        "expected": [
+          "Masala Dosa",
+          "Mysore Masala Dosa"
+        ],
+        "found": [
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Paneer Butter Masala",
+          "Rasmalai",
+          "Aloo Paratha"
+        ],
+        "result": {
+          "precision": 0.4,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "ta",
+        "query": "இட்லி சாம்பார்",
+        "expected": [
+          "Idli Sambar"
+        ],
+        "found": [
+          "Idli Sambar",
+          "Jeera Rice",
+          "Kadai Paneer",
+          "Dabeli",
+          "Rogan Josh"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "ta",
+        "query": "எலுமிச்சை சாதம்",
+        "expected": [
+          "Lemon Rice"
+        ],
+        "found": [
+          "Lemon Rice",
+          "Jeera Rice",
+          "Egg Fried Rice",
+          "Schezwan Fried Rice",
+          "Idli Sambar"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "ta+en",
+        "query": "பனீர் butter masala",
+        "expected": [
+          "Paneer Butter Masala"
+        ],
+        "found": [
+          "Paneer Butter Masala",
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Butter Chicken",
+          "Kadai Paneer"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "kn",
+        "query": "ಮಸಾಲೆ ದೋಸೆ",
+        "expected": [
+          "Masala Dosa",
+          "Mysore Masala Dosa"
+        ],
+        "found": [
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Paneer Butter Masala",
+          "Dabeli",
+          "Dal Makhani"
+        ],
+        "result": {
+          "precision": 0.4,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "kn",
+        "query": "ಇಡ್ಲಿ ಸಾಂಬಾರ್",
+        "expected": [
+          "Idli Sambar"
+        ],
+        "found": [
+          "Idli Sambar",
+          "Jeera Rice",
+          "Kadai Paneer",
+          "Dabeli",
+          "Rogan Josh"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "kn",
+        "query": "ನಿಂಬೆ ಚಿತ್ರಾನ್ನ",
+        "expected": [
+          "Lemon Rice"
+        ],
+        "found": [
+          "Lemon Rice",
+          "Jeera Rice",
+          "Egg Fried Rice",
+          "Schezwan Fried Rice",
+          "Idli Sambar"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "kn+en",
+        "query": "ದಾಲ್ makhani",
+        "expected": [
+          "Dal Makhani"
+        ],
+        "found": [
+          "Dal Makhani",
+          "Butter Chicken",
+          "Paneer Butter Masala",
+          "Aloo Paratha",
+          "Dabeli"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "te",
+        "query": "మసాలా దోస",
+        "expected": [
+          "Masala Dosa",
+          "Mysore Masala Dosa"
+        ],
+        "found": [
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Paneer Butter Masala",
+          "Rasmalai",
+          "Rava Upma"
+        ],
+        "result": {
+          "precision": 0.4,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "te",
+        "query": "ఇడ్లీ సాంబార్",
+        "expected": [
+          "Idli Sambar"
+        ],
+        "found": [
+          "Idli Sambar",
+          "Jeera Rice",
+          "Kadai Paneer",
+          "Dabeli",
+          "Rogan Josh"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "te",
+        "query": "నిమ్మకాయ అన్నం",
+        "expected": [
+          "Lemon Rice"
+        ],
+        "found": [
+          "Lemon Rice",
+          "Jeera Rice",
+          "Egg Fried Rice",
+          "Schezwan Fried Rice",
+          "Idli Sambar"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "te+en",
+        "query": "పనీర్ butter masala",
+        "expected": [
+          "Paneer Butter Masala"
+        ],
+        "found": [
+          "Paneer Butter Masala",
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Butter Chicken",
+          "Kadai Paneer"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "mr",
+        "query": "वडा पाव पाहिजे",
+        "expected": [
+          "Vada Pav"
+        ],
+        "found": [
+          "Vada Pav",
+          "Medu Vada",
+          "Pav Bhaji",
+          "Kung Pao Chicken",
+          "Rava Upma"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "mr",
+        "query": "पाव भाजी दाखवा",
+        "expected": [
+          "Pav Bhaji"
+        ],
+        "found": [
+          "Pav Bhaji",
+          "Vada Pav",
+          "Kung Pao Chicken",
+          "Rava Upma",
+          "Chole Bhature"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "mr",
+        "query": "कोथिंबीर वडी",
+        "expected": [],
+        "found": [],
+        "result": {
+          "supportsAbstention": true
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "mr+en",
+        "query": "कांदे पोहे breakfast",
+        "expected": [],
+        "found": [],
+        "result": {
+          "supportsAbstention": true
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "bn",
+        "query": "মশলা দোসা",
+        "expected": [
+          "Masala Dosa",
+          "Mysore Masala Dosa"
+        ],
+        "found": [
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Paneer Butter Masala",
+          "Rasmalai",
+          "Aloo Paratha"
+        ],
+        "result": {
+          "precision": 0.4,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "bn",
+        "query": "পনির বাটার মসলা",
+        "expected": [
+          "Paneer Butter Masala"
+        ],
+        "found": [
+          "Paneer Butter Masala",
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Kadai Paneer",
+          "Chilli Paneer"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "bn",
+        "query": "ডিম ভাজা ভাত",
+        "expected": [
+          "Egg Fried Rice"
+        ],
+        "found": [
+          "Egg Fried Rice",
+          "Schezwan Fried Rice",
+          "Lemon Rice",
+          "Jeera Rice",
+          "Chilli Paneer"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "bn+en",
+        "query": "দই dessert rasmalai",
+        "expected": [
+          "Rasmalai"
+        ],
+        "found": [
+          "Rasmalai",
+          "Fruit Custard",
+          "Chocolate Brownie",
+          "Jeera Rice",
+          "Idli Sambar"
+        ],
+        "result": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "en",
+        "query": "install printer drivers",
+        "expected": [],
+        "found": [],
+        "result": {
+          "supportsAbstention": true
+        },
+        "backend": "postgresql-pgvector"
+      },
+      {
+        "locale": "en",
+        "query": "no mustard paneer butter masala",
+        "expected": [],
+        "found": [],
+        "result": {
+          "supportsAbstention": true
+        },
+        "backend": "policy"
+      }
+    ]
+  },
+  "recommendations": {
+    "cases": 8,
+    "positive": 7,
+    "negative": 1,
+    "means": {
+      "precision": 0.4571,
+      "recall": 0.4833,
+      "mrr": 0.6905,
+      "ndcg": 0.4936
+    },
+    "correctlyAbstained": 1,
+    "returnedOnPositive": 7,
+    "labelledHitsOnPositive": 6,
+    "distinctReturnedFamilies": 15,
+    "rows": [
+      {
+        "label": "breakfast classics",
+        "input": {
+          "meal": "breakfast"
+        },
+        "expected": [
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Idli Sambar",
+          "Aloo Paratha",
+          "Rava Upma"
+        ],
+        "found": [
+          "Medu Vada",
+          "Masala Dosa",
+          "Aloo Paratha",
+          "Mysore Masala Dosa",
+          "Idli Sambar"
+        ],
+        "diversity": 1,
+        "result": {
+          "precision": 0.8,
+          "recall": 0.8,
+          "mrr": 0.5,
+          "ndcg": 0.6608397947263839
+        }
+      },
+      {
+        "label": "warm rainy lunch",
+        "input": {
+          "meal": "lunch",
+          "weather": "rainy"
+        },
+        "expected": [
+          "Dal Makhani",
+          "Veg Thali",
+          "Millet Khichdi",
+          "Paneer Butter Masala"
+        ],
+        "found": [
+          "Dal Makhani",
+          "Medu Vada",
+          "Aloo Paratha",
+          "Pav Bhaji",
+          "Idli Sambar"
+        ],
+        "diversity": 1,
+        "result": {
+          "precision": 0.2,
+          "recall": 0.25,
+          "mrr": 1,
+          "ndcg": 0.3903800499921017
+        }
+      },
+      {
+        "label": "vegetarian celebration",
+        "input": {
+          "occasion": "celebration"
+        },
+        "expected": [
+          "Veg Dum Biryani",
+          "Paneer Biryani",
+          "Gulab Jamun",
+          "Rasmalai",
+          "Chocolate Brownie"
+        ],
+        "found": [
+          "Rasmalai",
+          "Gulab Jamun",
+          "Paneer Butter Masala",
+          "Dal Makhani",
+          "Dabeli"
+        ],
+        "diversity": 1,
+        "result": {
+          "precision": 0.4,
+          "recall": 0.4,
+          "mrr": 1,
+          "ndcg": 0.5531464700081437
+        }
+      },
+      {
+        "label": "quick vegetarian snack",
+        "input": {
+          "meal": "snack",
+          "occasion": "quick_bite"
+        },
+        "expected": [
+          "Vada Pav",
+          "Bhel Puri",
+          "Dabeli",
+          "Pani Puri",
+          "Sprouts Chaat"
+        ],
+        "found": [
+          "Dabeli",
+          "Medu Vada",
+          "Pav Bhaji",
+          "Bhel Puri",
+          "Pani Puri"
+        ],
+        "diversity": 1,
+        "result": {
+          "precision": 0.6,
+          "recall": 0.6,
+          "mrr": 1,
+          "ndcg": 0.6164336326286644
+        }
+      },
+      {
+        "label": "hot weather dairy exclusion",
+        "input": {
+          "weather": "hot"
+        },
+        "expected": [
+          "Sprouts Chaat",
+          "Quinoa Salad"
+        ],
+        "found": [
+          "Dabeli",
+          "Medu Vada",
+          "Chole Bhature",
+          "Masala Dosa",
+          "Mysore Masala Dosa"
+        ],
+        "diversity": 1,
+        "result": {
+          "precision": 0,
+          "recall": 0,
+          "mrr": 0,
+          "ndcg": 0
+        }
+      },
+      {
+        "label": "strict low budget",
+        "input": {
+          "budget": 1
+        },
+        "expected": [],
+        "found": [],
+        "diversity": null,
+        "result": {
+          "supportsAbstention": true
+        }
+      },
+      {
+        "label": "large household budget",
+        "input": {
+          "budget": 850,
+          "portions": 3,
+          "meal": "dinner"
+        },
+        "expected": [
+          "Dal Makhani",
+          "Veg Dum Biryani",
+          "Veg Thali"
+        ],
+        "found": [
+          "Paneer Butter Masala",
+          "Dabeli",
+          "Dal Makhani",
+          "Rasmalai",
+          "Masala Dosa"
+        ],
+        "diversity": 1,
+        "result": {
+          "precision": 0.2,
+          "recall": 0.3333333333333333,
+          "mrr": 0.3333333333333333,
+          "ndcg": 0.23463936301137822
+        }
+      },
+      {
+        "label": "specific cuisine during cold start",
+        "input": {
+          "cuisine": "South Indian",
+          "meal": "breakfast"
+        },
+        "expected": [
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Idli Sambar",
+          "Rava Upma",
+          "Medu Vada"
+        ],
+        "found": [
+          "Medu Vada",
+          "Masala Dosa",
+          "Mysore Masala Dosa",
+          "Idli Sambar",
+          "Rava Upma"
+        ],
+        "diversity": 1,
+        "result": {
+          "precision": 1,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        }
+      }
+    ]
+  },
+  "cityChecks": [
+    {
+      "city": "Mumbai",
+      "query": "मेरे लिए वेज थाली",
+      "expected": "Veg Thali",
+      "found": [
+        "Veg Thali",
+        "Veg Hakka Noodles",
+        "Veg Dum Biryani",
+        "Veg Manchurian",
+        "Medu Vada"
+      ],
+      "passed": true
+    },
+    {
+      "city": "Mumbai",
+      "query": "dried rice and lentils cooked together",
+      "expected": "Millet Khichdi",
+      "found": [
+        "Millet Khichdi",
+        "Idli Sambar",
+        "Lemon Rice",
+        "Schezwan Fried Rice",
+        "Egg Fried Rice"
+      ],
+      "passed": true
+    },
+    {
+      "city": "Chennai",
+      "query": "मेरे लिए वेज थाली",
+      "expected": "Veg Thali",
+      "found": [
+        "Veg Thali",
+        "Veg Hakka Noodles",
+        "Veg Dum Biryani",
+        "Veg Manchurian",
+        "Medu Vada"
+      ],
+      "passed": true
+    },
+    {
+      "city": "Chennai",
+      "query": "dried rice and lentils cooked together",
+      "expected": "Millet Khichdi",
+      "found": [
+        "Millet Khichdi",
+        "Idli Sambar",
+        "Lemon Rice",
+        "Schezwan Fried Rice",
+        "Egg Fried Rice"
+      ],
+      "passed": true
+    }
+  ]
+}
