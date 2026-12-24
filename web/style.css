@@ -1350,7 +1350,22 @@ h1 {
 
 .control-views {
   margin-left: 0;
+}
+
+.control-room .row,
+.graph-search {
   flex-wrap: wrap;
+}
+
+.control-room fieldset,
+.graph-search > label {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.control-room :is(input, select, textarea),
+.graph-search :is(input, select) {
+  max-inline-size: 100%;
 }
 
 .request-trace-log {

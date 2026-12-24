@@ -34,7 +34,7 @@ export default function KnowledgeGraph({ renderDish }: { renderDish?: (dish: Ite
   return (
     <section className="stack" aria-label="Knowledge graph explorer">
       <form
-        className="row"
+        className="row graph-search"
         onSubmit={(event) => {
           event.preventDefault()
           void traverse()

@@ -154,7 +154,7 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
     ) ?? []
   const current = data?.workflows.find((flow) => flow.id === selected)
   return (
-    <section className="stack">
+    <section className="stack control-room">
       {error && <p role="alert">{error}</p>}
       <nav className="row control-views" aria-label="Control Room views">
         {(Object.keys(views) as (keyof typeof views)[]).map((p) => (

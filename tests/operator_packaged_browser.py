@@ -77,6 +77,25 @@ with sync_playwright() as pw:
     submission = page.get_by_role("textbox", name="Structured catalogue submission (JSON)")
     expect(submission).to_be_visible()
     room = page.get_by_role("dialog", name="Genie Control Room")
+    for width in (360, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        nav = room.get_by_role("navigation", name="Control Room views")
+        for view in (
+            "Policy decisions", "Experiments", "Model registry", "Retrieval explorer",
+            "Knowledge graph", "My memory", "Evaluation centre", "Storage and recovery",
+            "Workflows",
+        ):
+            button = nav.get_by_role("button", name=view, exact=True)
+            button.focus()
+            page.keyboard.press("Enter")
+            expect(button).to_have_attribute("aria-pressed", "true")
+            if view == "Knowledge graph":
+                graph = room.get_by_role("region", name="Knowledge graph explorer")
+                graph.get_by_label("Graph search").fill("D0001")
+                graph.get_by_role("button", name="Search graph", exact=True).click()
+                expect(graph.get_by_role("status")).to_contain_text("relationships")
+            page.evaluate("() => new Promise(requestAnimationFrame)")
+            assert room.evaluate("view => view.scrollWidth <= view.clientWidth + 1"), (width, view)
     assert room.evaluate("view => view.scrollWidth <= view.clientWidth + 1")
     page.get_by_text("Recent service requests", exact=True).click()
     evidence = page.get_by_role("region", name="Service request evidence")
