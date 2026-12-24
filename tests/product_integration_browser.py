@@ -1,5 +1,6 @@
 """Exercise graph traversal and OCR transcription review on a disposable local storefront."""
 import os
+import tempfile
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
@@ -39,7 +40,35 @@ with sync_playwright() as pw:
         expect(scan.get_by_role("status").filter(has_text="Transcription review saved")).to_be_visible()
         scan.get_by_role("button", name="Delete saved scan").click()
         expect(scan.get_by_text("No saved scans.", exact=True)).to_be_visible()
+        with tempfile.TemporaryDirectory() as directory:
+            menu = Path(directory) / "menu.pdf"
+            source = browser.new_page()
+            source.set_content("""
+              <style>body{font:26px Arial;margin:46px} article:first-of-type{break-after:page}
+              .columns{display:grid;grid-template-columns:1fr 1fr;gap:65px} p{margin:16px 0}</style>
+              <article><div class="columns"><section><h3>Breakfast:</h3>
+              <p>Masala Dosa INR 120</p><p>Idli Sambar INR 90</p></section>
+              <section><h3>Bowls:</h3><p>Quinoa Salad USD 9.50</p>
+              <p>Paneer Tikka Salad INR 230</p></section></div></article>
+              <article><h3>Dinner:</h3><p>Dal Makhani INR 220</p><p>Veg Thali INR 260</p></article>
+            """)
+            source.pdf(path=str(menu), format="A4")
+            source.close()
+            dialog.locator('input[type="file"]').set_input_files(str(menu))
+            with page.expect_response(lambda response: "/discovery/menu/document" in response.url, timeout=60000) as upload:
+                dialog.get_by_role("button", name="Find dishes", exact=True).click()
+            result = upload.value.json()
+            assert upload.value.ok, result
+            assert len(result["menu"]["pages"]) == 2, result
+            entries = result["menu"]["entries"]
+            assert any(row["regions"][0]["page"] == 2 for row in entries), entries
+            assert any(row["regions"][0]["column"] == 2 for row in entries), entries
+            expect(scan.get_by_role("button", name="Save transcription review")).to_be_visible()
+            scan.get_by_text("Original OCR text and scan checksum", exact=True).click()
+            expect(scan.get_by_text("Page 2", exact=False).first).to_be_visible()
+            scan.get_by_role("button", name="Delete saved scan").click()
+            expect(scan.get_by_text("No saved scans.", exact=True)).to_be_visible()
         assert not errors, errors
-        print("PASS browser graph traversal and private OCR review/save/delete")
+        print("PASS browser graph traversal and private OCR review, multi-column PDF, page provenance and deletion")
     finally:
         browser.close()

@@ -46,7 +46,7 @@ import {
   Photo,
   RestaurantRow,
 } from './cards'
-import { Bench, Login, FilterForm, Preferences } from './panels'
+import { Bench, Login, FilterForm, Preferences, RecoverySettings } from './panels'
 import type { Profile, Filters, Restaurant } from '../server/schema.ts'
 import type { Cart, Order } from '../server/commerce.ts'
 import type { Item } from '../server/catalogue.ts'
@@ -57,7 +57,7 @@ import Control from './Control'
 import Planning, { type PlanningTab } from './Planning'
 import Operations from './Operations'
 import Memory from './Memory'
-import { recordVoice, transcribeAudio, voicePlayer, type Language } from './voice'
+import { recordVoice, streamVoice, transcribeAudio, voicePlayer, type Language } from './voice'
 type Panel =
   | 'tools'
   | 'discover'
@@ -122,6 +122,7 @@ function App() {
     platform: false,
     restaurants: [],
   })
+  const [controlFlow, setControlFlow] = useState<string>()
   const [initialDish, setInitialDish] = useState<string>()
   const [planningTab, setPlanningTab] = useState<PlanningTab>('Meal plans')
   const [lang, setLang] = useState<Language>('en-IN')
@@ -157,6 +158,7 @@ function App() {
   const [value, setValue] = useState(''),
     [msg, setMsg] = useState(''),
     [speaking, speak] = useState(false),
+    [voicePartial, setVoicePartial] = useState(''),
     [voiceStage, setVoiceStage] = useState<'permission' | 'recording' | 'transcribing'>()
   const end = useRef<HTMLDivElement>(null),
     rail = useRef<HTMLDivElement>(null),
@@ -418,6 +420,7 @@ function App() {
     voiceRequest.current = undefined
     recorder.current = undefined
     setVoiceStage(undefined)
+    setVoicePartial('')
   }
   function discardVoice() {
     const controller = voiceRequest.current
@@ -452,14 +455,30 @@ function App() {
     const controller = startVoice()
     setVoiceStage('permission')
     try {
-      const finish = await recordVoice(
-        (audio) => void transcribeClip(audio, controller, lang),
-        (e) => {
-          notify(e)
-          clearVoice(controller)
-        },
-        controller.signal,
-      )
+      const failed = (error: unknown) => {
+        if (!controller.signal.aborted) notify(error)
+        clearVoice(controller)
+      }
+      const finish =
+        'AudioWorkletNode' in window
+          ? await streamVoice(
+              lang,
+              {
+                partial: setVoicePartial,
+                processing: () => setVoiceStage('transcribing'),
+                complete: (text) => {
+                  if (!controller.signal.aborted) setValue(text)
+                  clearVoice(controller)
+                },
+                failed,
+              },
+              controller.signal,
+            )
+          : await recordVoice(
+              (audio) => void transcribeClip(audio, controller, lang),
+              failed,
+              controller.signal,
+            )
       if (!controller.signal.aborted) {
         recorder.current = finish
         setVoiceStage('recording')
@@ -490,10 +509,15 @@ function App() {
                 ? 'Ask Genie a follow-up…'
                 : 'Ask Genie for a dish or cuisine…'
         }
-        value={value}
+        value={voicePartial || value}
         onChange={(e) => setValue(e.target.value)}
         maxLength={600}
       />
+      {voicePartial && (
+        <span role="status" className="voicePreview">
+          Live draft: {voicePartial}
+        </span>
+      )}
       {voiceStage && (
         <button
           type="button"
@@ -739,16 +763,42 @@ function App() {
           {toolLog(r.trace)}
         </div>
         <p>{r.text}</p>
-        {r.planningTab && (
+        {(r.planningTabs ?? (r.planningTab ? [r.planningTab] : [])).map((tab) => (
           <button
+            key={tab}
             className="outline"
             onClick={() => {
-              setPlanningTab(r.planningTab!)
+              setPlanningTab(tab)
               show('planning')
             }}
           >
-            Open {r.planningTab}
+            Open {tab}
           </button>
+        ))}
+        {access.platform && r.flow_id && (
+          <button
+            className="link"
+            onClick={() => {
+              setControlFlow(r.flow_id)
+              show('control')
+            }}
+          >
+            Inspect this workflow
+          </button>
+        )}
+        {!!r.tasks?.length && (
+          <details className="trace">
+            <summary>Tasks in this reply</summary>
+            <ol>
+              {r.tasks.map((task) => (
+                <li key={task.id}>
+                  {task.specialist === 'planning-read' ? 'Planning history' : 'Genie'} ·{' '}
+                  {task.status}
+                  {task.dependsOn && ' · after task ' + task.dependsOn}
+                </li>
+              ))}
+            </ol>
+          </details>
         )}
         {r.restaurants?.map((x) => (
           <RestaurantRow key={x.id} r={x} open={openMenu} />
@@ -893,6 +943,7 @@ function App() {
                   onChange={(e) => setLang(e.target.value as Language)}
                 >
                   <option value="en-IN">English</option>
+                  <option value="auto">Detect language</option>
                   <option value="hi-IN">Hindi / Hinglish</option>
                 </select>
                 {
@@ -1147,19 +1198,24 @@ function App() {
             <Recommendations initialDish={initialDish} renderDish={card} />
           )}
           {panel === 'simulation' && access.platform && <Simulation />}
-          {panel === 'control' && access.platform && <Control />}
+          {panel === 'control' && access.platform && (
+            <Control flowId={controlFlow} openTwin={() => show('simulation')} />
+          )}
           {panel === 'operations' && <Operations restaurants={access.restaurants} />}
           {panel === 'memory' && <Memory />}
           {panel === 'bench' && <Bench operator={access.platform} />}
           {panel === 'login' && <Login profile={profile} error={notify} />}
           {panel === 'profile' && (
-            <Preferences
-              openMemory={() => show('memory')}
-              member={member}
-              login={() => show('login')}
-              profile={profile}
-              save={save}
-            />
+            <div className="stack">
+              <Preferences
+                openMemory={() => show('memory')}
+                member={member}
+                login={() => show('login')}
+                profile={profile}
+                save={save}
+              />
+              {member && <RecoverySettings error={notify} />}
+            </div>
           )}
           {panel === 'filters' && (
             <FilterForm

@@ -162,3 +162,75 @@ test('restaurant can adjust simulated delays and reject an unaccepted ticket wit
   assert.equal(board.summary.revenue, 0)
   assert.ok(board.audit.some((a: { action: string }) => a.action === 'order rejected'))
 })
+
+test('composed events overlap deterministically, block stale consent and recover over the real transport', async () => {
+  const operator = evaluation(shopper).token
+  run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + operator).uid)
+  const events = [
+    { id: 'outage', kind: 'outage', tick: 1, duration: 3, priority: 9, amount: 0 },
+    {
+      id: 'repricing',
+      kind: 'price',
+      tick: 1,
+      duration: 4,
+      priority: 5,
+      amount: 20,
+      after: 'outage',
+    },
+    { id: 'priceOverride', kind: 'price', tick: 2, duration: 1, priority: 7, amount: 30 },
+    { id: 'shortage', kind: 'demand', tick: 2, duration: 4, priority: 3, amount: 2 },
+    { id: 'jitter', kind: 'intermittent', tick: 4, duration: 3, priority: 2, amount: 0 },
+  ]
+  const payload = { scenario: 'composed', seed: 81, shopper, events }
+  const invalid = await api('simulation/runs', operator, {
+    ...payload,
+    events: [{ ...events[0], after: 'future' }],
+  })
+  assert.equal(invalid.status, 400)
+  const saved = await api('simulation/scenarios', operator, { name: 'Blackout', inputs: payload })
+  assert.equal(saved.status, 201)
+  const scenario = await saved.json()
+  assert.deepEqual(scenario.inputs.events, events)
+  assert.equal((await api('simulation/scenarios', user)).status, 403)
+  assert.equal(
+    (await api('simulation/scenarios/' + scenario.id, staff, undefined, 'DELETE')).status,
+    404,
+  )
+  const response = await api('simulation/runs', operator, scenario.inputs)
+  assert.equal(response.status, 201, response.status === 201 ? undefined : await response.text())
+  const original = (await response.json()) as SimulationReport
+  const result = original.results[0]
+  assert.ok(result.passed, JSON.stringify(result.trace))
+  assert.equal(result.receipts, 1)
+  assert.deepEqual(
+    result.trace
+      .filter((line) => line.operation === 'MCP initialization')
+      .map((line) => [line.tick, line.decision]),
+    [
+      [1, 'offline'],
+      [2, 'offline'],
+      [3, 'offline'],
+      [4, 'offline'],
+      [5, 'online'],
+      [6, 'offline'],
+      [7, 'online'],
+    ],
+  )
+  assert.match(
+    result.trace.find((line) => line.operation === 'Timeline applied' && line.tick === 2)!.evidence,
+    /0 units/,
+  )
+  const blocked = result.trace.find((line) => line.operation === 'Original confirmation')
+  assert.equal(blocked?.decision, 'blocked')
+  assert.deepEqual(blocked?.eventIds, ['outage', 'repricing'])
+  const replayPath = 'simulation/runs/' + original.id + '/replay'
+  const unrelatedOperator = evaluation(shopper).token
+  run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + unrelatedOperator).uid)
+  assert.equal((await api(replayPath, unrelatedOperator, {})).status, 404)
+  const replayResponse = await api(replayPath, operator, {})
+  assert.equal(replayResponse.status, 201)
+  const replay = (await replayResponse.json()) as SimulationReport
+  assert.equal(replay.replayOf, original.id)
+  assert.deepEqual(replay.results, original.results)
+  assert.equal(one<{ n: number }>('SELECT COUNT(*) n FROM orders')!.n, 0)
+})

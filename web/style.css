@@ -258,6 +258,13 @@ h1 {
   position: relative;
   z-index: 1;
 }
+.voicePreview {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .composer:focus-within {
   border-color: #ff8e5e;
 }

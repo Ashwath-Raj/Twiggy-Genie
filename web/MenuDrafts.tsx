@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import type { OCRMenu } from '../server/menu-drafts.ts'
 import { api } from './api'
+import { MenuPricePublish } from './MenuPricePublish'
 
-type Row = Pick<OCRMenu['entries'][number], 'name' | 'section' | 'price' | 'currency'>
+type Row = Pick<
+  OCRMenu['entries'][number],
+  'name' | 'section' | 'price' | 'currency' | 'description' | 'sourceIndex'
+>
 type Draft = {
   id: string
   revision: number
@@ -31,12 +35,16 @@ export default function MenuDrafts({ latest }: { latest?: string }) {
         setDraft(record)
         setRows(
           record.review ??
-            record.original.entries.map(({ name, section, price, currency }) => ({
-              name,
-              section,
-              price,
-              currency,
-            })),
+            record.original.entries.map(
+              ({ name, section, price, currency, description }, sourceIndex) => ({
+                name,
+                section,
+                price,
+                currency,
+                description,
+                sourceIndex,
+              }),
+            ),
         )
       }
     } catch (error) {
@@ -102,79 +110,131 @@ export default function MenuDrafts({ latest }: { latest?: string }) {
         <>
           <details>
             <summary>Original OCR text and scan checksum</summary>
-            <pre>{draft.original.text}</pre>
+            {draft.original.pages ? (
+              draft.original.pages.map((page) => (
+                <details key={page.page}>
+                  <summary>
+                    Page {page.page} · {page.confidence}% OCR confidence
+                  </summary>
+                  <pre>{page.text}</pre>
+                </details>
+              ))
+            ) : (
+              <pre>{draft.original.text}</pre>
+            )}
             <p>OCR confidence {draft.original.source.confidence}%</p>
             <code>{draft.original.source.checksum}</code>
           </details>
+          {!!draft.original.unmatched.length && (
+            <details>
+              <summary>Unmatched text for review</summary>
+              <ul>
+                {draft.original.unmatched.map(({ text, region }, i) => (
+                  <li key={i}>
+                    {region && 'Page ' + region.page + ' · Column ' + region.column + ' · '}
+                    {text}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {draft.original.limited && (
+            <p role="status">Only the first 100 entries are available in this draft.</p>
+          )}
           <p>
-            Review the transcription and any printed prices. Saved scans do not publish menu, recipe
-            or allergen facts.
+            Review the transcription and printed prices. Restaurant operators can publish reviewed
+            INR prices to matching catalogue dishes.
           </p>
           <form className="stack" onSubmit={save}>
-            {rows.map((row, i) => (
-              <fieldset key={i}>
-                <legend>{'Menu row ' + (i + 1)}</legend>
-                <div className="row">
+            {rows.map((row, i) => {
+              const source =
+                row.sourceIndex === undefined ? undefined : draft.original.entries[row.sourceIndex]
+              return (
+                <fieldset key={i}>
+                  <legend>{'Menu row ' + (i + 1)}</legend>
+                  {source?.regions?.map((region, index) => (
+                    <small key={index}>
+                      Page {region.page} · Column {region.column} · {region.raw}{' '}
+                    </small>
+                  ))}
+                  {source?.confidence && (
+                    <p>
+                      Name {source.confidence.name}% · Price {source.confidence.price}%
+                      {source.confidence.description !== undefined &&
+                        ' · Description ' + source.confidence.description + '%'}
+                      {source.reviewRequired && ' · Verify transcription'}
+                    </p>
+                  )}
+                  <div className="row">
+                    <label>
+                      Dish name{' '}
+                      <input
+                        required
+                        maxLength={150}
+                        value={row.name}
+                        onChange={(e) => change(i, { name: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Section{' '}
+                      <input
+                        maxLength={80}
+                        value={row.section}
+                        onChange={(e) => change(i, { section: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Printed price{' '}
+                      <input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        max={100000}
+                        value={row.price ?? ''}
+                        onChange={(e) =>
+                          change(
+                            i,
+                            e.target.value
+                              ? { price: Number(e.target.value) }
+                              : { price: null, currency: null },
+                          )
+                        }
+                      />
+                    </label>
+                    <label>
+                      Currency
+                      <select
+                        value={row.currency ?? ''}
+                        disabled={row.price === null}
+                        onChange={(e) =>
+                          change(i, { currency: (e.target.value || null) as Row['currency'] })
+                        }
+                      >
+                        <option value="">Unspecified</option>
+                        {['INR', 'USD', 'EUR', 'GBP'].map((c) => (
+                          <option key={c}>{c}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
                   <label>
-                    Dish name{' '}
-                    <input
-                      required
-                      maxLength={150}
-                      value={row.name}
-                      onChange={(e) => change(i, { name: e.target.value })}
+                    Printed description
+                    <textarea
+                      maxLength={500}
+                      value={row.description ?? ''}
+                      onChange={(e) => change(i, { description: e.target.value })}
                     />
                   </label>
-                  <label>
-                    Section{' '}
-                    <input
-                      maxLength={80}
-                      value={row.section}
-                      onChange={(e) => change(i, { section: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    Printed price{' '}
-                    <input
-                      type="number"
-                      step="0.01"
-                      min={0}
-                      max={100000}
-                      value={row.price ?? ''}
-                      onChange={(e) =>
-                        change(
-                          i,
-                          e.target.value
-                            ? { price: Number(e.target.value) }
-                            : { price: null, currency: null },
-                        )
-                      }
-                    />
-                  </label>
-                  <label>
-                    Currency
-                    <select
-                      value={row.currency ?? ''}
-                      disabled={row.price === null}
-                      onChange={(e) =>
-                        change(i, { currency: (e.target.value || null) as Row['currency'] })
-                      }
-                    >
-                      <option value="">Unspecified</option>
-                      {['INR', 'USD', 'EUR', 'GBP'].map((c) => (
-                        <option key={c}>{c}</option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => setRows((current) => current.filter((_, k) => k !== i))}
-                >
-                  Remove row
-                </button>
-              </fieldset>
-            ))}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => setRows((current) => current.filter((_, k) => k !== i))}
+                  >
+                    Remove row
+                  </button>
+                </fieldset>
+              )
+            })}
             <div className="row">
               <button
                 type="button"
@@ -187,6 +247,14 @@ export default function MenuDrafts({ latest }: { latest?: string }) {
               <button disabled={busy || !rows.length}>Save transcription review</button>
             </div>
           </form>
+          {draft.review && (
+            <MenuPricePublish
+              key={draft.id + ':' + draft.revision}
+              draft={draft.id}
+              revision={draft.revision}
+              rows={draft.review}
+            />
+          )}
           <button
             type="button"
             className="link"

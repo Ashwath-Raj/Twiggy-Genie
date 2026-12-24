@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import type { Item } from '../server/catalogue.ts'
-import type { generatePlan } from '../server/planning.ts'
+import type { generatePlan, spending } from '../server/planning.ts'
 import type { sharedGroup, sharedGroups } from '../server/groups.ts'
 import type { Order, Cart } from '../server/commerce.ts'
 import type { Restaurant } from '../server/schema.ts'
@@ -57,12 +57,19 @@ type ScheduleDish = {
   date?: string
   meal?: string
   source?: 'cart' | 'receipt'
+  plan?: { id: string; index: number; quantity: number }
 }
 function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done: () => void }) {
   const initial =
     (dish.date ?? today()) +
     'T' +
-    (dish.meal === 'Breakfast' ? '08:00' : dish.meal === 'Lunch' ? '12:30' : '19:00')
+    (dish.meal === 'Breakfast'
+      ? '08:00'
+      : dish.meal === 'Lunch'
+        ? '12:30'
+        : dish.meal === 'Snack'
+          ? '16:00'
+          : '19:00')
   return (
     <form
       className="stack"
@@ -75,7 +82,9 @@ function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done
               ? { source: 'cart' }
               : dish.source === 'receipt'
                 ? { source: 'receipt', order_id: dish.id }
-                : { dish_id: dish.id, quantity: Number(f.get('quantity')) }),
+                : dish.plan
+                  ? { source: 'plan', plan_id: dish.plan.id, index: dish.plan.index }
+                  : { dish_id: dish.id, quantity: Number(f.get('quantity')) }),
             due: Date.parse(read(f, 'due') + ':00+05:30'),
             repeat: read(f, 'repeat'),
           })
@@ -83,7 +92,10 @@ function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done
         })
       }}
     >
-      <h4>Schedule a draft for {dish.name}</h4>
+      <h4>
+        Schedule a draft for {dish.name}
+        {dish.plan && ' × ' + dish.plan.quantity}
+      </h4>
       <label>
         Draft name
         <input required maxLength={90} name="label" defaultValue={dish.name} />
@@ -93,7 +105,7 @@ function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done
         <input required type="datetime-local" name="due" defaultValue={initial} />
       </label>
       <div className="row">
-        {!dish.source && (
+        {!dish.source && !dish.plan && (
           <label>
             Quantity
             <input type="number" name="quantity" min={1} max={100} defaultValue={1} required />
@@ -139,6 +151,11 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
               days: Number(f.get('days')),
               meals: f.getAll('meals'),
               budget: Number(f.get('budget')),
+              constraints: {
+                portions: Number(f.get('portions')),
+                maxPrep: read(f, 'maxPrep') ? Number(f.get('maxPrep')) : undefined,
+                maxRepeats: read(f, 'maxRepeats') ? Number(f.get('maxRepeats')) : undefined,
+              },
             })
             select(p.id)
             setSwap(undefined)
@@ -159,8 +176,11 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
           <label>
             Duration
             <select name="days">
-              <option value="1">One day</option>
-              <option value="7">One week</option>
+              {Array.from({ length: 14 }, (_, index) => index + 1).map((days) => (
+                <option key={days} value={days}>
+                  {days} {days === 1 ? 'day' : 'days'}
+                </option>
+              ))}
             </select>
           </label>
         </div>
@@ -168,9 +188,23 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
           Total plan budget (₹)
           <input name="budget" type="number" min={1} max={1000000} defaultValue={1500} required />
         </label>
+        <div className="row">
+          <label>
+            Portions per meal
+            <input name="portions" type="number" min={1} max={100} defaultValue={1} required />
+          </label>
+          <label>
+            Max preparation (minutes)
+            <input name="maxPrep" type="number" min={1} max={240} placeholder="Any" />
+          </label>
+          <label>
+            Max repeats per dish family
+            <input name="maxRepeats" type="number" min={1} max={56} placeholder="Any" />
+          </label>
+        </div>
         <fieldset>
           <legend>Meals each day</legend>
-          {['Breakfast', 'Lunch', 'Dinner'].map((s) => (
+          {['Breakfast', 'Lunch', 'Snack', 'Dinner'].map((s) => (
             <label key={s}>
               <input type="checkbox" name="meals" value={s} defaultChecked={s === 'Lunch'} />
               {s}
@@ -202,16 +236,22 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
             <>
               <h3>{plan.name}</h3>
               <p>
-                {money(plan.total)} of {money(plan.budget)} · {money(plan.perMeal)} allocated per
+                {money(plan.total)} of {money(plan.budget)} · {plan.constraints?.portions ?? 1} per
                 meal
               </p>
+              {plan.minimum !== undefined && (
+                <small>
+                  The least expensive plan at creation was {money(plan.minimum)}. This plan uses the
+                  available budget to improve variety, meal fit and your preferences.
+                </small>
+              )}
               {plan.slots.map((s, i) => (
                 <section key={plan.id + i} className="stack">
                   <small>
                     {s.date} · {s.meal}
                   </small>
                   <strong>
-                    {s.dish.name} · {money(s.dish.price)}
+                    {s.dish.name} × {s.quantity} · {money(s.cost)}
                   </strong>
                   <span>
                     {s.dish.restaurant} · {s.dish.cuisine}
@@ -230,6 +270,7 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
                           name: s.dish.name,
                           date: s.date,
                           meal: s.meal,
+                          plan: { id: plan.id, index: i, quantity: s.quantity },
                         })
                         setSwap(undefined)
                       }}
@@ -270,7 +311,7 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
                           <select name="dish">
                             {choices.map((d) => (
                               <option key={d.id} value={d.id}>
-                                {d.name} · {d.restaurant} · {money(d.price)}
+                                {d.name} · {d.restaurant} · {money(d.price * s.quantity)}
                               </option>
                             ))}
                           </select>
@@ -278,7 +319,7 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
                         <button className="outline">Replace meal</button>
                       </form>
                     ) : (
-                      <small>No alternatives fit the remaining plan budget.</small>
+                      <small>No alternatives fit the current schedule and plan limits.</small>
                     ))}
                   {schedule?.id === s.dish.id &&
                     schedule?.date === s.date &&
@@ -801,32 +842,13 @@ function Groups({ run, report, version, onCartReady }: SectionProps) {
     </div>
   )
 }
-type Spend = {
-  period: string
-  start: string
-  end: string
-  total: number
-  previous: number
-  change: number
-  forecast: number
-  personalTotal: number
-  personalForecast: number
-  target: number | null
-  remaining: number | null
-  forecastOver: number | null
-  orders: number
-  average: number
-  restaurants: { name: string; amount: number }[]
-  cuisines: { name: string; amount: number }[]
-  meals: { order: string; date: string; restaurant: string; total: number; perItem: number }[]
-  allocations: { order_id: string; created: number; amount: number }[]
-  contributionTotal: number
-}
+type Spend = ReturnType<typeof spending>
 function Spending({ run, report, version }: SectionProps) {
   const [period, setPeriod] = useState('week'),
-    [date, setDate] = useState(today())
+    [date, setDate] = useState(today()),
+    [extra, setExtra] = useState(0)
   const s = useLoad<Spend>(
-    date ? 'spending?period=' + period + '&date=' + date : '',
+    date ? 'spending?period=' + period + '&date=' + date + '&extra=' + extra : '',
     report,
     version,
   )
@@ -837,6 +859,7 @@ function Spending({ run, report, version }: SectionProps) {
         <label>
           Period
           <select aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <option value="day">Daily</option>
             <option value="week">Weekly</option>
             <option value="month">Monthly</option>
           </select>
@@ -858,8 +881,8 @@ function Spending({ run, report, version }: SectionProps) {
           <section className="stack">
             <h4>Personal spending target</h4>
             <p>
-              Personal share {money(s.personalTotal)} · Projected at current pace{' '}
-              {money(s.personalForecast)}
+              Observed personal spending {money(s.personalTotal)} · {money(s.previousPersonal)} in
+              the preceding {s.period}
             </p>
             {s.remaining !== null && (
               <strong>
@@ -868,7 +891,7 @@ function Spending({ run, report, version }: SectionProps) {
                   : money(s.remaining) + ' left in target'}
               </strong>
             )}
-            {!!s.forecastOver && (
+            {s.projection.method === 'weekday_history' && !!s.forecastOver && (
               <small>Projected to go {money(s.forecastOver)} over target.</small>
             )}
             <form
@@ -887,7 +910,7 @@ function Spending({ run, report, version }: SectionProps) {
               }}
             >
               <label>
-                {period === 'week' ? 'Weekly' : 'Monthly'} target (₹)
+                {period === 'day' ? 'Daily' : period === 'week' ? 'Weekly' : 'Monthly'} target (₹)
                 <input
                   name="target"
                   type="number"
@@ -899,6 +922,60 @@ function Spending({ run, report, version }: SectionProps) {
               <button className="outline">Save spending target</button>
               <small>Clear the amount to remove your target.</small>
             </form>
+          </section>
+          <section className="stack">
+            <h4>Forecast and planned meals</h4>
+            {s.projection.method === 'weekday_history' ? (
+              <>
+                <strong>{money(s.projection.point)} projected</strong>
+                <p>
+                  Historical range {money(s.projection.lower)}–{money(s.projection.upper)} from{' '}
+                  {s.projection.samples} comparable periods. The estimate uses the median and the
+                  range uses the 10th and 90th percentiles of past spending.
+                </p>
+              </>
+            ) : s.projection.method === 'closed_period' ? (
+              <p>This period is complete. Personal spending was {money(s.personalTotal)}.</p>
+            ) : (
+              <p>
+                Insufficient history for a forecast. Observed spending so far is{' '}
+                {money(s.personalTotal)}.
+              </p>
+            )}
+            <p>
+              {money(s.planned.total)} across {s.planned.slots - s.planned.unavailable} upcoming
+              meal slots.{' '}
+              {s.planned.unavailable > 0 && s.planned.unavailable + ' slots need review.'} Saved
+              plans can overlap and remain separate from the forecast.
+            </p>
+            <form
+              className="row"
+              onSubmit={(event) => setExtra(Number(formValues(event).get('extra')))}
+            >
+              <label>
+                Additional spending scenario (₹)
+                <input
+                  name="extra"
+                  type="number"
+                  min={0}
+                  max={1000000}
+                  defaultValue={extra}
+                  required
+                />
+              </label>
+              <button className="outline">Compare scenario</button>
+            </form>
+            {s.scenario.extra > 0 && (
+              <p role="status">
+                With {money(s.scenario.extra)} added,{' '}
+                {s.projection.method === 'insufficient_history' && 'at least '}
+                {money(s.scenario.total)}
+                {s.scenario.vsTarget !== null &&
+                  (s.scenario.vsTarget < 0
+                    ? ' · ' + money(-s.scenario.vsTarget) + ' over target'
+                    : ' · ' + money(s.scenario.vsTarget) + ' below target')}
+              </p>
+            )}
           </section>
           {[
             ['By restaurant', s.restaurants],

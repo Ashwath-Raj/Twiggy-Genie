@@ -22,7 +22,7 @@ LABEL org.opencontainers.image.revision="${BUILD_REVISION}"
 ENV BUILD_REVISION="${BUILD_REVISION}"
 ENV NODE_ENV=production PORT=3000 DB_PATH=/data/twiggy.sqlite
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng poppler-utils && rm -rf /var/lib/apt/lists/*
 RUN mkdir /data && chown node:node /data
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/server ./server

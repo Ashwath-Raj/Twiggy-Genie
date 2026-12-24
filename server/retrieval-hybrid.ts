@@ -28,6 +28,9 @@ const vectorLiteral = (v: number[]) => JSON.stringify(v)
 const documentsFor = (families: string[]) =>
   families.map((family) => ({ family, text: family + '. ' + description(family) }))
 
+export function rebuildCatalogueIndex() {
+  return foodIndex.rebuild(documentsFor(knownFamilies()))
+}
 export function refreshCatalogueIndex() {
   return foodIndex.ready(documentsFor(knownFamilies()))
 }

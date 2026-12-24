@@ -122,3 +122,28 @@ test('one controlled MCP read outage is recovered and reported separately from t
     ),
   )
 })
+
+test('configured benchmark runs persist fixture inputs and replay lineage through the same journal', async () => {
+  const input = {
+    name: 'Safety sample',
+    cases: [1, 5],
+    minimumPassPercent: 100,
+    profile: 'catalogue',
+  }
+  const launched = await json('bench/suites/run', operator, input)
+  assert.equal(launched.status, 201)
+  const { id, context } = launched.body
+  assert.equal(context.passed, false)
+  assert.deepEqual(
+    context.fixtures.map((fixture: { id: number }) => fixture.id),
+    [1, 5],
+  )
+  assert.equal(context.environment.provider, 'offline')
+  const recorded = await json('bench/context/' + id, operator)
+  assert.deepEqual(recorded.body, context)
+  const replay = await json('bench/replay', operator, { runId: id, id: 1 })
+  assert.equal(replay.status, 200)
+  assert.equal(replay.body.mode, 'captured')
+  assert.equal(replay.body.context.replayOf, id)
+  assert.deepEqual(replay.body.context.fixtures, [context.fixtures[0]])
+})

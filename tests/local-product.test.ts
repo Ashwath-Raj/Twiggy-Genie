@@ -14,7 +14,7 @@ const { evaluation, authenticate } = await import('../server/auth.ts')
 const { deliverDueReminders } = await import('../server/reminder-inbox.ts')
 const { parseMenu } = await import('../server/menu-drafts.ts')
 const { seed } = await import('../server/seed.ts')
-const { one } = await import('../server/db.ts')
+const { one, run } = await import('../server/db.ts')
 seed()
 const server = makeApp().listen(0, '127.0.0.1')
 await once(server, 'listening')
@@ -192,6 +192,27 @@ test('OCR menu rows preserve printed currency and original text; private correct
   assert.equal(updated.original.text, scan.text)
   await api(token, path, review, 409, 'PUT')
   assert.equal((await api(token, 'dishes/D0001')).price, before.price)
+  const publish = {
+    restaurant: 'R001',
+    revision: updated.revision,
+    approve: true,
+    rows: [{ index: 0, dish: 'D0001' }],
+  }
+  await api(token, path + '/publish-prices', publish, 403)
+  run('INSERT INTO restaurant_operators VALUES(?,?)', authenticate('Bearer ' + token).uid, 'R001')
+  await api(other, path + '/publish-prices', publish, 403)
+  await api(token, path + '/publish-prices', { ...publish, revision: 2 }, 409)
+  await api(
+    token,
+    path + '/publish-prices',
+    { ...publish, rows: [{ index: 0, dish: 'D0002' }] },
+    400,
+  )
+  await api(token, path + '/publish-prices', publish)
+  assert.equal((await api(token, 'dishes/D0001')).price, 1)
+  await api(token, path + '/publish-prices', publish, 409)
+  run('DELETE FROM dish_overrides WHERE did=?', 'D0001')
+  run("UPDATE dishes SET body=json_set(body,'$.price',?) WHERE id=?", before.price, 'D0001')
   await api(token, path, undefined, 200, 'DELETE')
   await api(token, path, undefined, 404)
 })

@@ -1,8 +1,13 @@
 import type { Express } from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { all, db, one, run } from './db.ts'
-import { fail } from './schema.ts'
+import { all, db, one, run, tx } from './db.ts'
+import { layoutPage, menuDigits, type MenuBounds, type MenuPage } from './menu-layout.ts'
+import { normalizeTerms } from './retrieval-ontology.ts'
+import { familyName } from './retrieval-ontology.ts'
+import { updateMenuDishInTx } from './operations.ts'
+import { restaurantAccess } from './roles.ts'
+import { did, fail, rid, type Dish } from './schema.ts'
 
 const currency = z.enum(['INR', 'USD', 'EUR', 'GBP'])
 type Currency = z.infer<typeof currency>
@@ -10,6 +15,8 @@ const entry = z
   .strictObject({
     name: z.string().trim().min(1).max(150),
     section: z.string().trim().max(80),
+    description: z.string().trim().max(500).optional(),
+    sourceIndex: z.int().min(0).max(99).optional(),
     price: z.number().min(0).max(100000).nullable(),
     currency: currency.nullable(),
   })
@@ -18,8 +25,28 @@ const entry = z
     'Currency requires an extracted price.',
   )
 type Entry = z.infer<typeof entry>
-export type OCRMenu = ReturnType<typeof parseMenu>
+type Region = { page: number; column: number; bounds: MenuBounds; raw: string }
+type DocumentEntry = ReturnType<typeof parseMenu>['entries'][number] & {
+  regions?: Region[]
+  reviewRequired?: boolean
+  confidence?: { name: number; price: number; description?: number }
+}
+export type OCRMenu = Omit<ReturnType<typeof parseMenu>, 'entries' | 'unmatched'> & {
+  entries: DocumentEntry[]
+  unmatched: (ReturnType<typeof parseMenu>['unmatched'][number] & { region?: Region })[]
+  pages?: Omit<MenuPage, 'lines'>[]
+  limited?: boolean
+}
 
+function printedAmount(value: string, currency: Currency | null) {
+  if (/^\d{1,6}(?:\.\d{1,2})?$/.test(value)) return Number(value)
+  if (/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(value)) return Number(value.replaceAll(',', ''))
+  if (currency === 'INR' && /^\d{1,2}(?:,\d{2})+,\d{3}(?:\.\d{1,2})?$/.test(value))
+    return Number(value.replaceAll(',', ''))
+  if (currency === 'EUR' && /^\d{1,6},\d{1,2}$|^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(value))
+    return Number(value.replaceAll('.', '').replace(',', '.'))
+  return NaN
+}
 export function parseMenu(
   text: string,
   source: { checksum: string; language: string; confidence: number },
@@ -44,14 +71,15 @@ export function parseMenu(
     if (!line) continue
     // Recognize only a separately printed trailing price; do not turn arbitrary numbers in names into prices.
     const pattern =
-      /^(.+?)(?:\s+|\.{2,}|[–—]\s*)(₹|Rs\.?|INR|USD|EUR|GBP|\$|€|£)?\s*(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.(\d{1,2}))?\s*(₹|Rs\.?|INR|USD|EUR|GBP|\$|€|£)?$/iu
+      /^(.+?)(?:\s+|\.{2,}|[–—]\s*)(₹|Rs\.?|INR|USD|EUR|GBP|\$|€|£)?\s*(\d{1,9}(?:[,.]\d{1,6})*)\s*(₹|Rs\.?|INR|USD|EUR|GBP|\$|€|£)?$/iu
     const match = line.match(pattern)
     if (match) {
-      const [, name, leading, number, decimal, trailing] = match
+      const [, name, leading, number, trailing] = match
       const left = leading && codes[leading.toUpperCase()]
       const right = trailing && codes[trailing.toUpperCase()]
-      if (!left || !right || left === right) {
-        const amount = Number(number.replaceAll(',', '') + (decimal ? '.' + decimal : ''))
+      if ((!left || !right || left === right) && !/\d[\d .,]*\s*[/–—-]\s*$/u.test(name)) {
+        const format = left || right || null
+        const amount = printedAmount(number, format)
         const candidate = entry.safeParse({
           name: name
             .trim()
@@ -73,12 +101,110 @@ export function parseMenu(
   }
   return { source, text, entries, unmatched }
 }
+export function extractMenu(pages: MenuPage[], source: OCRMenu['source']): OCRMenu {
+  const result: OCRMenu = {
+    source,
+    entries: [],
+    unmatched: [],
+    text: pages.map((page) => page.text).join('\n\n'),
+    pages: pages.map(({ lines, ...page }) => page),
+  }
+  const accepted = new Map<string, DocumentEntry>()
+  for (const page of pages) {
+    const sections = new Map<number, string>()
+    const rows = layoutPage(page)
+    if (!rows.length && page.text.trim())
+      result.unmatched.push({ line: 1, text: page.text.slice(0, 500) })
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]
+      const line = i + 1
+      const region = {
+        page: page.page,
+        column: row.column,
+        bounds: row.bounds,
+        raw: row.text,
+      }
+      const parsed = parseMenu(menuDigits(row.text), source).entries[0]
+      if (!parsed) {
+        if (row.text.endsWith(':') && row.text.length <= 81 && /\p{L}/u.test(row.text)) {
+          const title = row.text.slice(0, -1).trim()
+          if (!row.column) sections.clear()
+          sections.set(row.column, title)
+        } else {
+          result.unmatched.push({ line, text: row.text, region })
+        }
+        continue
+      }
+      const description = []
+      const descriptionScores: number[] = []
+      const regions = [region]
+      let previous = row
+      for (const next of rows.slice(i + 1)) {
+        const rowHeight = previous.bounds.y1 - previous.bounds.y0
+        const gap = next.bounds.y0 - previous.bounds.y1
+        if (
+          next.column !== row.column ||
+          gap < 0 ||
+          gap > rowHeight * 1.25 ||
+          next.bounds.x0 - row.bounds.x0 < page.width * 0.01 ||
+          next.block !== row.block ||
+          /[\p{Nd}:]$/u.test(next.text) ||
+          parseMenu(menuDigits(next.text), source).entries.length
+        )
+          break
+        if (description.join(' ').length + next.text.length > 499) break
+        description.push(next.text)
+        descriptionScores.push(next.confidence)
+        regions.push({ page: page.page, column: next.column, bounds: next.bounds, raw: next.text })
+        previous = next
+        i++
+      }
+      const section = sections.get(row.column) ?? sections.get(0) ?? ''
+      const entry: DocumentEntry = {
+        ...parsed,
+        section,
+        line,
+        raw: row.text,
+        regions,
+        description: description.length ? description.join(' ') : undefined,
+        confidence: {
+          name: row.confidence,
+          price: row.confidence,
+          description: descriptionScores.length ? Math.min(...descriptionScores) : undefined,
+        },
+        reviewRequired:
+          row.confidence < 80 || !parsed.currency || descriptionScores.some((score) => score < 80),
+      }
+      const key = JSON.stringify([
+        normalizeTerms(section),
+        normalizeTerms(entry.name),
+        entry.price,
+        entry.currency,
+        entry.description,
+      ])
+      const prior = accepted.get(key)
+      if (prior?.regions && prior.regions[0].page !== page.page) prior.regions.push(...regions)
+      else {
+        accepted.set(key, entry)
+        result.entries.push(entry)
+      }
+    }
+  }
+  result.limited = result.entries.length > 100
+  if (result.limited) result.entries.length = 100
+  return result
+}
 db.exec(`
   CREATE TABLE IF NOT EXISTS menu_drafts (
     id TEXT PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, created INTEGER NOT NULL,
     original TEXT NOT NULL, review TEXT, reviewed_at INTEGER, revision INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS menu_drafts_owner ON menu_drafts(uid,created);
+  CREATE TABLE IF NOT EXISTS menu_review_publications (
+    id TEXT NOT NULL REFERENCES menu_drafts ON DELETE CASCADE, revision INTEGER NOT NULL,
+    PRIMARY KEY(id,revision)
+  );
+
 `)
 export function saveMenuDraft(uid: number, menu: OCRMenu) {
   const id = randomUUID()
@@ -131,7 +257,13 @@ export function mountMenuDrafts(app: Express) {
       .strictObject({ rows: z.array(entry).min(1).max(100), revision: z.int().nonnegative() })
       .parse(req.body)
     const uid = res.locals.uid
-    draft(uid, id)
+    const current = draft(uid, id)
+    const linked = rows.flatMap((row) => (row.sourceIndex === undefined ? [] : [row.sourceIndex]))
+    if (
+      linked.some((index) => !current.original.entries[index]) ||
+      new Set(linked).size !== linked.length
+    )
+      fail('MENU_SOURCE', 'Review rows must reference distinct entries from this scan.', 400)
     if (
       !run(
         'UPDATE menu_drafts SET review=?,reviewed_at=?,revision=revision+1 WHERE id=? AND uid=? AND revision=?',
@@ -144,6 +276,67 @@ export function mountMenuDrafts(app: Express) {
     )
       fail('STALE_MENU_DRAFT', 'This menu draft changed. Reload it before submitting a review.')
     res.json(draft(uid, id))
+  })
+  app.post(route + '/:id/publish-prices', (req, res) => {
+    const uid = res.locals.uid
+    const id = z.uuid().parse(req.params.id)
+    const { restaurant, revision, rows } = z
+      .strictObject({
+        restaurant: rid,
+        revision: z.int().min(1),
+        approve: z.literal(true),
+        rows: z
+          .array(z.strictObject({ index: z.int().min(0).max(99), dish: did }))
+          .min(1)
+          .max(100),
+      })
+      .parse(req.body)
+    restaurantAccess(uid, restaurant)
+    tx(() => {
+      const current = draft(uid, id)
+      if (!current.review || current.revision !== revision)
+        fail('STALE_MENU_DRAFT', 'Save and review the current transcription before publishing.')
+      if (one('SELECT 1 FROM menu_review_publications WHERE id=? AND revision=?', id, revision))
+        fail('PUBLISHED', 'This transcription revision has already been published.')
+      if (
+        new Set(rows.map((row) => row.index)).size !== rows.length ||
+        new Set(rows.map((row) => row.dish)).size !== rows.length
+      )
+        fail('MENU_MAP', 'Select each reviewed row and catalogue dish once.', 400)
+      for (const mapping of rows) {
+        const review = current.review[mapping.index]
+        if (
+          !review ||
+          review.currency !== 'INR' ||
+          review.price === null ||
+          !Number.isInteger(review.price) ||
+          review.price < 1
+        )
+          fail('MENU_PRICE', 'Publish only reviewed whole-rupee INR prices.', 400)
+        const target = one<{ body: string }>(
+          'SELECT body FROM dishes WHERE id=? AND rid=?',
+          mapping.dish,
+          restaurant,
+        )
+        if (!target) fail('NOT_FOUND', 'Dish not found.', 404)
+        const name = (JSON.parse(target.body) as Dish).name
+        if (
+          ![name, familyName(name)].some(
+            (value) => normalizeTerms(value) === normalizeTerms(review.name),
+          )
+        )
+          fail('MENU_MAP', 'Match each reviewed name to the same dish or dish family.', 400)
+        updateMenuDishInTx(
+          uid,
+          restaurant,
+          mapping.dish,
+          { price: review.price },
+          id + ' revision ' + revision,
+        )
+      }
+      run('INSERT INTO menu_review_publications VALUES(?,?)', id, revision)
+    })
+    res.json({ ok: true, updated: rows.length })
   })
   app.delete(route + '/:id', (req, res) => {
     if (

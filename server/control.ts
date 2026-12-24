@@ -1,6 +1,6 @@
 import type { Express } from 'express'
 import { z } from 'zod'
-import { all, one } from './db.ts'
+import { all, log, one } from './db.ts'
 import { requireOperator } from './roles.ts'
 import {
   activeVariant,
@@ -21,10 +21,13 @@ import {
   promote,
   rollback,
 } from './control-experiments.ts'
+import { foodIndex } from './retrieval-index.ts'
+import { rebuildCatalogueIndex } from './retrieval-hybrid.ts'
 import { fail } from './schema.ts'
 function overview() {
   return {
     active: activeVariant(),
+    storage: { catalogue: foodIndex.status() },
     budgets,
     build: buildVersion(),
     dataset: datasetVersion(),
@@ -60,6 +63,23 @@ export function mountControl(app: Express) {
     if (!one('SELECT id FROM control_flows WHERE id=?', id))
       fail('NOT_FOUND', 'Workflow not found.', 404)
     res.json(flowSteps(id))
+  })
+  app.post('/api/control/storage/rebuild-catalogue', async (req, res) => {
+    z.strictObject({ approve: z.literal(true) }).parse(req.body)
+    if (foodIndex.status().rebuilding) fail('BUSY', 'The catalogue rebuild is already running.')
+    const uid = res.locals.uid
+    try {
+      await rebuildCatalogueIndex()
+      log('catalogue_recovered', { uid })
+      res.json(foodIndex.status())
+    } catch {
+      log('catalogue_recovery_failed', { uid })
+      fail(
+        'INDEX',
+        'The catalogue projection could not be rebuilt. Check the storage configuration.',
+        503,
+      )
+    }
   })
   app.post('/api/control/experiments', async (req, res) =>
     res.json(

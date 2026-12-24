@@ -333,13 +333,10 @@ export async function evaluate(base: string, cases = samples) {
 }
 
 // Only import bundled release evidence, never arbitrary uploads.
-export function indexReport(report: {
-  id: string
-  started: number
-  dataset: string
-  build: string
-  records: Case[]
-}) {
+export function indexReport(
+  report: { id: string; started: number; dataset: string; build: string; records: Case[] },
+  persistContext?: (runId: string) => void,
+) {
   const { id, started, dataset, build, records } = report
   const summary = metrics(records)
   tx(() => {
@@ -371,6 +368,7 @@ export function indexReport(report: {
         ].join(' '),
       )
     }
+    persistContext?.(id)
   })
   recordBenchArchive(id)
 }

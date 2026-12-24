@@ -320,3 +320,139 @@ test('legacy suggestions preserve guest limits through preview and final approva
   assert.equal((await request(guest, 'spending')).contributionTotal, dish.price)
   assert.equal((await request(host, 'cart')).total, 0)
 })
+
+test('meal plans scale portions and respect repeat, stock, prep and policy when reused or prepared', async () => {
+  const host = await fresh()
+  const input = {
+    name: 'Family dinner',
+    days: 7,
+    meals: ['Dinner'],
+    start: '2027-01-11',
+    budget: 7500,
+    constraints: { portions: 3, maxPrep: 35, maxRepeats: 1 },
+  }
+  const plan = await request(host, 'plans', input)
+  assert.ok(plan.minimum <= plan.total && plan.total <= input.budget)
+  assert.equal(
+    new Set(plan.slots.map(({ dish }: { dish: { name: string } }) => dish.name.split(' (')[0]))
+      .size,
+    7,
+  )
+  for (const slot of plan.slots) {
+    assert.equal(slot.quantity, 3)
+    assert.equal(slot.cost, slot.dish.price * 3)
+    assert.ok(slot.dish.prep_minutes <= 35)
+  }
+  assert.equal(
+    (await request(host, 'plans', { ...input, budget: plan.minimum - 1 }, 409)).error.code,
+    'NO_MEALS',
+  )
+  const path = 'plans/' + plan.id
+  const id = plan.slots[0].dish_id
+  run('INSERT INTO inventory VALUES(?,?,?)', id, 1, 2)
+  try {
+    assert.match((await request(host, 'plans'))[0].slots[0].blocked, /inventory/)
+    await request(host, path + '/prepare', { index: 0 }, 409)
+    await request(host, path + '/reuse', { start: '2027-02-01' }, 409)
+    assert.equal((await request(host, 'cart')).total, 0)
+    const choices = await request(host, path + '/options/0')
+    assert.ok(choices.length)
+    const replaced = await request(host, path + '/substitute', { index: 0, dish_id: choices[0].id })
+    assert.equal(replaced.slots[0].quantity, 3)
+    assert.equal(replaced.slots[0].blocked, undefined)
+  } finally {
+    run('DELETE FROM inventory WHERE did=?', id)
+  }
+  const draft = await request(host, path + '/prepare', { index: 0 })
+  assert.equal(draft.items[0].quantity, 3)
+  const approved = await request(host, 'orders/preview', {})
+  const receipt = await request(host, 'orders', { confirmation_id: approved.confirmation_id })
+  assert.equal(receipt.items[0].quantity, 3)
+  assert.equal((await request(host, 'orders'))[0].order_id, receipt.order_id)
+})
+
+test('spending uses receipt timestamps in India, excludes cancelled orders and compares a pure scenario', async () => {
+  const { spending } = await import('../server/planning.ts')
+  const { randomUUID } = await import('node:crypto')
+  const host = await fresh()
+  const uid = authenticate('Bearer ' + host).uid
+  const date = '2026-12-21'
+  const midnight = Date.parse(date + 'T00:00:00+05:30')
+  const day = 86_400_000
+  run('UPDATE users SET created=? WHERE id=?', midnight - 100 * day, uid)
+  const order = (when: number, total: number, status = 'DELIVERED') =>
+    run(
+      'INSERT INTO orders(id,uid,receipt,status,created) VALUES(?,?,?,?,?)',
+      randomUUID(),
+      uid,
+      JSON.stringify({ total, items: [] }),
+      status,
+      when,
+    )
+  for (let count = 1; count <= 12; count++) order(midnight - 7 * count * day, 450)
+  order(midnight - 1, 90)
+  order(midnight, 150)
+  order(midnight + 250, 400, 'CANCELLED')
+  order(midnight + 3600_000, 300)
+  await request(host, 'spending/targets', { period: 'day', target: 500 }, 200, 'PUT')
+  const now = midnight + 1000
+  const result = spending(uid, 'day', date, 75, now)
+  assert.equal(result.personalTotal, 150)
+  assert.equal(result.previousPersonal, 90)
+  assert.equal(result.remaining, 350)
+  assert.equal(result.projection.method, 'weekday_history')
+  assert.equal(result.projection.point, 450)
+  assert.deepEqual(result.scenario, { extra: 75, total: 525, vsTarget: -25 })
+  assert.equal(spending(uid, 'day', date, 0, now).scenario.total, 450)
+  const after = spending(uid, 'day', date, 0, midnight + day)
+  assert.equal(after.projection.method, 'closed_period')
+  assert.equal(after.personalTotal, 450)
+  assert.equal((await request(await fresh(), 'spending?period=day&date=' + date)).personalTotal, 0)
+})
+
+test('HTTP and MCP keyed meal plan retries share one saved plan and reject changed inputs', async () => {
+  const { Client } = await import('@modelcontextprotocol/sdk/client/index.js')
+  const { StreamableHTTPClientTransport } =
+    await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
+  const token = await fresh()
+  const key = 'meal-planning-cross-surface'
+  const headers = {
+    Authorization: 'Bearer ' + token,
+    'Idempotency-Key': key,
+    'Content-Type': 'application/json',
+  }
+  const plan = {
+    name: 'Snack calendar',
+    start: '2027-01-12',
+    days: 3,
+    budget: 2000,
+    meals: ['Snack'],
+    constraints: { portions: 2, maxRepeats: 1 },
+  }
+  const create = (body: typeof plan) =>
+    fetch(base + '/api/plans', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    })
+  const first = await create(plan)
+  assert.equal(first.status, 200)
+  const original = await first.json()
+  assert.equal(original.slots.length, 3)
+  const client = new Client({ name: 'planning-retry-test', version: '1' })
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL('/mcp?extensions=planning', base), {
+      requestInit: { headers },
+    }),
+  )
+  try {
+    const replay = await client.callTool({ name: 'generate_meal_plan', arguments: plan })
+    assert.equal((replay.structuredContent as { id?: string })?.id, original.id)
+    const changed = await create({ ...plan, budget: 2200 })
+    assert.equal(changed.status, 409)
+    assert.equal((await changed.json()).error.code, 'IDEMPOTENCY_CONFLICT')
+    assert.equal((await request(token, 'plans')).length, 1)
+  } finally {
+    await client.close()
+  }
+})

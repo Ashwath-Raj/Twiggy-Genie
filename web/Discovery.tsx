@@ -60,7 +60,8 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
   const [mode, setMode] = useState<'text' | 'photo' | 'menu'>('text')
   const [language, setLanguage] = useState<MenuLanguage>('auto')
   const [query, setQuery] = useState('')
-  const [file, setFile] = useState<File | null>(null)
+  const [files, setFiles] = useState<File[]>([])
+  const file = files[0]
   const [saveMenu, setSaveMenu] = useState(false)
   const [preview, setPreview] = useState('')
   useEffect(() => {
@@ -89,17 +90,30 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
     try {
       if (mode === 'text') setResult(await api<Results>('discovery/search', { query }))
       else {
-        if (!file || file.size > 4 * 1024 * 1024)
-          throw Error('Choose a PNG, JPEG or WebP under 4 MB.')
-        const route =
-          'discovery/image/' +
-          mode +
-          (mode === 'menu' ? '?language=' + language + (saveMenu ? '&save=1' : '') : '')
-        const r = await apiRaw(route, {
-          method: 'POST',
-          headers: { 'Content-Type': file.type },
-          body: file,
-        })
+        if (!file || files.some((part) => part.size > 4 * 1024 * 1024))
+          throw Error('Choose files under 4 MB each.')
+        let r: Response
+        if (mode === 'menu' && (files.length > 1 || file.type === 'application/pdf')) {
+          const data = new FormData()
+          for (const page of files) data.append('page', page)
+          r = await apiRaw(
+            'discovery/menu/document?language=' + language + (saveMenu ? '&save=1' : ''),
+            {
+              method: 'POST',
+              body: data,
+            },
+          )
+        } else {
+          const route =
+            'discovery/image/' +
+            mode +
+            (mode === 'menu' ? '?language=' + language + (saveMenu ? '&save=1' : '') : '')
+          r = await apiRaw(route, {
+            method: 'POST',
+            headers: { 'Content-Type': file.type },
+            body: file,
+          })
+        }
         setResult(await r.json())
       }
     } catch (e) {
@@ -136,7 +150,7 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
               setGraph(null)
               setResult(null)
               setError('')
-              setFile(null)
+              setFiles([])
             }}
           >
             <option value="text">A food description</option>
@@ -160,15 +174,17 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
             {mode === 'photo' ? 'Food photo' : 'Menu screenshot'}
             <input
               type="file"
-              accept="image/png,image/jpeg,image/webp"
+              accept={
+                'image/png,image/jpeg,image/webp' + (mode === 'menu' ? ',application/pdf' : '')
+              }
+              multiple={mode === 'menu'}
               required
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
             />
             <small>
               {mode === 'photo'
                 ? 'Compares the photo with catalogue pictures.'
-                : 'Reads menu text locally and finds names on your current catalogue.'}{' '}
-              PNG, JPEG or WebP, up to 4 MB.
+                : 'Choose one PDF or up to five ordered menu images. Each file can be up to 4 MB.'}
             </small>
           </label>
         )}

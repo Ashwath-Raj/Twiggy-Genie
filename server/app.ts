@@ -17,7 +17,14 @@ import { chat, turns, reset } from './agent.ts'
 import express, { type Request, type Response, type NextFunction } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
-import { authenticate, evaluation, register, signIn } from './auth.ts'
+import {
+  authenticate,
+  evaluation,
+  issueRecoveryCode,
+  recoverAccount,
+  register,
+  signIn,
+} from './auth.ts'
 import { serveMcp, tools } from './mcp.ts'
 import { profile, did, Fault, errorResult, fail } from './schema.ts'
 import { all, log, user, hash, run, one } from './db.ts'
@@ -77,10 +84,17 @@ export function makeApp() {
   app.post('/api/eval/token', limiter(120), (req, res) => res.json(evaluation(req.body)))
   app.post('/api/register', authLimit, async (req, res) => res.json(await register(req.body)))
   app.post('/api/login', authLimit, async (req, res) => res.json(await signIn(req.body)))
+  const recoveryLimit = limiter(8)
+  app.post('/api/recovery/reset', recoveryLimit, async (req, res) =>
+    res.json(await recoverAccount(req.body)),
+  )
   app.use(['/api', '/mcp'], (req, res, next) => {
     Object.assign(res.locals, authenticate(req.get('Authorization')))
     next()
   })
+  app.post('/api/recovery/code', recoveryLimit, async (req, res) =>
+    res.status(201).json(await issueRecoveryCode(res.locals.uid, res.locals.session, req.body)),
+  )
   mountCommerce(app)
   mountFoodKnowledge(app)
   mountSimulation(app)

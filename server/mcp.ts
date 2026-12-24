@@ -142,7 +142,7 @@ export async function serveMcp(req: Request, res: Response) {
     )
   }
   if (req.query.extensions === 'all' || req.query.extensions === 'planning')
-    registerPlanningTools(server, uid)
+    registerPlanningTools(server, uid, req.get('Idempotency-Key'))
   if (req.query.extensions === 'all' || req.query.extensions === 'commerce')
     registerCommerceMcp(server, uid)
   const transport = new StreamableHTTPServerTransport({

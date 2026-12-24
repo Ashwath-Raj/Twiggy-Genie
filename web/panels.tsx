@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api, defaults, session } from './api'
 import type { Profile, Filters } from '../server/schema.ts'
 import type { memory } from '../server/catalogue.ts'
+import { BenchSuite } from './BenchSuite'
 import type { compare, metrics } from '../bench/evaluate.ts'
 import { Trash2 } from 'lucide-react'
 const cities = ['Bengaluru', 'Chennai', 'Delhi', 'Hyderabad', 'Mumbai', 'Pune']
@@ -14,13 +15,23 @@ const diets = {
 const allergy = ['dairy', 'egg', 'gluten', 'peanut', 'shellfish', 'soy', 'tree_nut'] as const
 type Notify = (e: unknown) => void
 export function Login({ profile, error }: { profile: Profile; error: Notify }) {
-  const [register, setRegister] = useState(false),
+  const [mode, setMode] = useState<'login' | 'register' | 'recovery'>('login'),
+    [status, setStatus] = useState(''),
     [busy, setBusy] = useState(false)
+  const register = mode === 'register'
+  const recovery = mode === 'recovery'
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setBusy(true)
-    const { name, email, password } = Object.fromEntries(new FormData(e.currentTarget))
+    const { name, email, password, code } = Object.fromEntries(new FormData(e.currentTarget))
     try {
+      if (recovery) {
+        await api('recovery/reset', { email, code, password })
+        setStatus('Password reset. Sign in with your new password.')
+        setMode('login')
+        setBusy(false)
+        return
+      }
       const { token } = await api<{ token: string }>(register ? 'register' : 'login', {
         email,
         password,
@@ -34,11 +45,16 @@ export function Login({ profile, error }: { profile: Profile; error: Notify }) {
     }
   }
   return (
-    <form className="stack" onSubmit={submit}>
-      <p>
-        Save your preferences and order history across visits. Signing in opens the account’s own
-        cart.
-      </p>
+    <form className="stack" onSubmit={submit} key={mode}>
+      {status && <p role="status">{status}</p>}
+      {recovery ? (
+        <p>Use the recovery code you saved from your profile.</p>
+      ) : (
+        <p>
+          Save your preferences and order history across visits. Signing in opens the account’s own
+          cart.
+        </p>
+      )}
       {register && (
         <label>
           Name
@@ -49,24 +65,116 @@ export function Login({ profile, error }: { profile: Profile; error: Notify }) {
         Email
         <input name="email" type="email" autoComplete="email" required />
       </label>
+      {recovery && (
+        <label>
+          Recovery code
+          <input name="code" autoComplete="off" spellCheck={false} required maxLength={43} />
+        </label>
+      )}
       <label>
-        Password
+        {recovery ? 'New password' : 'Password'}
         <input
           name="password"
           type="password"
           required
           minLength={10}
           placeholder="At least 10 characters"
-          autoComplete={register ? 'new-password' : 'current-password'}
+          autoComplete={register || recovery ? 'new-password' : 'current-password'}
         />
       </label>
       <button className="primary" disabled={busy}>
-        {busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}
+        {busy
+          ? 'Please wait…'
+          : recovery
+            ? 'Reset password'
+            : register
+              ? 'Create account'
+              : 'Sign in'}
       </button>
-      <button type="button" className="link" onClick={() => setRegister(!register)}>
-        {register ? 'Already registered? Sign in' : 'Create an account'}
+      <button
+        type="button"
+        className="link"
+        disabled={busy}
+        onClick={() => {
+          setStatus('')
+          setMode(mode === 'login' ? 'register' : 'login')
+        }}
+      >
+        {mode === 'login' ? 'Create an account' : 'Back to sign in'}
       </button>
+      {mode === 'login' && (
+        <button
+          className="link"
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setMode('recovery')
+            setStatus('')
+          }}
+        >
+          Recover with a saved code
+        </button>
+      )}
     </form>
+  )
+}
+export function RecoverySettings({ error }: { error: Notify }) {
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <details className="stack">
+      <summary>Account recovery</summary>
+      <p>
+        Save a recovery code to reset your password later. Generating a new code replaces any
+        previous code.
+      </p>
+      <form
+        className="stack"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          const form = event.currentTarget
+          const password = new FormData(form).get('password')
+          setBusy(true)
+          setCode('')
+          try {
+            const result = await api<{ code: string }>('recovery/code', { password })
+            form.reset()
+            setCode(result.code)
+          } catch (e) {
+            error(e)
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        <label>
+          Current password
+          <input
+            type="password"
+            name="password"
+            autoComplete="current-password"
+            required
+            minLength={10}
+            maxLength={128}
+          />
+        </label>
+        <button className="outline" disabled={busy}>
+          Generate recovery code
+        </button>
+        {code && (
+          <div className="stack">
+            <p role="status">Copy this single-use code to a safe place. It is shown once.</p>
+            <label>
+              Your recovery code
+              <input readOnly value={code} onFocus={(e) => e.currentTarget.select()} />
+            </label>
+            <button type="button" className="link" onClick={() => setCode('')}>
+              Hide recovery code
+            </button>
+          </div>
+        )}
+      </form>
+    </details>
   )
 }
 export function Preferences({
@@ -500,6 +608,7 @@ export function Bench({ operator = false }: { operator?: boolean }) {
       const report = {
         ...runs.find((r) => r.id === run),
         cases: await api<ReturnType<typeof compare>>('runs/' + run),
+        ...(operator && { context: await api('bench/context/' + run) }),
       }
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }),
@@ -578,8 +687,19 @@ export function Bench({ operator = false }: { operator?: boolean }) {
     </option>
   ))
   const m = runs.find((r) => r.id === run)?.metrics
+  const controls = operator && (
+    <BenchSuite
+      active={run}
+      useRun={async (id, baseline) => {
+        setBase(baseline ?? '')
+        setRuns(await api<Run[]>('runs'))
+        setRun(id)
+      }}
+    />
+  )
   return !m ? (
     <div className="stack">
+      {controls}
       {failure && <p role="alert">{failure}</p>}
       <p>
         No recorded runs. Run <code>npm run bench</code> on this server to index the official cases.
@@ -587,6 +707,7 @@ export function Bench({ operator = false }: { operator?: boolean }) {
     </div>
   ) : (
     <div className="stack bench">
+      {controls}
       <div className="row">
         <label>
           Evaluation run

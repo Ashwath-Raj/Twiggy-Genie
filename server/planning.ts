@@ -1,14 +1,20 @@
+import { estimateSpending } from './spending-forecast.ts'
 import { acknowledgeReminder, reminderInbox } from './reminder-inbox.ts'
 import { rememberEpisode } from './episodes.ts'
-import { checkStock } from './inventory.ts'
+import { checkStock, stock } from './inventory.ts'
+import { restaurantSimulation } from './simulation-events.ts'
+import { serviceStatus } from './opening-hours.ts'
+import { familyName } from './retrieval-ontology.ts'
+import { contextMatch, type Meal } from './recommendation-context.ts'
+import { optimizeMeals } from './plan-optimizer.ts'
 import type { Express } from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { all, db, one, run, tx } from './db.ts'
+import { all, db, hash, one, run, tx } from './db.ts'
 import { did, fail } from './schema.ts'
 import { effective } from './policy.ts'
-import { item, search, validate, type Item } from './catalogue.ts'
-import { cart, changeInTx, type Cart } from './commerce.ts'
+import { getRestaurantConfig, item, search, validate, type Item } from './catalogue.ts'
+import { cart, cartRequestKey, changeInTx, type Cart } from './commerce.ts'
 import {
   createShared,
   joinShared,
@@ -30,19 +36,27 @@ const dateField = z
   .refine((s) => Number.isFinite(dateStart(s)) && localDate(dateStart(s)) === s)
 const budgetField = z.int().min(1).max(1000000)
 const labelField = z.string().trim().min(1).max(90)
+const maxPlanDays = 14
+const maxPlanMeals = maxPlanDays * 4
 const slotsField = z
-  .array(z.enum(['Breakfast', 'Lunch', 'Dinner']))
+  .array(z.enum(['Breakfast', 'Lunch', 'Snack', 'Dinner']))
   .min(1)
-  .max(3)
+  .max(4)
   .refine((slots) => new Set(slots).size === slots.length)
+const planConstraints = z.strictObject({
+  portions: z.int().min(1).max(100).optional(),
+  maxPrep: z.int().min(1).max(240).optional(),
+  maxRepeats: z.int().min(1).max(maxPlanMeals).optional(),
+})
 export const generatePlanInput = z.strictObject({
   name: labelField,
   start: dateField,
-  days: z.union([z.literal(1), z.literal(7)]),
+  days: z.int().min(1).max(maxPlanDays),
   meals: slotsField,
   budget: budgetField,
+  constraints: planConstraints.optional(),
 })
-type Slot = { date: string; meal: string; dish_id: string }
+type Slot = { date: string; meal: string; dish_id: string; quantity?: number }
 type Plan = {
   id: string
   name: string
@@ -51,6 +65,8 @@ type Plan = {
   meals: string[]
   budget: number
   slots: Slot[]
+  constraints?: z.infer<typeof planConstraints>
+  minimum?: number
 }
 type Reminder = {
   id: string
@@ -66,6 +82,13 @@ type Settings = { enabled: boolean; quietStart: number; quietEnd: number; browse
 db.exec(`
   CREATE TABLE IF NOT EXISTS meal_plans(id TEXT PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, body TEXT NOT NULL, created INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS plans_owner ON meal_plans(uid,created);
+  CREATE TABLE IF NOT EXISTS plan_requests(
+    uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    digest TEXT NOT NULL, body_hash TEXT NOT NULL, plan TEXT NOT NULL, expires INTEGER NOT NULL,
+    PRIMARY KEY(uid,digest)
+  );
+  CREATE INDEX IF NOT EXISTS plan_requests_expiry ON plan_requests(expires);
+
   CREATE TABLE IF NOT EXISTS draft_reminders(id TEXT PRIMARY KEY, uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
     label TEXT NOT NULL,did TEXT NOT NULL REFERENCES dishes,quantity INTEGER NOT NULL,due INTEGER NOT NULL,repeat TEXT NOT NULL,status TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS reminders_due ON draft_reminders(uid,status,due);
@@ -93,62 +116,144 @@ function save(uid: number, p: Plan) {
     Date.now(),
   )
 }
+const mealMinute: Record<string, number> = { Breakfast: 480, Lunch: 750, Snack: 960, Dinner: 1140 }
+const slotTime = (slot: Pick<Slot, 'date' | 'meal'>) =>
+  dateStart(slot.date) + mealMinute[slot.meal] * 60_000
+const quantityOf = (slot: Slot) => slot.quantity ?? 1
+function pickupPrep(dish: Item) {
+  return dish.prep_minutes + restaurantSimulation(dish.restaurant_id).preparation
+}
+function validatePlanned(dish: Item, limits: ReturnType<typeof effective>, plan: Plan, slot: Slot) {
+  const status = serviceStatus(getRestaurantConfig(dish.restaurant_id), slotTime(slot))
+  validate({ ...dish, is_open: status.open, closed_reason: status.reason }, limits)
+  checkStock(dish.id, quantityOf(slot))
+  if (dish.price * quantityOf(slot) > limits.budget)
+    fail('BUDGET', 'Over your current order limit for this quantity.')
+  if (pickupPrep(dish) > (plan.constraints?.maxPrep ?? Infinity))
+    fail('PREPARATION', 'The current preparation estimate exceeds the plan limit.')
+}
 function describe(uid: number, p: Plan) {
   const limits = effective(uid)
   const slots = p.slots.map((s) => {
     const dish = item(s.dish_id, limits)
     let blocked: string | undefined
     try {
-      validate(dish, limits)
-      if (dish.price > limits.budget) fail('BUDGET', 'Over your current order limit.')
+      validatePlanned(dish, limits, p, s)
     } catch (e) {
       blocked = (e as Error).message
     }
-    return { ...s, dish, blocked }
+    return { ...s, quantity: quantityOf(s), cost: dish.price * quantityOf(s), dish, blocked }
   })
   return {
     ...p,
     slots,
-    total: slots.reduce((s, x) => s + x.dish.price, 0),
+    total: slots.reduce((sum, slot) => sum + slot.cost, 0),
     perMeal: Math.floor(p.budget / p.slots.length),
   }
 }
-export function generatePlan(uid: number, body: unknown) {
-  const input = generatePlanInput.parse(body),
-    count = input.days * input.meals.length
-  const max_price = Math.floor(input.budget / count)
-  if (!max_price) fail('BUDGET', 'Allocate at least one rupee per meal.')
-  const pool = search(uid, { max_price, limit: 100, sort: 'recommended' }).dishes
-  if (!pool.length)
+function createPlan(uid: number, input: z.infer<typeof generatePlanInput>) {
+  const limits = effective(uid)
+  const quantity = input.constraints?.portions ?? 1
+  const familyLimit = input.constraints?.maxRepeats ?? input.days * input.meals.length
+  const maxPrice = Math.floor(Math.min(input.budget, limits.budget) / quantity)
+  if (!maxPrice) fail('NO_MEALS', 'Increase the budget for this portion count, or reduce portions.')
+  const { dishes, restaurants } = search(
+    uid,
+    {
+      max_price: maxPrice,
+      max_prep: input.constraints?.maxPrep,
+      open_only: false,
+      sort: 'recommended',
+    },
+    Infinity,
+  )
+  const configs = new Map(restaurants.map(({ id }) => [id, getRestaurantConfig(id)]))
+  const pool = dishes.filter((dish) => {
+    const inventory = stock(dish.id)
+    return (
+      !inventory || (inventory.enabled && (inventory.units === null || inventory.units >= quantity))
+    )
+  })
+  const preferenceRank = new Map(pool.map((dish, index) => [dish.id, index]))
+  const schedule = Array.from({ length: input.days }, (_, index) =>
+    input.meals.map((meal) => ({ date: localDate(dateStart(input.start) + index * day), meal })),
+  ).flat()
+  const options = schedule.map((slot) => {
+    const time = slotTime(slot)
+    const open = new Set(
+      [...configs.values()].filter((r) => serviceStatus(r, time).open).map((r) => r.id),
+    )
+    return pool
+      .filter((dish) => open.has(dish.restaurant_id))
+      .map((dish) => ({
+        value: dish.id,
+        family: familyName(dish.name),
+        cuisine: dish.cuisine,
+        cost: dish.price * quantity,
+        score:
+          2 * (1 - preferenceRank.get(dish.id)! / pool.length) +
+          contextMatch(
+            dish,
+            slot.meal.toLowerCase() as Meal,
+            quantity > 1 ? 'family' : 'everyday',
+          ).reduce((sum, signal) => sum + signal.weight, 0),
+      }))
+  })
+  const { minimum, selected } = optimizeMeals(options, familyLimit, input.budget)
+  if (!selected)
     fail(
       'NO_MEALS',
-      'No eligible dishes fit the allocation per meal. Change the budget or number of meals.',
+      minimum === null
+        ? 'No schedule meets your limits. Try a different meal time, fewer portions, a higher preparation limit, or more repeats.'
+        : 'The least expensive eligible plan costs ₹' +
+            minimum +
+            '. Increase the budget or reduce meals or portions.',
     )
-  const cuisines = new Map<string, number>(),
-    dishes = new Map<string, number>()
-  const p: Plan = { ...input, id: randomUUID(), slots: [] }
-  for (let d = 0; d < input.days; d++) {
-    for (const meal of input.meals) {
-      const ranked = pool
-        .slice()
-        .sort(
-          (a, b) =>
-            (cuisines.get(a.cuisine) ?? 0) - (cuisines.get(b.cuisine) ?? 0) ||
-            (dishes.get(a.id) ?? 0) - (dishes.get(b.id) ?? 0),
-        )
-      const chosen = ranked[0]
-      cuisines.set(chosen.cuisine, (cuisines.get(chosen.cuisine) ?? 0) + 1)
-      dishes.set(chosen.id, (dishes.get(chosen.id) ?? 0) + 1)
-      p.slots.push({ date: localDate(dateStart(input.start) + d * day), meal, dish_id: chosen.id })
-    }
+  const p: Plan = {
+    ...input,
+    id: randomUUID(),
+    slots: schedule.map((slot, i) => ({ ...slot, dish_id: selected[i].value, quantity })),
+    minimum: minimum!,
   }
-  tx(() => {
-    save(uid, p)
-    rememberEpisode(uid, 'plan created', p.id, p.days + '-day meal plan')
-  })
-  return describe(uid, p)
+  save(uid, p)
+  rememberEpisode(uid, 'plan created', p.id, p.days + '-day meal plan')
+  return p
 }
-const slotIndex = z.int().nonnegative().max(20)
+export function generatePlan(uid: number, body: unknown, key?: string) {
+  const input = generatePlanInput.parse(body)
+  const digest = key === undefined ? undefined : hash(cartRequestKey.parse(key))
+  const plan = tx(() => {
+    if (!digest) return createPlan(uid, input)
+    const now = Date.now()
+    const signature = hash(JSON.stringify(input))
+    run('DELETE FROM plan_requests WHERE expires<=?', now)
+    const prior = one<{ body_hash: string; plan: string }>(
+      'SELECT body_hash,plan FROM plan_requests WHERE uid=? AND digest=?',
+      uid,
+      digest,
+    )
+    if (prior) {
+      if (prior.body_hash !== signature)
+        fail('IDEMPOTENCY_CONFLICT', 'Use a new key for a different plan request.')
+      return getPlan(uid, prior.plan)
+    }
+    const created = createPlan(uid, input)
+    run(
+      'INSERT INTO plan_requests VALUES(?,?,?,?,?)',
+      uid,
+      digest,
+      signature,
+      created.id,
+      now + day,
+    )
+    return created
+  })
+  return describe(uid, plan)
+}
+const slotIndex = z
+  .int()
+  .nonnegative()
+  .max(maxPlanMeals - 1)
 function slotAt(p: Plan, i: number) {
   if (!p.slots[i]) fail('NOT_FOUND', 'Meal unavailable.', 404)
   return p.slots[i]
@@ -164,15 +269,42 @@ function stageLines(uid: number, lines: DraftLine[]) {
   for (const l of lines) next = changeInTx(uid, { ...l, mode: 'add' })
   return next
 }
-function options(uid: number, p: Plan, index: number) {
-  slotAt(p, index)
+function substitutionLimits(uid: number, p: Plan, index: number) {
+  const slot = slotAt(p, index)
   const limits = effective(uid)
-  const used = p.slots.reduce((s, x, i) => s + (i === index ? 0 : item(x.dish_id, limits).price), 0)
-  const max_price = p.budget - used
-  if (max_price <= 0) return []
-  return search(uid, { max_price, limit: 100 }).dishes.filter(
-    (d) => d.id !== p.slots[index].dish_id,
+  const count = new Map<string, number>()
+  let used = 0
+  for (const [i, line] of p.slots.entries()) {
+    if (i === index) continue
+    const dish = item(line.dish_id, limits)
+    const family = familyName(dish.name)
+    count.set(family, (count.get(family) ?? 0) + 1)
+    used += dish.price * quantityOf(line)
+  }
+  return { slot, limits, count, max: Math.floor((p.budget - used) / quantityOf(slot)) }
+}
+function options(uid: number, p: Plan, index: number) {
+  const { slot, limits, count, max } = substitutionLimits(uid, p, index)
+  if (max <= 0) return []
+  return search(
+    uid,
+    { max_price: max, max_prep: p.constraints?.maxPrep, open_only: false },
+    Infinity,
   )
+    .dishes.filter((dish) => {
+      if (
+        dish.id === slot.dish_id ||
+        (count.get(familyName(dish.name)) ?? 0) >= (p.constraints?.maxRepeats ?? Infinity)
+      )
+        return false
+      try {
+        validatePlanned(dish, limits, p, slot)
+        return true
+      } catch {
+        return false
+      }
+    })
+    .slice(0, 100)
 }
 const commonSchedule = z.strictObject({
   label: labelField,
@@ -183,6 +315,7 @@ function schedule(uid: number, body: unknown) {
   const input = z
     .union([
       commonSchedule.extend({ dish_id: did, quantity: z.int().min(1).max(100).default(1) }),
+      commonSchedule.extend({ source: z.literal('plan'), plan_id: z.uuid(), index: slotIndex }),
       commonSchedule.extend({ source: z.literal('cart') }),
       commonSchedule.extend({ source: z.literal('receipt'), order_id: z.uuid() }),
     ])
@@ -193,7 +326,15 @@ function schedule(uid: number, body: unknown) {
   return tx(() => {
     let lines: DraftLine[]
     if ('dish_id' in input) lines = [{ dish_id: input.dish_id, quantity: input.quantity }]
-    else {
+    else if (input.source === 'plan') {
+      const plan = getPlan(uid, input.plan_id)
+      const slot = slotAt(plan, input.index)
+      const limits = effective(uid)
+      validatePlanned(item(slot.dish_id, limits), limits, plan, slot)
+      if (describe(uid, plan).total > plan.budget)
+        fail('BUDGET', 'Prices changed. Review the plan budget before scheduling a meal.')
+      lines = [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }]
+    } else {
       let source: Cart
       if (input.source === 'cart') {
         if (
@@ -317,28 +458,40 @@ type Receipt = {
   total: number
   items: (Pick<Item, 'restaurant' | 'cuisine'> & { subtotal: number; quantity: number })[]
 }
-export function spending(uid: number, period: 'week' | 'month', anchor: string) {
-  const now = Date.now(),
-    asOf = dateStart(anchor),
+export function spending(
+  uid: number,
+  period: 'day' | 'week' | 'month',
+  anchor: string,
+  extra = 0,
+  now = Date.now(),
+) {
+  const asOf = dateStart(anchor),
     date = new Date(asOf + india)
   const start =
-    period === 'week'
-      ? asOf - ((date.getUTCDay() + 6) % 7) * day
-      : Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) - india
+    period === 'day'
+      ? asOf
+      : period === 'week'
+        ? asOf - ((date.getUTCDay() + 6) % 7) * day
+        : Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) - india
   const end =
-    period === 'week'
-      ? start + 7 * day
-      : Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) - india
+    period === 'day'
+      ? start + day
+      : period === 'week'
+        ? start + 7 * day
+        : Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) - india
   const previousStart =
-    period === 'week'
-      ? start - 7 * day
-      : Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1) - india
+    period === 'day'
+      ? start - day
+      : period === 'week'
+        ? start - 7 * day
+        : Date.UTC(date.getUTCFullYear(), date.getUTCMonth() - 1, 1) - india
+  const through = Math.min(end, now + 1)
   const rows = all<{ id: string; receipt: string; created: number; others: number }>(
     `SELECT o.id,o.receipt,o.created,COALESCE((SELECT SUM(a.amount) FROM group_allocations a WHERE a.order_id=o.id AND a.uid<>o.uid),0) others
        FROM orders o WHERE o.uid=? AND o.status NOT IN ('CANCELLED','REJECTED') AND o.created>=? AND o.created<? ORDER BY o.created DESC`,
     uid,
     previousStart,
-    end,
+    through,
   )
   const restaurants = new Map<string, number>(),
     cuisines = new Map<string, number>()
@@ -349,17 +502,23 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
     total: number
     perItem: number
   }[] = []
+  const today = dateStart(localDate(now))
   let total = 0,
     organizerShare = 0,
-    previous = 0
+    spentToday = 0,
+    previous = 0,
+    previousPersonal = 0
   for (const r of rows) {
     const receipt = JSON.parse(r.receipt) as Receipt
+    const ownedShare = Math.max(0, receipt.total - r.others)
     if (r.created < start) {
       previous += receipt.total
+      previousPersonal += ownedShare
       continue
     }
     total += receipt.total
-    organizerShare += Math.max(0, receipt.total - r.others)
+    organizerShare += ownedShare
+    if (r.created >= today) spentToday += ownedShare
     let qty = 0
     for (const l of receipt.items) {
       restaurants.set(l.restaurant, (restaurants.get(l.restaurant) ?? 0) + l.subtotal)
@@ -378,13 +537,74 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
     "SELECT a.order_id,a.amount,o.uid AS organizer,o.created FROM group_allocations a JOIN orders o ON a.order_id=o.id WHERE a.uid=? AND o.status NOT IN ('CANCELLED','REJECTED') AND o.created>=? AND o.created<? ORDER BY o.created DESC",
     uid,
     start,
-    end,
+    through,
   )
-  const elapsed = Math.max(1, Math.min((end - start) / day, Math.floor((now - start) / day) + 1))
   const personalTotal =
     organizerShare +
     allocations.reduce((sum, row) => sum + (row.organizer === uid ? 0 : row.amount), 0)
-  const personalForecast = Math.round((personalTotal / elapsed) * ((end - start) / day))
+  const historical = all<{ day: number; amount: number }>(
+    `WITH owned AS (
+      SELECT o.created, MAX(0, CAST(json_extract(o.receipt,'$.total') AS INTEGER) -
+        COALESCE((SELECT SUM(a.amount) FROM group_allocations a WHERE a.order_id=o.id AND a.uid<>o.uid),0)) amount
+      FROM orders o WHERE o.uid=? AND o.status NOT IN ('CANCELLED','REJECTED') AND o.created>=? AND o.created<?
+    ), shared AS (
+      SELECT o.created,a.amount FROM group_allocations a JOIN orders o ON o.id=a.order_id
+      WHERE a.uid=? AND o.uid<>a.uid AND o.status NOT IN ('CANCELLED','REJECTED') AND o.created>=? AND o.created<?
+    ), combined AS (SELECT * FROM owned UNION ALL SELECT * FROM shared)
+    SELECT CAST((created+?)/? AS INTEGER)*?-? AS day,SUM(amount) AS amount FROM combined GROUP BY day ORDER BY day`,
+    uid,
+    start - 84 * day,
+    Math.min(start, now),
+    uid,
+    start - 84 * day,
+    Math.min(start, now),
+    india,
+    day,
+    day,
+    india,
+  )
+  const created = one<{ created: number }>('SELECT created FROM users WHERE id=?', uid)!.created
+  spentToday += allocations.reduce(
+    (sum, row) => sum + (row.organizer !== uid && row.created >= today ? row.amount : 0),
+    0,
+  )
+  previousPersonal += one<{ total: number }>(
+    "SELECT COALESCE(SUM(a.amount),0) AS total FROM group_allocations a JOIN orders o ON o.id=a.order_id WHERE a.uid=? AND o.uid<>a.uid AND o.status NOT IN ('CANCELLED','REJECTED') AND o.created>=? AND o.created<?",
+    uid,
+    previousStart,
+    Math.min(start, now + 1),
+  )!.total
+  const projection = estimateSpending({
+    start,
+    end,
+    today,
+    accountCreated: created,
+    observed: personalTotal,
+    observedToday: spentToday,
+    history: historical,
+  })
+  const personalForecast = projection.point
+  const futureSlots = all<{ body: string }>('SELECT body FROM meal_plans WHERE uid=?', uid)
+    .flatMap(({ body }) => {
+      const plan = JSON.parse(body) as Plan
+      return plan.slots.map((slot) => ({ plan, slot }))
+    })
+    .filter(({ slot }) => {
+      const time = slotTime(slot)
+      return time >= Math.max(start, now) && time < end
+    })
+  let planned = 0
+  let blockedPlans = 0
+  const policy = effective(uid)
+  for (const { plan, slot } of futureSlots) {
+    try {
+      const candidate = item(slot.dish_id, policy)
+      validatePlanned(candidate, policy, plan, slot)
+      planned += candidate.price * quantityOf(slot)
+    } catch {
+      blockedPlans++
+    }
+  }
   const target =
     one<{ amount: number }>(
       'SELECT amount FROM spending_targets WHERE uid=? AND period=?',
@@ -400,12 +620,20 @@ export function spending(uid: number, period: 'week' | 'month', anchor: string) 
     total,
     previous,
     personalTotal,
+    previousPersonal,
     personalForecast,
+    projection,
+    planned: { total: planned, slots: futureSlots.length, unavailable: blockedPlans },
+    scenario: {
+      extra,
+      total: personalForecast + extra,
+      vsTarget: target === null ? null : target - (personalForecast + extra),
+    },
     target,
     remaining: target === null ? null : target - personalTotal,
     forecastOver: target === null ? null : Math.max(0, personalForecast - target),
     change: total - previous,
-    forecast: Math.round((total / elapsed) * ((end - start) / day)),
+    forecast: personalForecast,
     orders: meals.length,
     average: meals.length ? Math.round(total / meals.length) : 0,
     restaurants: breakdown(restaurants),
@@ -427,7 +655,9 @@ export function mountPlanning(app: Express) {
       ).map((r) => describe(res.locals.uid, JSON.parse(r.body))),
     ),
   )
-  app.post('/api/plans', (req, res) => res.json(generatePlan(res.locals.uid, req.body)))
+  app.post('/api/plans', (req, res) =>
+    res.json(generatePlan(res.locals.uid, req.body, req.get('Idempotency-Key'))),
+  )
   app.delete('/api/plans/:id', (req, res) => {
     getPlan(res.locals.uid, req.params.id)
     run('DELETE FROM meal_plans WHERE uid=? AND id=?', res.locals.uid, req.params.id)
@@ -471,11 +701,12 @@ export function mountPlanning(app: Express) {
         const uid = res.locals.uid,
           { index, dish_id } = z.strictObject({ index: slotIndex, dish_id: did }).parse(req.body)
         const p = getPlan(uid, req.params.id),
-          slot = slotAt(p, index),
-          limits = effective(uid),
+          { slot, limits, count, max } = substitutionLimits(uid, p, index),
           d = item(dish_id, limits)
-        validate(d, limits)
-        if (d.price > limits.budget) fail('BUDGET', 'Over your current order limit.')
+        validatePlanned(d, limits, p, slot)
+        if (d.price > max) fail('BUDGET', 'That substitution exceeds the plan budget.')
+        if ((count.get(familyName(d.name)) ?? 0) >= (p.constraints?.maxRepeats ?? Infinity))
+          fail('VARIETY', 'That meal would exceed the repeat limit.')
         slot.dish_id = dish_id
         const priced = describe(uid, p)
         if (priced.total > p.budget) fail('BUDGET', 'That substitution exceeds the plan budget.')
@@ -491,9 +722,12 @@ export function mountPlanning(app: Express) {
         const { index } = z.strictObject({ index: slotIndex }).parse(req.body),
           uid = res.locals.uid,
           p = getPlan(uid, req.params.id)
-        if (describe(uid, p).total > p.budget)
+        const priced = describe(uid, p)
+        if (priced.total > p.budget)
           fail('BUDGET', 'Prices changed. Review the plan budget before preparing a meal.')
-        return stageLines(uid, [{ dish_id: slotAt(p, index).dish_id, quantity: 1 }])
+        const slot = slotAt(p, index)
+        validatePlanned(item(slot.dish_id, effective(uid)), effective(uid), p, slot)
+        return stageLines(uid, [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }])
       }),
     ),
   )
@@ -539,7 +773,7 @@ export function mountPlanning(app: Express) {
   app.put('/api/spending/targets', (req, res) => {
     const { period, target } = z
       .strictObject({
-        period: z.enum(['week', 'month']),
+        period: z.enum(['day', 'week', 'month']),
         target: z.int().min(1).max(1000000).nullable(),
       })
       .parse(req.body)
@@ -555,13 +789,14 @@ export function mountPlanning(app: Express) {
     res.json({ period, target })
   })
   app.get('/api/spending', (req, res) => {
-    const { period, date } = z
+    const { period, date, extra } = z
       .strictObject({
-        period: z.enum(['week', 'month']).default('week'),
+        period: z.enum(['day', 'week', 'month']).default('week'),
         date: dateField.default(localDate(Date.now())),
+        extra: z.coerce.number().int().nonnegative().max(1000000).default(0),
       })
       .parse(req.query)
-    res.json(spending(res.locals.uid, period, date))
+    res.json(spending(res.locals.uid, period, date, extra))
   })
   app.get('/api/shared-groups', (_, res) => res.json(sharedGroups(res.locals.uid)))
   app.post('/api/shared-groups', (req, res) => res.json(createShared(res.locals.uid, req.body)))

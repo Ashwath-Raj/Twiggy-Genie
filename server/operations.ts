@@ -31,6 +31,29 @@ function audit(uid: number, r: string, action: string, detail: string) {
     Date.now(),
   )
 }
+export function updateMenuDishInTx(
+  uid: number,
+  restaurantId: string,
+  dishId: string,
+  patch: Partial<z.infer<typeof menuFields>>,
+  source?: string,
+) {
+  const row = one<{ body: string }>(
+    'SELECT body FROM dishes WHERE id=? AND rid=?',
+    dishId,
+    restaurantId,
+  )
+  if (!row) fail('NOT_FOUND', 'Dish not found.', 404)
+  const body = JSON.stringify(dish.parse({ ...JSON.parse(row.body), ...patch }))
+  run('UPDATE dishes SET body=? WHERE id=?', body, dishId)
+  run('INSERT OR REPLACE INTO dish_overrides VALUES(?,?)', dishId, body)
+  audit(
+    uid,
+    restaurantId,
+    source ? 'reviewed menu price published' : 'dish updated',
+    dishId + ' ' + JSON.stringify(patch) + (source ? ' · ' + source : ''),
+  )
+}
 type Ticket = { id: string; status: Order['status']; created: number; receipt: string }
 export function dashboard(r: string) {
   const tickets = all<Ticket>(
@@ -157,20 +180,7 @@ export function mountOperations(app: Express) {
   app.patch(base + '/menu/:did', (req, res) => {
     const patch = menuFields.partial().parse(req.body),
       id = String(req.params.did)
-    tx(() => {
-      const current = JSON.parse(
-        one<{ body: string }>('SELECT body FROM dishes WHERE id=?', id)!.body,
-      )
-      const body = JSON.stringify(dish.parse({ ...current, ...patch }))
-      run('UPDATE dishes SET body=? WHERE id=?', body, id)
-      run('INSERT OR REPLACE INTO dish_overrides VALUES(?,?)', id, body)
-      audit(
-        res.locals.uid,
-        String(req.params.rid),
-        'dish updated',
-        id + ' ' + JSON.stringify(patch),
-      )
-    })
+    tx(() => updateMenuDishInTx(res.locals.uid, String(req.params.rid), id, patch))
     res.json({ ok: true })
   })
   app.put(base + '/menu/:did/stock', (req, res) => {

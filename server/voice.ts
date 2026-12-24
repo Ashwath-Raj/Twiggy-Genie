@@ -4,12 +4,24 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
+import { knownFamilies } from './retrieval-hybrid.ts'
+import { matchMenu } from './discovery-ocr.ts'
+import { translate } from './retrieval-ontology.ts'
+import {
+  voiceLanguages,
+  voiceSessions,
+  voiceByteLimit,
+  voiceChunkLimit,
+  containsSpeech,
+  type SpeechAdapter,
+  type Transcript,
+} from './voice-sessions.ts'
 import { fail } from './schema.ts'
 
-const language = z.enum(['en-IN', 'hi-IN'])
+const language = z.enum(voiceLanguages)
 const directory = (lang: z.infer<typeof language>) =>
   resolve(
-    lang === 'hi-IN'
+    lang !== 'en-IN'
       ? process.env.VOICE_HINGLISH_MODEL_DIR || 'var/voice-small'
       : process.env.VOICE_MODEL_DIR || 'var/voice-model',
   )
@@ -27,36 +39,59 @@ async function load(lang: z.infer<typeof language>) {
 }
 const models = new Map<string, ReturnType<typeof load>>()
 let busy = false
-export async function transcribe(bytes: Buffer, lang: z.infer<typeof language>) {
-  if (!Buffer.isBuffer(bytes) || bytes.length < 8000 || bytes.length % 2 || bytes.length > 960000)
+export async function transcribe(
+  bytes: Buffer,
+  lang: z.infer<typeof language>,
+): Promise<Transcript> {
+  if (
+    !Buffer.isBuffer(bytes) ||
+    bytes.length < 8000 ||
+    bytes.length % 2 ||
+    bytes.length > voiceByteLimit
+  )
     fail('AUDIO', 'Record between a quarter second and 30 seconds.', 400)
+  if (!containsSpeech(bytes)) fail('SILENCE', 'No speech detected. Record again.', 400)
   if (busy) fail('VOICE_BUSY', 'The transcriber is busy. Try again shortly.', 429)
   busy = true
   try {
     const pcm = new Float32Array(bytes.length / 2)
-    let power = 0
-    for (let i = 0; i < pcm.length; i++) {
-      pcm[i] = bytes.readInt16LE(i * 2) / 32768
-      power += pcm[i] * pcm[i]
-    }
-    if (power / pcm.length < 0.000001) fail('SILENCE', 'No speech detected. Record again.', 400)
+    for (let i = 0; i < pcm.length; i++) pcm[i] = bytes.readInt16LE(i * 2) / 32768
+    const model = directory(lang)
     const selected =
-      models.get(lang) ??
+      models.get(model) ??
       load(lang).catch((e) => {
-        models.delete(lang)
+        models.delete(model)
         throw e
       })
-    models.set(lang, selected)
+    models.set(model, selected)
     const asr = await selected
-    // Keep familiar catalogue spellings editable even when the user mixes Hindi and English.
-    const result = await asr(pcm, { language: 'english', task: 'transcribe', max_new_tokens: 96 })
-    const text = (Array.isArray(result) ? result[0].text : result.text).trim()
-    if (!text) fail('SILENCE', 'No speech detected. Record again.', 400)
+    const decode = async (language?: string) => {
+      const output = await asr(pcm, { language, task: 'transcribe', max_new_tokens: 96 })
+      return (Array.isArray(output) ? output[0].text : output.text).trim()
+    }
+    const rawText = await decode(
+      lang === 'auto' ? undefined : lang === 'hi-IN' ? 'hindi' : 'english',
+    )
+    if (!rawText) fail('SILENCE', 'No speech detected. Record again.', 400)
+    const romanize = /[\u0900-\u0d7f]/u.test(rawText)
+    let text = romanize ? translate(rawText) : rawText
+    let alternate: string | undefined
+    // A mixed utterance can lose a catalogue name in the native-script pass.
+    // Offer an alternative only when it recovers an exact name from the live vocabulary.
+    if (lang === 'hi-IN' && !matchMenu(text, knownFamilies()).length) {
+      const latin = await decode('english')
+      if (matchMenu(latin, knownFamilies()).length) {
+        alternate = latin
+        text = latin
+      }
+    }
     return {
       text,
+      rawText,
+      alternate,
       language: lang,
       translated: false,
-      script: lang === 'hi-IN' ? 'romanized' : 'latin',
+      script: romanize || lang === 'hi-IN' ? 'romanized' : 'latin',
     }
   } finally {
     busy = false
@@ -65,7 +100,7 @@ export async function transcribe(bytes: Buffer, lang: z.infer<typeof language>) 
 export function synthesize(text: string, lang: z.infer<typeof language>): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     // Genie replies are English even when the request was translated.
-    const locale = lang === 'hi-IN' && /[\u0900-\u097f]/u.test(text) ? 'hi' : 'en-in'
+    const locale = lang !== 'en-IN' && /[\u0900-\u097f]/u.test(text) ? 'hi' : 'en-in'
     const processHandle = execFile(
       process.env.ESPEAK_BIN || 'espeak-ng',
       ['--stdin', '--stdout', '-v', locale, '-s', locale === 'hi' ? '130' : '160'],
@@ -84,14 +119,61 @@ export function synthesize(text: string, lang: z.infer<typeof language>): Promis
     processHandle.stdin?.end(text)
   })
 }
+const whisper: SpeechAdapter = {
+  supportsPartial: true,
+  available: (lang) => existsSync(directory(lang) + '/onnx/encoder_model_quantized.onnx'),
+  recognize: transcribe,
+}
+const voiceCapture = voiceSessions(whisper)
+setInterval(voiceCapture.prune, 15_000).unref()
+
 export function mountVoice(app: Express) {
+  // 30-second sessions upload one chunk per second and can poll for partial updates.
+  app.use(
+    '/api/voice/sessions',
+    rateLimit({
+      windowMs: 60_000,
+      limit: 180,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      keyGenerator: (_req, res) => String(res.locals.session),
+    }),
+  )
+  app.post('/api/voice/sessions', (req, res) => {
+    const config = z.strictObject({ language }).parse(req.body)
+    res.status(201).json(voiceCapture.start(res.locals.session, config.language))
+  })
+  app.get('/api/voice/sessions/:id', (req, res) =>
+    res.json(voiceCapture.status(res.locals.session, z.uuid().parse(req.params.id))),
+  )
+  app.put(
+    '/api/voice/sessions/:id/chunks/:sequence',
+    express.raw({ type: 'application/octet-stream', limit: voiceChunkLimit }),
+    (req, res) =>
+      res.json(
+        voiceCapture.push(
+          res.locals.session,
+          z.uuid().parse(req.params.id),
+          z.coerce.number().int().min(0).max(63).parse(req.params.sequence),
+          req.body,
+        ),
+      ),
+  )
+  app.post('/api/voice/sessions/:id/finish', (req, res) => {
+    const { count } = z.strictObject({ count: z.int().min(0).max(64) }).parse(req.body)
+    res.json(voiceCapture.finish(res.locals.session, z.uuid().parse(req.params.id), count))
+  })
+  app.delete('/api/voice/sessions/:id', (req, res) => {
+    voiceCapture.cancel(res.locals.session, z.uuid().parse(req.params.id))
+    res.json({ ok: true })
+  })
   app.use(
     '/api/voice',
     rateLimit({ windowMs: 60000, limit: 40, standardHeaders: 'draft-7', legacyHeaders: false }),
   )
   app.post(
     '/api/voice/transcribe',
-    express.raw({ type: 'application/octet-stream', limit: 960000 }),
+    express.raw({ type: 'application/octet-stream', limit: voiceByteLimit }),
     async (req, res) => {
       res.json(await transcribe(req.body, language.parse(req.get('X-Speech-Language') || 'en-IN')))
     },

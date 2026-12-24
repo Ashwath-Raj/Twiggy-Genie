@@ -1,7 +1,8 @@
 import { PGlite } from '@electric-sql/pglite'
 import { vector } from '@electric-sql/pglite-pgvector'
-import { mkdirSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { hash, log } from './db.ts'
 import { encodeTexts } from './retrieval-model.ts'
 
@@ -20,6 +21,10 @@ const modelRevision = hash(
 export function catalogueIndex(directory?: string, encode = encodeTexts, revision = modelRevision) {
   let connection: Promise<PGlite> | undefined
   let queue: Promise<unknown> = Promise.resolve()
+  let isRebuilding = false
+  let mode: 'starting' | 'disk' | 'memory' | 'fallback' | 'unavailable' = 'starting'
+  let refreshed: number | null = null
+  let failure: 'OPEN' | 'REFRESH' | 'REBUILD' | null = null
 
   async function open(path?: string) {
     if (path) mkdirSync(path, { recursive: true })
@@ -47,76 +52,155 @@ export function catalogueIndex(directory?: string, encode = encodeTexts, revisio
     return result
   }
 
-  function ready(documents?: Document[]) {
-    return serialize(async () => {
-      connection ??= open(directory)
-        .catch((error) => {
-          if (!directory) throw error
-          log('catalogue index reopened in memory')
-          return open()
-        })
-        .catch((error) => {
-          connection = undefined
-          throw error
-        })
-      const pg = await connection
-      if (!documents) return pg
+  function connect() {
+    connection ??= open(directory)
+      .then((pg) => {
+        mode = directory ? 'disk' : 'memory'
+        return pg
+      })
+      .catch((error) => {
+        if (!directory) throw error
+        log('catalogue index reopened in memory')
+        mode = 'fallback'
+        failure = 'OPEN'
+        return open()
+      })
+      .catch((error) => {
+        connection = undefined
+        mode = 'unavailable'
+        failure = 'OPEN'
+        throw error
+      })
+    return connection
+  }
 
-      const current = await pg.query<{ family: string; fingerprint: string }>(
-        'SELECT family,fingerprint FROM food_terms',
-      )
-      const stored = new Map(current.rows.map(({ family, fingerprint }) => [family, fingerprint]))
-      const desired = new Map(
-        documents.map(({ family, text }) => [
-          family,
-          { family, text, fingerprint: hash(JSON.stringify([revision, text])) },
-        ]),
-      )
-      const stale = [...stored.keys()].filter((family) => !desired.has(family))
-      const changed = [...desired.values()].filter(
-        (doc) => stored.get(doc.family) !== doc.fingerprint,
-      )
-      if (!stale.length && !changed.length) return pg
+  async function reconcile(pg: PGlite, documents: Document[]) {
+    const current = await pg.query<{ family: string; fingerprint: string }>(
+      'SELECT family,fingerprint FROM food_terms',
+    )
+    const stored = new Map(current.rows.map(({ family, fingerprint }) => [family, fingerprint]))
+    const desired = new Map(
+      documents.map(({ family, text }) => [
+        family,
+        { family, text, fingerprint: hash(JSON.stringify([revision, text])) },
+      ]),
+    )
+    const stale = [...stored.keys()].filter((family) => !desired.has(family))
+    const changed = [...desired.values()].filter(
+      (doc) => stored.get(doc.family) !== doc.fingerprint,
+    )
+    if (!stale.length && !changed.length) return pg
 
-      // Embed before publishing. A failed model call leaves the entire previous projection intact.
-      const rows: (Document & { fingerprint: string; embedding: number[] })[] = []
-      for (let i = 0; i < changed.length; i += 16) {
-        const batch = changed.slice(i, i + 16)
-        const embeddings = await encode(batch.map(({ text }) => text))
-        for (const [j, doc] of batch.entries()) {
-          const embedding = embeddings[j]
-          if (
-            embedding?.length !== 384 ||
-            !embedding.every(Number.isFinite) ||
-            !embedding.some((value) => value !== 0)
-          )
-            throw Error('Invalid catalogue embedding')
-          rows.push({ ...doc, embedding })
-        }
+    // Embed before publishing. A failed model call leaves the entire previous projection intact.
+    const rows: (Document & { fingerprint: string; embedding: number[] })[] = []
+    for (let i = 0; i < changed.length; i += 16) {
+      const batch = changed.slice(i, i + 16)
+      const embeddings = await encode(batch.map(({ text }) => text))
+      for (const [j, doc] of batch.entries()) {
+        const embedding = embeddings[j]
+        if (
+          embedding?.length !== 384 ||
+          !embedding.every(Number.isFinite) ||
+          !embedding.some((value) => value !== 0)
+        )
+          throw Error('Invalid catalogue embedding')
+        rows.push({ ...doc, embedding })
       }
-      await pg.transaction(async (sql) => {
-        if (stale.length)
-          await sql.query('DELETE FROM food_terms WHERE family=ANY($1::text[])', [stale])
-        for (const { family, text, fingerprint, embedding } of rows)
-          await sql.query(
-            `INSERT INTO food_terms VALUES ($1,$2,to_tsvector('english',$3),$4::vector)
+    }
+    await pg.transaction(async (sql) => {
+      if (stale.length)
+        await sql.query('DELETE FROM food_terms WHERE family=ANY($1::text[])', [stale])
+      for (const { family, text, fingerprint, embedding } of rows)
+        await sql.query(
+          `INSERT INTO food_terms VALUES ($1,$2,to_tsvector('english',$3),$4::vector)
              ON CONFLICT (family) DO UPDATE SET fingerprint=excluded.fingerprint,
              document=excluded.document,embedding=excluded.embedding`,
-            [family, fingerprint, text, JSON.stringify(embedding)],
-          )
-      })
-      return pg
+          [family, fingerprint, text, JSON.stringify(embedding)],
+        )
     })
+    return pg
+  }
+
+  async function close() {
+    const pg = await connection?.catch(() => undefined)
+    connection = undefined
+    if (pg) await pg.close()
+  }
+
+  function ready(documents?: Document[]) {
+    return serialize(async () => {
+      const pg = await connect()
+      if (!documents) return pg
+      try {
+        const result = await reconcile(pg, documents)
+        refreshed = Date.now()
+        if (mode !== 'fallback') failure = null
+        return result
+      } catch (error) {
+        failure = 'REFRESH'
+        throw error
+      }
+    })
+  }
+
+  async function rebuild(documents: Document[]) {
+    if (!directory) throw Error('Durable catalogue storage is not configured.')
+    if (isRebuilding) throw Error('A rebuild is already running.')
+    isRebuilding = true
+    try {
+      await serialize(async () => {
+        mkdirSync(dirname(directory), { recursive: true })
+        const staging = mkdtempSync(directory + '.rebuild-')
+        const old = directory + '.quarantine-' + randomUUID()
+        let moved = false
+        let installed = false
+        try {
+          const candidate = await open(staging)
+          try {
+            await reconcile(candidate, documents)
+          } finally {
+            await candidate.close()
+          }
+          await close()
+          if (existsSync(directory)) {
+            renameSync(directory, old)
+            moved = true
+          }
+          renameSync(staging, directory)
+          installed = true
+          connection = open(directory)
+          await connection
+          mode = 'disk'
+          refreshed = Date.now()
+          failure = null
+        } catch (error) {
+          if (installed) {
+            await close()
+            renameSync(directory, staging)
+          }
+          if (moved) renameSync(old, directory)
+          failure = 'REBUILD'
+          throw error
+        } finally {
+          rmSync(staging, { recursive: true, force: true })
+        }
+      })
+    } finally {
+      isRebuilding = false
+    }
   }
 
   return {
     ready,
-    close: () =>
-      serialize(async () => {
-        const pg = await connection
-        connection = undefined
-        if (pg) await pg.close()
-      }),
+    rebuild,
+    status: () => ({
+      mode,
+      failure,
+      refreshed,
+      rebuilding: isRebuilding,
+      durableConfigured: !!directory,
+    }),
+    close: () => serialize(close),
   }
 }
 

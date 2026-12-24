@@ -1,4 +1,5 @@
 export const simulationCases = {
+  composed: 'Compose a scenario timeline',
   delivery: 'Preparation and delivery delays',
   closure: 'Restaurant closes after review',
   hours: 'Closing time passes during checkout',
