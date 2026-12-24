@@ -24,7 +24,7 @@ ENV NODE_ENV=production PORT=3000 DB_PATH=/data/twiggy.sqlite
 WORKDIR /app
 RUN apt-get update \
     && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends espeak-ng poppler-utils gpg \
+    && apt-get install -y --no-install-recommends espeak-ng \
     && rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules /opt/yarn-* \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 RUN mkdir /data && chown node:node /data

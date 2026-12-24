@@ -3,6 +3,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { fileURLToPath } from 'node:url'
 import { fail, Fault } from './schema.ts'
 
 const execute = promisify(execFile)
@@ -50,25 +51,17 @@ async function rasterize(document: Buffer) {
       maxBuffer: 128 * 1024,
       env: { PATH: process.env.PATH, LC_ALL: 'C' },
     }
-    const { stdout } = await execute('pdfinfo', [filename], options)
-    const pages = Number(stdout.match(/^Pages:\s+(\d+)\s*$/m)?.[1])
-    if (!Number.isInteger(pages) || pages < 1 || pages > maxPages)
-      fail('MENU_PDF', 'Choose a PDF with one to five pages.', 400)
-    await execute(
-      'pdftoppm',
-      [
-        '-f',
-        '1',
-        '-l',
-        String(pages),
-        '-scale-to',
-        '1600',
-        '-png',
-        filename,
-        join(scratch, 'page'),
-      ],
+    const renderer = fileURLToPath(new URL('./menu-render.ts', import.meta.url))
+    const { stdout } = await execute(
+      process.execPath,
+      [renderer, filename, scratch, String(maxPages)],
       options,
     )
+    if (stdout.trim() === 'PAGE_LIMIT')
+      fail('MENU_PDF', 'Choose a PDF with one to five pages.', 400)
+    const pages = Number(stdout.trim())
+    if (!Number.isInteger(pages) || pages < 1 || pages > maxPages)
+      fail('MENU_PDF', 'The PDF could not be read.', 400)
     const files = (await readdir(scratch)).filter((file) => /^page-\d+\.png$/.test(file)).sort()
     if (files.length !== pages) fail('MENU_PDF', 'Some PDF pages could not be read.', 400)
     return await Promise.all(files.map((file) => readFile(join(scratch, file))))

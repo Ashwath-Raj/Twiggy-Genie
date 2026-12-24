@@ -43,7 +43,7 @@ The [Debian Security Tracker](https://security-tracker.debian.org/tracker) liste
 
 ## Candidate changes
 
-- The runtime explicitly uses the `gpg` alternative in the Poppler dependency chain so apt can omit the larger GnuPG suite. The candidate scan must verify the actual removals.
+- The runtime uses a time-bounded PDF.js child process with the pinned Node canvas package. The Docker installation no longer requests Poppler or GnuPG. The real two-page, two-column menu and OCR browser workflow passed locally. The exact candidate scan determines which OS packages were removed. [PDF.js Node distribution](https://github.com/mozilla/pdfjs-dist)
 - Compose drops process capabilities and prevents privilege escalation. The application still runs as the unprivileged Node user.
 - Every PR builds and scans its image, records the scanner database timestamp and SBOM, and reloads the exported archive for a clean install. The required `verify` job enforces zero HIGH and CRITICAL findings. Full scan evidence stays available when the check fails.
 - The archive test stages and recovers an owned receipt, restarts the application, replaces the container, and signs into a separate restored database. Backup keys and test credentials stay outside the distributed archive.
