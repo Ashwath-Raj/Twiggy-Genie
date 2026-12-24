@@ -1,3 +1,4 @@
+import { browserMutationRoutes } from '../server/browser-mutation-routes.ts'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -14,6 +15,29 @@ const { evaluation } = await import('../server/auth.ts')
 // A new non-GET route or MCP tool must receive an explicit contract here.
 const routes = {
   keyed: [
+    'POST /api/bench/suites/run',
+    'POST /api/bench/replay',
+    'POST /api/control/storage/rebuild-catalogue',
+    'POST /api/control/experiments',
+    'POST /api/discovery/menu/document',
+    'POST /api/discovery/image/:mode',
+    'POST /api/decide',
+    'POST /api/propose',
+    'DELETE /api/chat',
+    'PUT /api/memory/:key',
+    'DELETE /api/memory/:key',
+    'DELETE /api/memory/episodes/:id',
+    'DELETE /api/memory',
+    'POST /api/memory',
+    'POST /api/control/rollback',
+    'POST /api/control/promote',
+    'POST /api/simulation/runs/:id/replay',
+    'POST /api/simulation/runs',
+    'DELETE /api/simulation/active',
+    'DELETE /api/simulation/scenarios/:id',
+    'POST /api/simulation/scenarios',
+    'POST /api/food-knowledge/imports/:id/review',
+    'POST /api/food-knowledge/imports',
     'POST /api/order-policy/reset',
     'DELETE /api/recommendations/feedback/:id',
     'PUT /api/recommendations/feedback',
@@ -87,31 +111,6 @@ const routes = {
     'POST /api/voice/sessions/:id/finish',
     'DELETE /api/voice/sessions/:id',
   ],
-  unkeyedBusinessWrites: [
-    'POST /api/food-knowledge/imports',
-    'POST /api/food-knowledge/imports/:id/review',
-    'POST /api/simulation/scenarios',
-    'DELETE /api/simulation/scenarios/:id',
-    'DELETE /api/simulation/active',
-    'POST /api/simulation/runs',
-    'POST /api/simulation/runs/:id/replay',
-    'POST /api/bench/suites/run',
-    'POST /api/bench/replay',
-    'POST /api/control/storage/rebuild-catalogue',
-    'POST /api/control/experiments',
-    'POST /api/control/promote',
-    'POST /api/control/rollback',
-    'POST /api/discovery/menu/document',
-    'POST /api/discovery/image/:mode',
-    'POST /api/memory',
-    'DELETE /api/memory',
-    'DELETE /api/memory/episodes/:id',
-    'DELETE /api/memory/:key',
-    'PUT /api/memory/:key',
-    'DELETE /api/chat',
-    'POST /api/propose',
-    'POST /api/decide',
-  ],
 }
 
 const mcp = {
@@ -155,6 +154,7 @@ test('every live HTTP write-capable route and MCP tool has an explicit retry cla
     }
   }
   assert.deepEqual([...registeredRoutes].sort(), Object.values(routes).flat().sort())
+  assert.ok(browserMutationRoutes.every((route) => routes.keyed.includes(route)))
 
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')

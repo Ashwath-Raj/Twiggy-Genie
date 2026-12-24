@@ -682,3 +682,47 @@ test('planned spending compares the saved item estimate with the actual re-price
     run('UPDATE dishes SET body=? WHERE id=?', row.body, dish_id)
   }
 })
+
+test('edited meal carts separate extras and aggregate multiple receipt-backed plan slots', async () => {
+  const token = await fresh()
+  const plan = await request(token, 'plans', {
+    name: 'Two prepared meals',
+    start: '2027-01-12',
+    days: 1,
+    meals: ['Lunch', 'Dinner'],
+    budget: 2500,
+  })
+  const buy = async () => {
+    const preview = await request(token, 'orders/preview', {})
+    return request(token, 'orders', { confirmation_id: preview.confirmation_id })
+  }
+
+  const lunch = await request(token, 'plans/' + plan.id + '/prepare', { index: 0 })
+  const item = lunch.items[0]
+  await request(token, 'cart/items', { dish_id: item.id, quantity: item.quantity + 1, mode: 'set' })
+  const first = await buy()
+  await request(token, 'plans/' + plan.id + '/prepare', { index: 1 })
+  const second = await buy()
+  const { plannedVersusActual } = await request(token, 'spending?period=day')
+  const [firstAttribution, secondAttribution] = [first, second].map((order) =>
+    plannedVersusActual.orders.find((entry: { id: string }) => entry.id === order.order_id),
+  )
+  assert.equal(firstAttribution.unplanned, item.price)
+  assert.equal(firstAttribution.actual + firstAttribution.unplanned, first.subtotal)
+  assert.equal(secondAttribution.unplanned, 0)
+  assert.equal(secondAttribution.actual, second.subtotal)
+  const [planned] = plannedVersusActual.plans
+  assert.equal(planned.planId, plan.id)
+  assert.deepEqual(
+    planned.slots.sort((a: number, b: number) => a - b),
+    [0, 1],
+  )
+  assert.equal(planned.actual, first.subtotal + second.subtotal - item.price)
+
+  await request(token, 'plans/' + plan.id + '/prepare', { index: 0 })
+  await request(token, 'cart/items', { dish_id: item.id, quantity: 0, mode: 'set' })
+  await request(token, 'cart/items', { dish_id: item.id, quantity: 1, mode: 'set' })
+  const independent = await buy()
+  const after = (await request(token, 'spending?period=day')).plannedVersusActual
+  assert.ok(!after.orders.some((entry: { id: string }) => entry.id === independent.order_id))
+})

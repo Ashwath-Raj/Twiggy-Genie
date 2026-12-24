@@ -1052,8 +1052,10 @@ function Spending({ run, report, version }: SectionProps) {
             {s.plannedVersusActual.orders.length > 0 && (
               <p>
                 Across {s.plannedVersusActual.orders.length} purchases from prepared meal plans, the
-                planned item costs totalled {money(s.plannedVersusActual.planned)} and the final
-                item costs totalled {money(s.plannedVersusActual.actual)}.
+                planned item costs totalled {money(s.plannedVersusActual.planned)} and the
+                attributed receipt costs totalled {money(s.plannedVersusActual.actual)}.
+                {s.plannedVersusActual.unplanned > 0 &&
+                  ' Extras on those receipts cost ' + money(s.plannedVersusActual.unplanned) + '.'}
               </p>
             )}
             {s.projection.method === 'weekday_history' ? (

@@ -1,3 +1,5 @@
+import { one, tx } from './db.ts'
+import { mutationJob } from './mutation-jobs.ts'
 import { createHash } from 'node:crypto'
 import { extractMenu, saveMenuDraft } from './menu-drafts.ts'
 import sharp from 'sharp'
@@ -96,30 +98,65 @@ export function imageSearch(
   buffer: Buffer,
   language: MenuLanguage = 'eng',
   save = false,
+  key?: string,
 ) {
-  return searchImages(
-    uid,
-    mode,
-    async () => ({ pages: [buffer], sources: [buffer] }),
-    language,
-    save,
-  )
+  const files = { pages: [buffer], sources: [buffer] }
+  if (mode === 'menu' && save) return saveSearch(uid, 'menu-image', files, language, key)
+  return searchImages(uid, mode, async () => files, language)
 }
-export function menuSearch(
+export async function menuSearch(
   uid: number,
   body: Buffer,
   type: string | undefined,
   language: MenuLanguage,
   save: boolean,
+  key?: string,
 ) {
-  return searchImages(uid, 'menu', () => readMenuUpload(body, type), language, save)
+  if (!save) return searchImages(uid, 'menu', () => readMenuUpload(body, type), language)
+  return saveSearch(uid, 'menu-document', await readMenuUpload(body, type), language, key)
 }
+
+async function saveSearch(
+  uid: number,
+  operation: string,
+  files: { pages: Buffer[]; sources: Buffer[] },
+  language: MenuLanguage,
+  key?: string,
+) {
+  const input = {
+    language,
+    sources: files.sources.map((source) => createHash('sha256').update(source).digest('hex')),
+  }
+  const recognize = () => searchImages(uid, 'menu', async () => files, language)
+  return mutationJob(
+    uid,
+    operation,
+    key,
+    input,
+    async (complete) => {
+      const result = await recognize()
+      if (!result.menu) throw Error('OCR result missing')
+      const menu = result.menu
+      const draftId = tx(() => {
+        const id = saveMenuDraft(uid, menu)
+        complete({ draftId: id })
+        return id
+      })
+      return { ...result, draftId }
+    },
+    async ({ draftId }: { draftId: string }) => {
+      if (!one('SELECT 1 FROM menu_drafts WHERE id=? AND uid=?', draftId, uid))
+        fail('NOT_FOUND', 'The saved menu draft was removed.', 404)
+      return { ...(await recognize()), draftId }
+    },
+  )
+}
+
 async function searchImages(
   uid: number,
   mode: 'menu' | 'photo',
   upload: () => Promise<{ pages: Buffer[]; sources: Buffer[] }>,
   language: MenuLanguage,
-  save: boolean,
 ) {
   if (busy) fail('BUSY', 'Another image is being processed. Try again shortly.', 429)
   busy = true
@@ -176,12 +213,11 @@ async function searchImages(
           )
           .digest('hex'),
       })
-    const draftId = menu && save ? saveMenuDraft(uid, menu) : undefined
     return {
       mode,
       hits,
       menu,
-      draftId,
+      draftId: undefined as string | undefined,
       text: ocr?.text,
       ocr: ocr
         ? { scripts: ocr.scripts, confidence: ocr.confidence, language: ocr.language }

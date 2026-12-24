@@ -37,6 +37,42 @@ with sync_playwright() as pw:
     assert page.request.get(base + "/api/orders", headers=headers).json() == []
 
     tools = page.get_by_role("button", name="Workspace tools")
+    received_keys = []
+
+    def lose_preference_response(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        received_keys.append(route.request.headers.get("idempotency-key"))
+        assert received_keys[-1]
+        upstream = route.fetch()
+        assert upstream.status == 201
+        route.abort()
+
+    def enter_preference():
+        tools.click()
+        page.get_by_role("button", name="Inspect and edit preference memory").click()
+        page.get_by_text("Save a preference", exact=True).click()
+        page.get_by_label("Preferred value").fill("South Indian")
+
+    memory_path = "**/api/memory"
+    page.route(memory_path, lose_preference_response)
+    enter_preference()
+    page.get_by_role("button", name="Save preference", exact=True).click()
+    expect(page.get_by_role("dialog", name="Preference memory").get_by_role("alert")).to_be_visible()
+    page.unroute(memory_path, lose_preference_response)
+    page.reload()
+    enter_preference()
+    with page.expect_response(lambda r: r.url.endswith("/api/memory") and r.request.method == "POST") as receipt:
+        page.get_by_role("button", name="Save preference", exact=True).click()
+    assert receipt.value.status == 201
+    assert receipt.value.request.headers.get("idempotency-key") == received_keys[0]
+    memory = page.request.get(base + "/api/memory", headers=headers).json()
+    assert sum("South Indian" in record["value"] for record in memory["facts"]) == 1
+    assert sum(record["action"] == "user preference saved" for record in memory["history"]) == 1
+    page.get_by_role("button", name="Close", exact=True).click()
+    print("PASS browser preference retry preserves its request key across a lost response and reload")
+
     tools.click()
     page.get_by_role("button", name="Evaluation results").click()
     page.get_by_text("Configure evaluation suite", exact=True).click()

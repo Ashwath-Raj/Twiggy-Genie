@@ -1,7 +1,7 @@
 import React, { useEffect, useState, type ReactNode } from 'react'
 import type { Item } from '../server/catalogue.ts'
 import type { MenuLanguage } from '../server/discovery-ocr.ts'
-import { api, apiRaw } from './api.ts'
+import { api, uploadDiscovery } from './api.ts'
 import { Photo } from './cards.tsx'
 import KnowledgeGraph from './KnowledgeGraph'
 import MenuDrafts from './MenuDrafts'
@@ -92,29 +92,22 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
       else {
         if (!file || files.some((part) => part.size > 4 * 1024 * 1024))
           throw Error('Choose files under 4 MB each.')
-        let r: Response
         if (mode === 'menu' && (files.length > 1 || file.type === 'application/pdf')) {
           const data = new FormData()
           for (const page of files) data.append('page', page)
-          r = await apiRaw(
-            'discovery/menu/document?language=' + language + (saveMenu ? '&save=1' : ''),
-            {
-              method: 'POST',
-              body: data,
-            },
+          setResult(
+            await uploadDiscovery<Results>(
+              'discovery/menu/document?language=' + language + (saveMenu ? '&save=1' : ''),
+              data,
+            ),
           )
         } else {
           const route =
             'discovery/image/' +
             mode +
             (mode === 'menu' ? '?language=' + language + (saveMenu ? '&save=1' : '') : '')
-          r = await apiRaw(route, {
-            method: 'POST',
-            headers: { 'Content-Type': file.type },
-            body: file,
-          })
+          setResult(await uploadDiscovery<Results>(route, file))
         }
-        setResult(await r.json())
       }
     } catch (e) {
       setError((e as Error).message)

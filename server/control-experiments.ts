@@ -1,3 +1,4 @@
+import { mutate } from './mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { evaluation, authenticate } from './auth.ts'
@@ -167,7 +168,11 @@ export type ExperimentResult = {
   eligible: boolean
 }
 let busy = false
-export async function compareExperiment(input: z.infer<typeof experimentInput>, base: string) {
+export async function compareExperiment(
+  input: z.infer<typeof experimentInput>,
+  base: string,
+  complete?: (reference: { id: string }) => void,
+) {
   if (busy) fail('BUSY', 'Another experiment is running.')
   if (JSON.stringify(input.baseline) === JSON.stringify(input.candidate))
     fail('SAME_CONFIG', 'Choose distinct configurations.', 400)
@@ -203,16 +208,19 @@ export async function compareExperiment(input: z.infer<typeof experimentInput>, 
       candidate,
       eligible,
     }
-    run(
-      'INSERT INTO control_experiments VALUES(?,?,?,?,?,?,?)',
-      id,
-      started,
-      dataset,
-      build,
-      input.baseline.variant,
-      input.candidate.variant,
-      JSON.stringify(result),
-    )
+    tx(() => {
+      run(
+        'INSERT INTO control_experiments VALUES(?,?,?,?,?,?,?)',
+        id,
+        started,
+        dataset,
+        build,
+        input.baseline.variant,
+        input.candidate.variant,
+        JSON.stringify(result),
+      )
+      complete?.({ id })
+    })
     return { id, started, dataset, build, ...result }
   } finally {
     busy = false
@@ -223,8 +231,17 @@ export const experiments = () =>
   all<RecordRow>(
     'SELECT id,started,dataset,build,result FROM control_experiments ORDER BY started DESC LIMIT 30',
   ).map(({ result, ...r }) => ({ ...r, ...(JSON.parse(result) as ExperimentResult) }))
-export function promote(id: string) {
-  return tx(() => {
+export function experiment(id: string) {
+  const row = one<RecordRow>(
+    'SELECT id,started,dataset,build,result FROM control_experiments WHERE id=?',
+    id,
+  )
+  if (!row) fail('NOT_FOUND', 'Experiment not found.', 404)
+  const { result, ...metadata } = row
+  return { ...metadata, ...(JSON.parse(result) as ExperimentResult) }
+}
+export function promote(uid: number, id: string, key?: string) {
+  return mutate(uid, 'control:promote', key, { id }, () => {
     const row = one<
       RecordRow & { baseline: z.infer<typeof variant>; candidate: z.infer<typeof variant> }
     >('SELECT * FROM control_experiments WHERE id=?', id)
@@ -258,8 +275,8 @@ export function promote(id: string) {
     return { variant: row.candidate }
   })
 }
-export function rollback(expected: number) {
-  return tx(() => {
+export function rollback(uid: number, expected: number, key?: string) {
+  return mutate(uid, 'control:rollback', key, { expected }, () => {
     const last = one<{
       id: number
       variant: z.infer<typeof variant>

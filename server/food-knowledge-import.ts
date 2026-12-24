@@ -1,7 +1,8 @@
+import { mutate } from './mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
 import type { Express, RequestHandler } from 'express'
 import { z } from 'zod'
-import { all, hash, one, run, tx } from './db.ts'
+import { all, hash, one, run } from './db.ts'
 import { requireOperator } from './roles.ts'
 import { fail } from './schema.ts'
 import { foodMigration } from './food-knowledge-db.ts'
@@ -505,7 +506,9 @@ export function mountFoodKnowledge(app: Express) {
     const dryRun = z.enum(['0', '1']).default('1').parse(req.query.dryRun) === '1'
     const result = dryRun
       ? submit(req.body, res.locals.uid, true)
-      : tx(() => submit(req.body, res.locals.uid, false))
+      : mutate(res.locals.uid, 'food-evidence:submit', req.get('Idempotency-Key'), req.body, () =>
+          submit(req.body, res.locals.uid, false),
+        )
     res
       .status(result.status === 'invalid' ? 422 : 200)
       .json({ migration: foodMigration, ...result })
@@ -539,7 +542,13 @@ export function mountFoodKnowledge(app: Express) {
   app.post(route + '/:id/review', requireOperator, requirePersistentOperator, (req, res) => {
     const id = z.uuid().parse(req.params.id)
     const input = foodReview.parse(req.body)
-    const result = tx(() => review(id, res.locals.uid, input))
+    const result = mutate(
+      res.locals.uid,
+      'food-evidence:review',
+      req.get('Idempotency-Key'),
+      { id, input },
+      () => review(id, res.locals.uid, input),
+    )
     res.status(result.status === 'invalid' ? 422 : 200).json(result)
   })
 }

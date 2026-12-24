@@ -325,6 +325,17 @@ test('invitation only proposes, host must accept and host diet applies', async (
     await api('/api/decide', a, { id, accept: true }, dish_id === 'D0001' ? 200 : 409)
   }
   assert.equal((await api('/api/cart', a)).total, 686)
+  const suggest = () =>
+    api('/api/propose', b, { key, dish_id: 'D0001' }, 200, 'POST', 'group-proposal-1')
+  const [proposal, repeated] = await Promise.all([suggest(), suggest()])
+  assert.deepEqual(proposal, repeated)
+  assert.equal(inbox(uid).length, 2)
+  await api('/api/propose', b, { key, dish_id: 'D0002' }, 409, 'POST', 'group-proposal-1')
+  const id = inbox(uid).find((row) => row.dish.id === 'D0001')!.id
+  const decide = () => api('/api/decide', a, { id, accept: true }, 200, 'POST', 'group-decision-1')
+  await Promise.all([decide(), decide()])
+  await api('/api/decide', a, { id, accept: false }, 409, 'POST', 'group-decision-1')
+  assert.equal((await api('/api/cart', a)).items[0].quantity, 3)
 })
 test('multi-turn MCP chat preserves constraints, edits, swaps and requires explicit approval', async () => {
   const { say } = await import('../bench/evaluate.ts')

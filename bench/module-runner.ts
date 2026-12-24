@@ -97,6 +97,18 @@ export async function evaluateModules(
           case 'retrieval':
             result = await api('restaurants/search', input.filters)
             break
+          case 'food-evidence': {
+            const graph = (await api('discovery/graph/' + input.dish)) as {
+              edges: {
+                relation: string
+                to: string
+                source: string
+                provenance?: { version: string; issuer: string; kind: string }
+              }[]
+            }
+            result = { ingredients: graph.edges.filter((edge) => edge.relation === 'CONTAINS') }
+            break
+          }
           case 'recommendations':
             result = await api('recommendations', input.input)
             break

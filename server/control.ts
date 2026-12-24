@@ -1,3 +1,4 @@
+import { mutationJob } from './mutation-jobs.ts'
 import { recentRequestTraces } from './request-traces.ts'
 import type { Express } from 'express'
 import { z } from 'zod'
@@ -17,6 +18,7 @@ import {
 } from './control-runtime.ts'
 import {
   compareExperiment,
+  experiment,
   experimentInput,
   experiments,
   promote,
@@ -67,34 +69,66 @@ export function mountControl(app: Express) {
     res.json(flowSteps(id))
   })
   app.post('/api/control/storage/rebuild-catalogue', async (req, res) => {
-    z.strictObject({ approve: z.literal(true) }).parse(req.body)
-    if (foodIndex.status().rebuilding) fail('BUSY', 'The catalogue rebuild is already running.')
+    const input = z.strictObject({ approve: z.literal(true) }).parse(req.body)
     const uid = res.locals.uid
-    try {
-      await rebuildCatalogueIndex()
-      log('catalogue_recovered', { uid })
-      res.json(foodIndex.status())
-    } catch {
-      log('catalogue_recovery_failed', { uid })
-      fail(
-        'INDEX',
-        'The catalogue projection could not be rebuilt. Check the storage configuration.',
-        503,
-      )
-    }
-  })
-  app.post('/api/control/experiments', async (req, res) =>
     res.json(
-      await compareExperiment(
-        experimentInput.parse(req.body),
-        'http://127.0.0.1:' + req.socket.localPort,
+      await mutationJob(
+        uid,
+        'catalogue:rebuild',
+        req.get('Idempotency-Key'),
+        input,
+        async (complete) => {
+          if (foodIndex.status().rebuilding)
+            fail('BUSY', 'The catalogue rebuild is already running.')
+          try {
+            await rebuildCatalogueIndex()
+            log('catalogue_recovered', { uid })
+            const status = foodIndex.status()
+            complete(status)
+            return status
+          } catch {
+            log('catalogue_recovery_failed', { uid })
+            fail(
+              'INDEX',
+              'The catalogue projection could not be rebuilt. Check the storage configuration.',
+              503,
+            )
+          }
+        },
+        (status: ReturnType<typeof foodIndex.status>) => status,
+      ),
+    )
+  })
+  app.post('/api/control/experiments', async (req, res) => {
+    const input = experimentInput.parse(req.body)
+    res.json(
+      await mutationJob(
+        res.locals.uid,
+        'control:experiment',
+        req.get('Idempotency-Key'),
+        input,
+        (complete) =>
+          compareExperiment(input, 'http://127.0.0.1:' + req.socket.localPort, complete),
+        ({ id }: { id: string }) => experiment(id),
+      ),
+    )
+  })
+  app.post('/api/control/promote', (req, res) =>
+    res.json(
+      promote(
+        res.locals.uid,
+        z.strictObject({ id: z.uuid() }).parse(req.body).id,
+        req.get('Idempotency-Key'),
       ),
     ),
   )
-  app.post('/api/control/promote', (req, res) =>
-    res.json(promote(z.strictObject({ id: z.uuid() }).parse(req.body).id)),
-  )
   app.post('/api/control/rollback', (req, res) =>
-    res.json(rollback(z.strictObject({ version: z.int().positive() }).parse(req.body).version)),
+    res.json(
+      rollback(
+        res.locals.uid,
+        z.strictObject({ version: z.int().positive() }).parse(req.body).version,
+        req.get('Idempotency-Key'),
+      ),
+    ),
   )
 }

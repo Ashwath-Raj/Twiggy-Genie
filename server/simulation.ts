@@ -1,3 +1,4 @@
+import { mutate } from './mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
@@ -6,7 +7,7 @@ import { rateLimit } from 'express-rate-limit'
 import { all, db, log, one, run } from './db.ts'
 import { buildVersion, datasetVersion } from './control-runtime.ts'
 import { isPlatformOperator, requireOperator } from './roles.ts'
-import { fail } from './schema.ts'
+import { fail, Fault } from './schema.ts'
 import {
   simulationInput,
   type SimulationArm,
@@ -150,12 +151,34 @@ async function runJob(job: Job) {
   }
 }
 
+const executions = new Map<string, Promise<SimulationReport>>()
+
+function runOrObserve(job: Job) {
+  const existing = executions.get(job.id)
+  if (existing) return existing
+  if (job.status === 'complete') {
+    const saved = one<{ report: string }>(
+      'SELECT report FROM simulation_runs WHERE uid=? AND id=?',
+      job.uid,
+      job.id,
+    )
+    if (!saved) fail('NOT_FOUND', 'Simulation report unavailable.', 404)
+    return Promise.resolve(JSON.parse(saved.report) as SimulationReport)
+  }
+  if (job.status === 'cancelled') fail('CANCELLED', 'The operator cancelled the scenario.')
+  if (job.status === 'failed')
+    fail('SIMULATION_STOPPED', 'The original simulation already stopped. Start a new run.', 409)
+  const result = runJob(job).finally(() => executions.delete(job.id))
+  executions.set(job.id, result)
+  return result
+}
+
 // Shutdown leaves unfinished work in the journal. Startup resumes only an unchanged build and dataset.
 export async function recoverUnfinishedSimulation() {
   const job = unfinishedSimulation()
   if (!job) return
   try {
-    await runJob(job)
+    await runOrObserve(job)
   } catch (error) {
     log('simulation_recovery_failed', {
       id: job.id,
@@ -189,39 +212,53 @@ export function mountSimulation(app: Express) {
         inputs: simulationInput,
       })
       .parse(req.body)
-    if (one('SELECT 1 FROM simulation_scenarios WHERE uid=? AND name=?', uid, name))
-      fail('DUPLICATE', 'That scenario name is already saved.')
-    if (
-      one<{ count: number }>('SELECT COUNT(*) count FROM simulation_scenarios WHERE uid=?', uid)!
-        .count >= 30
-    )
-      fail('LIMIT', 'Delete a saved scenario before saving another.')
-    const value: SavedSimulation = { id: randomUUID(), name, inputs }
-    run(
-      'INSERT INTO simulation_scenarios VALUES(?,?,?,?)',
-      value.id,
+    const { id } = mutate(
       uid,
-      name,
-      JSON.stringify(inputs),
+      'simulation:save',
+      req.get('Idempotency-Key'),
+      { name, inputs },
+      () => {
+        if (one('SELECT 1 FROM simulation_scenarios WHERE uid=? AND name=?', uid, name))
+          fail('DUPLICATE', 'That scenario name is already saved.')
+        if (
+          one<{ count: number }>(
+            'SELECT COUNT(*) count FROM simulation_scenarios WHERE uid=?',
+            uid,
+          )!.count >= 30
+        )
+          fail('LIMIT', 'Delete a saved scenario before saving another.')
+        const id = randomUUID()
+        run(
+          'INSERT INTO simulation_scenarios VALUES(?,?,?,?)',
+          id,
+          uid,
+          name,
+          JSON.stringify(inputs),
+        )
+        return { id }
+      },
     )
-    res.status(201).json(value)
+    res.status(201).json({ id, name, inputs } satisfies SavedSimulation)
   })
   app.delete('/api/simulation/scenarios/:id', (req, res) => {
-    if (
-      !run(
-        'DELETE FROM simulation_scenarios WHERE uid=? AND id=?',
-        res.locals.uid,
-        z.uuid().parse(req.params.id),
-      ).changes
+    const uid = res.locals.uid
+    const id = z.uuid().parse(req.params.id)
+    res.json(
+      mutate(uid, 'simulation:delete', req.get('Idempotency-Key'), { id }, () => {
+        if (!run('DELETE FROM simulation_scenarios WHERE uid=? AND id=?', uid, id).changes)
+          fail('NOT_FOUND', 'Scenario unavailable.', 404)
+        return { ok: true }
+      }),
     )
-      fail('NOT_FOUND', 'Scenario unavailable.', 404)
-    res.json({ ok: true })
   })
-  app.delete('/api/simulation/active', (_req, res) => {
-    if (!active || active.uid !== res.locals.uid)
-      fail('NOT_FOUND', 'No active run for this operator.', 404)
-    stopSimulationJob(active.id, 'cancelled')
-    active.controller.abort()
+  app.delete('/api/simulation/active', (req, res) => {
+    const uid = res.locals.uid
+    const { id } = mutate(uid, 'simulation:cancel', req.get('Idempotency-Key'), {}, () => {
+      if (!active || active.uid !== uid) fail('NOT_FOUND', 'No active run for this operator.', 404)
+      stopSimulationJob(active.id, 'cancelled')
+      return { id: active.id }
+    })
+    if (active?.id === id) active.controller.abort()
     res.json({ ok: true })
   })
   app.post(
@@ -238,31 +275,37 @@ export function mountSimulation(app: Express) {
     }),
     async (req, res) => {
       const uid = res.locals.uid
-      const build = buildVersion()
-      const dataset = datasetVersion()
-      let inputs: SimulationConfig
-      let replayOf: string | undefined
-      if (req.params.id) {
-        const row = one<{ report: string }>(
-          'SELECT report FROM simulation_runs WHERE uid=? AND id=?',
-          uid,
-          z.uuid().parse(req.params.id),
-        )
-        if (!row) fail('NOT_FOUND', 'Run unavailable.', 404)
-        const original = JSON.parse(row.report) as SimulationReport
-        if (original.build !== build || original.dataset !== dataset)
-          fail(
-            'REPLAY_CONTEXT',
-            'This saved run belongs to a different build or catalogue version.',
+      const id = req.params.id ? z.uuid().parse(req.params.id) : undefined
+      const input = id ? { id } : simulationInput.parse(req.body)
+      const job = createSimulationJob(
+        uid,
+        id ? 'simulation:replay' : 'simulation:run',
+        req.get('Idempotency-Key'),
+        input,
+        () => {
+          if (active) fail('BUSY', 'Another scenario is running.')
+          const build = buildVersion()
+          const dataset = datasetVersion()
+          if (!id) return { inputs: simulationInput.parse(input), build, dataset }
+          const row = one<{ report: string }>(
+            'SELECT report FROM simulation_runs WHERE uid=? AND id=?',
+            uid,
+            id,
           )
-        inputs = simulationInput.parse(original.inputs)
-        replayOf = original.id
-      } else inputs = simulationInput.parse(req.body)
-      if (active) fail('BUSY', 'Another scenario is running.')
-      const job = createSimulationJob(uid, { inputs, build, dataset, replayOf })
+          if (!row) fail('NOT_FOUND', 'Run unavailable.', 404)
+          const original = JSON.parse(row.report) as SimulationReport
+          if (original.build !== build || original.dataset !== dataset)
+            fail(
+              'REPLAY_CONTEXT',
+              'This saved run belongs to a different build or catalogue version.',
+            )
+          return { inputs: simulationInput.parse(original.inputs), build, dataset, replayOf: id }
+        },
+      )
       try {
-        res.status(201).json(await runJob(job))
+        res.status(201).json(await runOrObserve(job))
       } catch (e) {
+        if (e instanceof Fault) throw e
         if (e instanceof Error && e.message === 'CANCELLED')
           fail('CANCELLED', 'The operator cancelled the scenario.')
         if (e instanceof Error && e.message === 'NO_FIXTURE')

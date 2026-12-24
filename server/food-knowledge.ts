@@ -55,7 +55,7 @@ type Nutrition = {
   source: string
 }
 
-export function evidence(dish: Dish) {
+function liveEvidence(dish: Dish) {
   const revision = one<Recipe>(
     `
     SELECT r.batch,r.id,r.complete,r.source,r.signature,b.kind,b.version
@@ -123,7 +123,46 @@ export function evidence(dish: Dish) {
     nutrition,
   }
 }
-export type FoodEvidence = ReturnType<typeof evidence>
+export type FoodEvidence = ReturnType<typeof liveEvidence>
+
+type ReplayFood = {
+  dishes: Record<string, FoodEvidence>
+  sources: Record<string, Source[]>
+  requireReviewed: boolean
+}
+let capturedReplay: ReplayFood | undefined
+
+export function captureFoodEvidence(): ReplayFood {
+  const dishes: ReplayFood['dishes'] = {}
+  const sources: ReplayFood['sources'] = {}
+  for (const row of all<{ body: string }>(
+    'SELECT d.body FROM food_active a JOIN dishes d ON d.id=a.dish ORDER BY d.id',
+  )) {
+    const dish = JSON.parse(row.body) as Dish
+    const knowledge = liveEvidence(dish)
+    dishes[dish.id] = knowledge
+    if (knowledge.state === 'reviewed' && !sources[knowledge.revision.batch])
+      sources[knowledge.revision.batch] = liveSources(knowledge.revision.batch)
+  }
+  return { dishes, sources, requireReviewed: process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1' }
+}
+
+export function installCapturedFoodEvidence(snapshot: ReplayFood) {
+  if (process.env.DB_PATH !== ':memory:' || one('SELECT 1 FROM users LIMIT 1'))
+    throw Error('Food replay requires an empty in-memory database.')
+  capturedReplay = snapshot
+  if (snapshot.requireReviewed) process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED = '1'
+  else delete process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED
+}
+
+export function evidence(dish: Dish): FoodEvidence {
+  if (!capturedReplay) return liveEvidence(dish)
+  const knowledge = capturedReplay.dishes[dish.id]
+  if (!knowledge) return { state: 'menu_only' }
+  if (knowledge.state === 'reviewed' && knowledge.revision.signature !== dishSignature(dish))
+    return { state: 'stale', version: knowledge.revision.version }
+  return knowledge
+}
 
 export function summarizeFood(knowledge: FoodEvidence) {
   const crossContactByAllergen = Object.fromEntries(
@@ -161,11 +200,17 @@ export function summarizeFood(knowledge: FoodEvidence) {
   }
 }
 
-export function foodSources(knowledge: Extract<FoodEvidence, { state: 'reviewed' }>) {
+function liveSources(batch: string) {
   return all<Source>(
     'SELECT id,category,title,issuer,reference,url,published,retrieved,confidence FROM food_sources WHERE batch=? ORDER BY id',
-    knowledge.revision.batch,
+    batch,
   )
+}
+
+export function foodSources(knowledge: Extract<FoodEvidence, { state: 'reviewed' }>) {
+  return capturedReplay
+    ? (capturedReplay.sources[knowledge.revision.batch] ?? [])
+    : liveSources(knowledge.revision.batch)
 }
 
 export function matchesFood(knowledge: FoodEvidence, filters: Filters) {
@@ -188,6 +233,11 @@ export function matchesFood(knowledge: FoodEvidence, filters: Filters) {
 export function ingredientMatch(knowledge: FoodEvidence, term: string) {
   if (knowledge.state !== 'reviewed') return false
   const normalized = normalizeFoodTerm(term)
+  if (capturedReplay)
+    return knowledge.ingredients.some(
+      ({ id, aliases }) =>
+        id === normalized || aliases.some((alias) => normalizeFoodTerm(alias) === normalized),
+    )
   return (
     knowledge.ingredients.some(({ id }) => id === normalized) ||
     Boolean(

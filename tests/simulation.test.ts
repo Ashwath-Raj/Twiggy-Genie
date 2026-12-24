@@ -37,10 +37,15 @@ function api(
   token: string,
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
+  key?: string,
 ) {
   return fetch(url + path, {
     method,
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + token,
+      ...(key && { 'Idempotency-Key': key }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
@@ -254,20 +259,56 @@ test('an operator can cancel their own run and rerun a captured timeout timeline
     seed: 29,
     events: [{ id: 'slow', kind: 'timeout', tick: 1, duration: 2, priority: 0, amount: 0 }],
   }
+  const save = () =>
+    api(
+      'simulation/scenarios',
+      operator,
+      { name: 'Retryable timeout', inputs: payload },
+      'POST',
+      'twin-save-retry',
+    )
+  const [saved, duplicate] = await Promise.all([save(), save()])
+  assert.equal(saved.status, 201)
+  const scenario = await saved.json()
+  assert.deepEqual(await duplicate.json(), scenario)
+  const remove = () =>
+    api('simulation/scenarios/' + scenario.id, operator, undefined, 'DELETE', 'twin-delete-retry')
+  assert.equal((await remove()).status, 200)
+  assert.equal((await remove()).status, 200)
+  assert.equal((await save()).status, 201)
+  assert.deepEqual(await (await api('simulation/scenarios', operator)).json(), [])
   const running = api('simulation/runs', operator, payload)
   assert.equal((await api('simulation/active', other, undefined, 'DELETE')).status, 404)
   let cancelled = false
   for (let attempt = 0; attempt < 30 && !cancelled; attempt++) {
-    const response = await api('simulation/active', operator, undefined, 'DELETE')
+    const response = await api(
+      'simulation/active',
+      operator,
+      undefined,
+      'DELETE',
+      'twin-cancel-retry',
+    )
     cancelled = response.ok
     if (!cancelled) await new Promise((resolve) => setTimeout(resolve, 20))
   }
   assert.ok(cancelled)
   assert.equal((await (await running).json()).error.code, 'CANCELLED')
   assert.deepEqual(await (await api('simulation/runs', operator)).json(), [])
-  const result = await api('simulation/runs', operator, payload)
+  const start = () => api('simulation/runs', operator, payload, 'POST', 'twin-run-retry')
+  const [result, second] = await Promise.all([start(), start()])
   assert.equal(result.status, 201)
   const data = (await result.json()) as SimulationReport
+  assert.deepEqual(await second.json(), data)
+  assert.deepEqual(await (await start()).json(), data)
+  assert.equal(
+    (await api('simulation/active', operator, undefined, 'DELETE', 'twin-cancel-retry')).status,
+    200,
+  )
+  const replay = () =>
+    api('simulation/runs/' + data.id + '/replay', operator, undefined, 'POST', 'twin-replay-retry')
+  const replayed = await replay()
+  assert.equal(replayed.status, 201)
+  assert.deepEqual(await replayed.json(), await (await replay()).json())
   assert.equal(data.results[0].passed, true)
   assert.ok(
     data.results[0].trace.some(
@@ -328,10 +369,14 @@ for (const scenario of ['duplicate', 'composed']) {
       let probe: DatabaseSync | undefined
       try {
         const first = await start(true)
-        const http = (base: string, path: string, body?: unknown) =>
+        const http = (base: string, path: string, body?: unknown, key?: string) =>
           fetch(base + path, {
             method: body === undefined ? 'GET' : 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + first.token },
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: 'Bearer ' + first.token,
+              ...(key && { 'Idempotency-Key': key }),
+            },
             body: body === undefined ? undefined : JSON.stringify(body),
           })
         const { dishes } = await (
@@ -341,7 +386,7 @@ for (const scenario of ['duplicate', 'composed']) {
           ...new Set(dishes.map((dish: { restaurant_id: string }) => dish.restaurant_id)),
         ].slice(0, 2)
         assert.equal(restaurants.length, 2)
-        const pending = http(first.base, 'simulation/runs', {
+        const payload = {
           scenario,
           ...(scenario === 'composed' && {
             events: [
@@ -351,7 +396,9 @@ for (const scenario of ['duplicate', 'composed']) {
           }),
           shopper,
           restaurants,
-        }).catch(() => null)
+        }
+        const key = 'restart-twin-request'
+        const pending = http(first.base, 'simulation/runs', payload, key).catch(() => null)
         probe = new DatabaseSync(dbPath, { readOnly: true })
         const check = probe.prepare(
           'SELECT job,position,attempts,result FROM simulation_arm_journal ORDER BY position',
@@ -388,6 +435,7 @@ for (const scenario of ['duplicate', 'composed']) {
         assert.equal((await stopped)[1], 'SIGKILL')
         assert.equal(await pending, null)
         const restarted = await start(false)
+        const retry = http(restarted.base, 'simulation/runs', payload, key)
         let reports: SimulationReport[] = []
         for (let attempt = 0; attempt < 200; attempt++) {
           reports = await (await http(restarted.base, 'simulation/runs')).json()
@@ -396,6 +444,16 @@ for (const scenario of ['duplicate', 'composed']) {
         }
         assert.equal(reports.length, 1)
         assert.equal(reports[0].id, id)
+        const repeated = await retry
+        assert.equal(repeated.status, 201)
+        assert.deepEqual(await repeated.json(), reports[0])
+        const changed = await http(
+          restarted.base,
+          'simulation/runs',
+          { ...payload, seed: 123 },
+          key,
+        )
+        assert.equal(changed.status, 409)
         assert.deepEqual(
           reports[0].results.map((arm) => arm.restaurantId),
           restaurants,

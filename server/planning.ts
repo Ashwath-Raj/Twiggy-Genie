@@ -849,7 +849,12 @@ export function mountPlanning(app: Express) {
             [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }],
             planRestrictions(p.constraints),
           )
-          quotePlannedPurchase(uid, staged.version, slot.plannedCost ?? staged.subtotal)
+          quotePlannedPurchase(uid, staged.version, slot.plannedCost ?? staged.subtotal, {
+            planId: p.id,
+            slot: index,
+            dish: slot.dish_id,
+            quantity: quantityOf(slot),
+          })
           return { id }
         })
         return cart(uid)

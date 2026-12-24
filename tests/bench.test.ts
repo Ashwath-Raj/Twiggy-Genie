@@ -47,10 +47,14 @@ after(async () => {
   rmSync(storage, { recursive: true, force: true })
 })
 
-async function json(path: string, token: string, body?: unknown) {
+async function json(path: string, token: string, body?: unknown, key?: string) {
   const res = await fetch(base + '/api/' + path, {
     method: body ? 'POST' : 'GET',
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+      ...(key && { 'Idempotency-Key': key }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   return { status: res.status, body: await res.json() }
@@ -130,8 +134,19 @@ test('configured benchmark runs persist fixture inputs and replay lineage throug
     minimumPassPercent: 100,
     profile: 'catalogue',
   }
-  const launched = await json('bench/suites/run', operator, input)
+  const launch = () => json('bench/suites/run', operator, input, 'bench-suite-retry')
+  const [launched, concurrent] = await Promise.all([launch(), launch()])
   assert.equal(launched.status, 201)
+  assert.deepEqual(concurrent, launched)
+  assert.deepEqual(await launch(), launched)
+  const changed = await json(
+    'bench/suites/run',
+    operator,
+    { ...input, name: 'Changed suite' },
+    'bench-suite-retry',
+  )
+  assert.equal(changed.status, 409)
+  assert.equal(changed.body.error.code, 'IDEMPOTENCY_CONFLICT')
   const { id, context } = launched.body
   assert.equal(context.passed, false)
   assert.deepEqual(
@@ -141,8 +156,15 @@ test('configured benchmark runs persist fixture inputs and replay lineage throug
   assert.equal(context.environment.provider, 'offline')
   const recorded = await json('bench/context/' + id, operator)
   assert.deepEqual(recorded.body, context)
-  const replay = await json('bench/replay', operator, { runId: id, id: 1 })
+  const replayRequest = () =>
+    json('bench/replay', operator, { runId: id, id: 1 }, 'bench-replay-retry')
+  const replay = await replayRequest()
   assert.equal(replay.status, 200)
+  assert.deepEqual(await replayRequest(), replay)
+  assert.equal(
+    (await json('bench/replay', operator, { runId: id, id: 5 }, 'bench-replay-retry')).status,
+    409,
+  )
   assert.equal(replay.body.mode, 'captured')
   assert.equal(replay.body.context.replayOf, id)
   assert.deepEqual(replay.body.context.fixtures, [context.fixtures[0]])

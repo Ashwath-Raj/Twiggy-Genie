@@ -52,3 +52,25 @@ The [ledger](SPECIFICATION_LEDGER.md) contains all 20 sections with source locat
 The audited base passed 150 integration/unit tests, all 21 Inspector tool calls, packaged browser and accessibility automation, restart and replacement, backup and restore and an exact-image scan with **zero HIGH or CRITICAL findings**. The 40-case evaluation reported **34 successful intents, 5 confirmed checkouts and zero observed constraint violations or duplicate orders**. Multilingual retrieval reported NDCG@5 **0.8782**. The 24-case and 12-case recommendation cohorts reported **0.6441** and **0.5544**. These measurements belong to the base SHA above. [Exact base CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51595233136) · [Reconciliation PR checks](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3/checks)
 
 Physical microphones and mobile devices, manual screen-reader sessions, reviewed production-derived cases and authorized restaurant/supplier evidence require separate qualification. Synthetic browser voice, keyboard and axe checks and synthetic supplier fixtures cover the local development flows. Public hosting and billing remain deferred. Full-product approval must come from a review of the exact candidate after all local product requirements and required checks pass.
+
+## Route retry and food evidence update
+
+PR #3 now covers the 23 HTTP routes formerly classed as unkeyed business writes. The browser registry names each route and is checked against the live HTTP classifier. The first route group saves receipts with the domain mutation. Digital Twin launch and replay preserve the original durable job ID. Bench, experiment, rebuild and saved media operations reserve the key before asynchronous work and reject automatic repetition when completion is uncertain.
+
+| Routes | Evidence and scope |
+| --- | --- |
+| Food import submit and review | [Food HTTP test](tests/food-knowledge.test.ts) exercises concurrent submission and review, changed-input conflict and replay after review. |
+| Twin save/delete scenario, cancel, start and replay | [Twin tests](tests/simulation.test.ts) exercise repeated writes, concurrent launch, cancellation, process interruption and recovery of the original job via the same key. |
+| Bench suite and replay | [Bench tests](tests/bench.test.ts) assert same-key results, concurrent duplicate launch and conflicts on changed input. |
+| Control Room experiment, promote, rollback and rebuild | [Control Room tests](tests/control.test.ts) verify matching results, single promotion, rollback and durable projection rebuild. |
+| Save menu document and image | [Media HTTP tests](tests/local-product.test.ts) verify deduplication and reuse across multipart boundaries and concurrent image requests. |
+| Add, edit and delete preference, delete activity, erase memory and delete chat | [Governance tests](tests/governance.test.ts) cover same-key replay, owner isolation and preservation of intervening state. The [operator Chromium test](tests/operator_packaged_browser.py) loses the response after a real commit, reloads and verifies the browser sends the same key. |
+| Legacy group propose and decide | [Commerce tests](tests/commerce.test.ts) verify concurrent retries, changed-input conflict and one applied quantity change. |
+
+New v2 [Bench snapshots](server/catalogue-snapshot.ts) preserve the [active recipe and provenance projection](server/food-knowledge.ts) and reviewed-evidence policy. The [historical correction regression](tests/food-knowledge.test.ts) publishes a changed peanut assessment and proves replay still uses the older recipe and provenance while the live account observes the replacement evidence.
+
+Remaining gates include operation-specific recovery of unresolved asynchronous work, wider language and task editing, non-composed Twin event checkpoints, full configuration and memory snapshotting, cross-service trace correlation, and multi-component promotion. This update does not close the full ledger or authorize a merge. Hosting and billing remain deferred.
+
+### Spending attribution
+
+Prepared meal slots now carry their plan ID and original quantity through checkout. The report attributes receipt prices up to the original planned quantity, separates extras, and groups independently purchased slots by plan. Removing the planned dish clears its link, so an unrelated later purchase cannot inherit it. Receipt-time item subtotals are compared with the original plan estimate. This does not infer an attribution for a fully substituted dish. [Attribution storage](server/planned-purchases.ts) · [Edited-cart and multi-slot regression](tests/planning.test.ts)

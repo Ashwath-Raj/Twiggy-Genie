@@ -1,3 +1,4 @@
+import { mutate } from './mutation-receipts.ts'
 import { eraseEpisodes } from './episodes.ts'
 import { clearRecommendationFeedback } from './recommendation-feedback.ts'
 import { z } from 'zod'
@@ -246,41 +247,50 @@ export function preferenceRequest(text: string): { kind: Kind; value: string } |
     return { kind: category.parse(favorite[1].toLowerCase()), value: favorite[2].trim() }
   return null
 }
-export function addMemory(uid: number, input: unknown, origin: 'chat' | 'inspector' = 'inspector') {
+function addMemoryInTx(uid: number, input: unknown, origin: 'chat' | 'inspector') {
   const { kind, value: entered } = z
     .strictObject({ kind: category, value: memoryValue })
     .parse(input)
-  return tx(() => {
-    if (origin === 'chat' && !user(uid).memory)
-      fail(
-        'MEMORY_PAUSED',
-        'Turn on preference memory in your profile before saving preferences from chat.',
-      )
-    const value = normalizedValue(kind, entered)
-    const key = keyFor(kind, value)
-    const facts = memory(uid).facts
-    const previous = facts.find((f) => f.key === key)
-    if (previous?.source === 'user' && previous.value === value) return previous
-    if (previous?.source !== 'user' && facts.filter((f) => f.source === 'user').length >= 50)
-      fail('LIMIT', 'Remove a saved preference before adding another.')
-    const fact: Fact = {
-      key,
-      kind,
-      value,
-      source: 'user',
-      origin,
-      confidence: 1,
-      updated: Date.now(),
-      orderIds: [],
-    }
-    run('INSERT OR REPLACE INTO memory_facts VALUES(?,?,?)', uid, key, JSON.stringify(fact))
-    revision(
-      uid,
-      key,
-      previous?.source === 'user' ? 'user preference updated' : 'user preference saved',
-      previous?.source === 'user' ? previous.value + ' → ' + value : value,
+  if (origin === 'chat' && !user(uid).memory)
+    fail(
+      'MEMORY_PAUSED',
+      'Turn on preference memory in your profile before saving preferences from chat.',
     )
-    return fact
+  const value = normalizedValue(kind, entered)
+  const key = keyFor(kind, value)
+  const facts = memory(uid).facts
+  const previous = facts.find((f) => f.key === key)
+  if (previous?.source === 'user' && previous.value === value) return previous
+  if (previous?.source !== 'user' && facts.filter((f) => f.source === 'user').length >= 50)
+    fail('LIMIT', 'Remove a saved preference before adding another.')
+  const fact: Fact = {
+    key,
+    kind,
+    value,
+    source: 'user',
+    origin,
+    confidence: 1,
+    updated: Date.now(),
+    orderIds: [],
+  }
+  run('INSERT OR REPLACE INTO memory_facts VALUES(?,?,?)', uid, key, JSON.stringify(fact))
+  revision(
+    uid,
+    key,
+    previous?.source === 'user' ? 'user preference updated' : 'user preference saved',
+    previous?.source === 'user' ? previous.value + ' → ' + value : value,
+  )
+  return fact
+}
+
+export function addMemory(uid: number, input: unknown, origin: 'chat' | 'inspector' = 'inspector') {
+  return tx(() => addMemoryInTx(uid, input, origin))
+}
+
+export function saveMemory(uid: number, input: unknown, requestKey?: string) {
+  return mutate(uid, 'memory:add', requestKey, input, () => {
+    addMemoryInTx(uid, input, 'inspector')
+    return { ok: true }
   })
 }
 const keySchema = z.string().regex(/^[0-9a-f]{64}$/)
@@ -293,41 +303,49 @@ function forget(uid: number, key: string) {
   run('DELETE FROM memory_facts WHERE uid=? AND key=?', uid, key)
   run('DELETE FROM memory_revisions WHERE uid=? AND key=?', uid, key)
 }
-export function editMemory(uid: number, key: string, input?: unknown) {
+export function editMemory(uid: number, key: string, input?: unknown, requestKey?: string) {
   keySchema.parse(key)
-  return tx(() => {
-    const old = memory(uid).facts.find((f) => f.key === key)
-    if (!old) fail('NOT_FOUND', 'Preference not found.', 404)
-    if (input === undefined) {
-      forget(uid, key)
-      revision(uid, null, 'preference deleted')
-      return
-    }
-    const { value: entered } = z.strictObject({ value: memoryValue }).parse(input)
-    const kind = old.kind
-    const value = normalizedValue(kind, entered)
-    const next = keyFor(kind, value)
-    if (next !== key) forget(uid, key)
-    const fact: Fact = {
-      key: next,
-      kind,
-      value,
-      source: 'user',
-      origin: 'inspector',
-      confidence: 1,
-      updated: Date.now(),
-      orderIds: [],
-    }
-    run('INSERT OR REPLACE INTO memory_facts VALUES(?,?,?)', uid, next, JSON.stringify(fact))
-    revision(uid, next, 'user correction', old.value + ' → ' + value)
-  })
+  return mutate(
+    uid,
+    input === undefined ? 'memory:delete' : 'memory:edit',
+    requestKey,
+    { key, input },
+    () => {
+      const old = memory(uid).facts.find((f) => f.key === key)
+      if (!old) fail('NOT_FOUND', 'Preference not found.', 404)
+      if (input === undefined) {
+        forget(uid, key)
+        revision(uid, null, 'preference deleted')
+        return { ok: true }
+      }
+      const { value: entered } = z.strictObject({ value: memoryValue }).parse(input)
+      const kind = old.kind
+      const value = normalizedValue(kind, entered)
+      const next = keyFor(kind, value)
+      if (next !== key) forget(uid, key)
+      const fact: Fact = {
+        key: next,
+        kind,
+        value,
+        source: 'user',
+        origin: 'inspector',
+        confidence: 1,
+        updated: Date.now(),
+        orderIds: [],
+      }
+      run('INSERT OR REPLACE INTO memory_facts VALUES(?,?,?)', uid, next, JSON.stringify(fact))
+      revision(uid, next, 'user correction', old.value + ' → ' + value)
+      return { ok: true }
+    },
+  )
 }
-export function clearMemory(uid: number) {
-  tx(() => {
+export function clearMemory(uid: number, requestKey?: string) {
+  return mutate(uid, 'memory:clear', requestKey, {}, () => {
     for (const table of ['memory_orders', 'memory_revisions', 'memory_facts', 'memory_cutoffs'])
       run('DELETE FROM ' + table + ' WHERE uid=?', uid)
     eraseEpisodes(uid)
     clearRecommendationFeedback(uid)
     revision(uid, null, 'all preference memory deleted')
+    return { ok: true }
   })
 }

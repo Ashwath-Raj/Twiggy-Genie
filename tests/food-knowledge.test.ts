@@ -55,11 +55,16 @@ async function api(
   data?: unknown,
   status = 200,
   method = data === undefined ? 'GET' : 'POST',
+  key?: string,
 ) {
   const r = await fetch(base + '/api/' + path, {
     method,
     body: data === undefined ? undefined : JSON.stringify(data),
-    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    headers: {
+      authorization: 'Bearer ' + token,
+      'content-type': 'application/json',
+      ...(key && { 'Idempotency-Key': key }),
+    },
   })
   const result = await r.json()
   assert.equal(r.status, status, path + ' ' + JSON.stringify(result.error ?? result.errors ?? ''))
@@ -130,9 +135,18 @@ test('review requires independent authority, preserves unverified data, and roll
   assert.equal((await api(account(), 'dishes/D0001')).foodEvidence.state, 'menu_only')
   await review(draft.id, reviewer, 200, 'reject')
 
-  const pending = await submit(fixture)
-  const again = await submit(fixture)
-  assert.equal(again.id, pending.id)
+  const requestImport = () =>
+    api(uploader, imports + '?dryRun=0', fixture, 200, 'POST', 'food-import-retry')
+  const [pending, again] = await Promise.all([requestImport(), requestImport()])
+  assert.deepEqual(again, pending)
+  await api(
+    uploader,
+    imports + '?dryRun=0',
+    { ...fixture, version: 'changed-fixture' },
+    409,
+    'POST',
+    'food-import-retry',
+  )
   const altered = structuredClone(fixture)
   altered.recipes[0].complete = false
   await submit(altered, uploader, 422)
@@ -155,7 +169,22 @@ test('review requires independent authority, preserves unverified data, and roll
   } finally {
     process.env.FOOD_KNOWLEDGE_SYNTHETIC = '1'
   }
-  assert.equal((await review(pending.id)).status, 'verified')
+  const reviewPath = imports + '/' + pending.id + '/review'
+  const reviewInput = { decision: 'verify', rationale: 'Verified synthetic test data.' }
+  const requestReview = () =>
+    api(reviewer, reviewPath, reviewInput, 200, 'POST', 'food-review-retry')
+  const [approved, repeated] = await Promise.all([requestReview(), requestReview()])
+  assert.equal(approved.status, 'verified')
+  assert.deepEqual(approved, repeated)
+  await api(
+    reviewer,
+    reviewPath,
+    { ...reviewInput, decision: 'reject' },
+    409,
+    'POST',
+    'food-review-retry',
+  )
+  assert.deepEqual(await requestImport(), pending)
   const listing = await api(reviewer, imports)
   assert.equal(listing.find((r: { id: string }) => r.id === pending.id).status, 'verified')
   const detail = await api(reviewer, imports + '/' + pending.id)
@@ -236,6 +265,38 @@ test('a reviewed correction invalidates previews, substitutions and reorder acro
   await api(another, 'cart/items', line('D0001'))
   const stale = await api(another, 'orders/preview', {})
 
+  const original = await api(
+    reviewer,
+    'bench/suites/run',
+    {
+      name: 'Historical reviewed ingredient',
+      profile: 'catalogue',
+      minimumPassPercent: 100,
+      moduleCases: [
+        {
+          name: 'Historical safe offering and source',
+          profile: { city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget: 2000 },
+          steps: [
+            {
+              fixture: { module: 'retrieval', filters: { ingredient: 'किनोआ' } },
+              expect: [{ path: ['dishes', 0, 'id'], equals: 'D0001' }],
+            },
+            {
+              fixture: { module: 'food-evidence', dish: 'D0001' },
+              expect: [
+                { path: ['ingredients', 0, 'to'], equals: 'Quinoa' },
+                { path: ['ingredients', 0, 'provenance', 'version'], equals: fixture.version },
+                { path: ['ingredients', 0, 'source'], equals: fixture.sources[0].title },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    201,
+  )
+  assert.equal(original.context.passed, true)
+
   const revised = structuredClone(fixture)
   revised.version = 'synthetic-food-v2'
   revised.recipes[0].supersedes = (await submit(fixture)).id
@@ -278,6 +339,10 @@ test('a reviewed correction invalidates previews, substitutions and reorder acro
   } finally {
     await conn.close()
   }
+  assert.ok(!(await api(shopper, 'restaurants/search', { ingredient: 'quinoa' })).dishes.length)
+  const historical = await api(reviewer, 'bench/replay', { runId: original.id })
+  assert.equal(historical.context.passed, true)
+  assert.deepEqual(historical.context.catalogue, original.context.catalogue)
   assert.ok(!(await api(shopper, 'restaurants/search', { ingredient: 'quinoa' })).dishes.length)
 
   const clean = account()

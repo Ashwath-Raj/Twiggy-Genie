@@ -1,3 +1,4 @@
+import { mutate } from './mutation-receipts.ts'
 import { correlateWorkflow } from './request-traces.ts'
 import {
   agentTaskWriteKey,
@@ -67,12 +68,13 @@ const state = (uid: number): State =>
       '{"filters":{},"choices":[],"turns":[]}',
   )
 export const turns = (uid: number) => state(uid).turns
-export function reset(uid: number) {
-  if (active.has(uid)) fail('BUSY', 'Wait for the active reply before clearing the conversation.')
-  tx(() => {
+export function reset(uid: number, key?: string) {
+  return mutate(uid, 'chat:reset', key, {}, () => {
+    if (active.has(uid)) fail('BUSY', 'Wait for the active reply before clearing the conversation.')
     run('DELETE FROM dialogue WHERE uid=?', uid)
     run('DELETE FROM agent_requests WHERE uid=?', uid)
     changed(uid)
+    return { ok: true }
   })
 }
 function prefText(kind: string, value: string) {

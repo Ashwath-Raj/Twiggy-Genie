@@ -1,3 +1,4 @@
+import { mutate } from './mutation-receipts.ts'
 import { captureRequestTrace } from './request-traces.ts'
 import { mountCataloguePublication } from './catalogue-publication.ts'
 import { mountFoodKnowledge } from './food-knowledge-import.ts'
@@ -17,7 +18,7 @@ import { recordSecurityEvent } from './control-runtime.ts'
 import { mountControl } from './control.ts'
 import { mountOperations } from './operations.ts'
 import { mountVoice } from './voice.ts'
-import { addMemory, clearMemory, editMemory } from './memory.ts'
+import { saveMemory, clearMemory, editMemory } from './memory.ts'
 import { effective, endOrder } from './policy.ts'
 import { compare } from '../bench/evaluate.ts'
 import {
@@ -121,23 +122,29 @@ export function makeApp() {
   mountPlanning(app)
   mountVoice(app)
   app.post('/api/memory', (req, res) => {
-    addMemory(res.locals.uid, req.body)
+    saveMemory(res.locals.uid, req.body, req.get('Idempotency-Key'))
     res.status(201).json({ ok: true })
   })
-  app.delete('/api/memory', (_, res) => {
-    clearMemory(res.locals.uid)
+  app.delete('/api/memory', (req, res) => {
+    clearMemory(res.locals.uid, req.get('Idempotency-Key'))
     res.json({ ok: true })
   })
   app.delete('/api/memory/episodes/:id', (req, res) => {
-    forgetEpisode(res.locals.uid, z.uuid().parse(req.params.id))
-    res.json({ ok: true })
+    const uid = res.locals.uid
+    const id = z.uuid().parse(req.params.id)
+    res.json(
+      mutate(uid, 'memory:delete-episode', req.get('Idempotency-Key'), { id }, () => {
+        forgetEpisode(uid, id)
+        return { ok: true }
+      }),
+    )
   })
   app.delete('/api/memory/:key', (req, res) => {
-    editMemory(res.locals.uid, req.params.key)
+    editMemory(res.locals.uid, req.params.key, undefined, req.get('Idempotency-Key'))
     res.json({ ok: true })
   })
   app.put('/api/memory/:key', (req, res) => {
-    editMemory(res.locals.uid, req.params.key, req.body)
+    editMemory(res.locals.uid, req.params.key, req.body, req.get('Idempotency-Key'))
     res.json({ ok: true })
   })
   app.all('/mcp', serveMcp)
@@ -210,8 +217,8 @@ export function makeApp() {
     )
   })
   app.get('/api/chat', (_, res) => res.json(turns(res.locals.uid)))
-  app.delete('/api/chat', (_, res) => {
-    reset(res.locals.uid)
+  app.delete('/api/chat', (req, res) => {
+    reset(res.locals.uid, req.get('Idempotency-Key'))
     res.json({ ok: true })
   })
   app.post('/api/logout', (_, res) => {
@@ -269,8 +276,12 @@ export function makeApp() {
   })
   app.post('/api/invite', (_, res) => res.json(invite(res.locals.uid)))
   app.post('/api/group', (req, res) => res.json(group(req.body.key)))
-  app.post('/api/propose', (req, res) => res.json(propose(res.locals.uid, req.body)))
-  app.post('/api/decide', (req, res) => res.json(decide(res.locals.uid, req.body)))
+  app.post('/api/propose', (req, res) =>
+    res.json(propose(res.locals.uid, req.body, req.get('Idempotency-Key'))),
+  )
+  app.post('/api/decide', (req, res) =>
+    res.json(decide(res.locals.uid, req.body, req.get('Idempotency-Key'))),
+  )
   const paths = {
     search_restaurants: 'restaurants/search',
     get_menu: 'menu',

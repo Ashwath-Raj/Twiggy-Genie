@@ -1,4 +1,4 @@
-import { mutationReceipt } from './mutation-receipts.ts'
+import { mutate, mutationReceipt } from './mutation-receipts.ts'
 import { checkStock } from './inventory.ts'
 import { effective, changed } from './policy.ts'
 import { randomUUID } from 'node:crypto'
@@ -30,25 +30,27 @@ function resolve(key: string) {
   return r
 }
 export const group = (key: string) => getRestaurant(resolve(key).rid)
-export function propose(guest: number, body: unknown) {
+export function propose(guest: number, body: unknown, requestKey?: string) {
   const { key, ...data } = line.extend({ key: ticket }).parse(body)
-  const { uid, rid } = resolve(key)
-  if (guest === uid) fail('HOST', 'You are the host. Add to your cart directly.')
-  const p = effective(guest),
-    d = item(data.dish_id, p)
-  validate(d, p)
-  if (d.price * data.quantity > p.budget)
-    fail('PARTICIPANT_BUDGET', 'This suggestion exceeds your current order limit.')
-  if (d.restaurant_id !== rid) fail('MIXED', 'Select a dish from the group restaurant.')
-  run(
-    'INSERT INTO proposals VALUES(?,?,?,?,?)',
-    randomUUID(),
-    uid,
-    guest,
-    JSON.stringify(data),
-    Date.now() + 3600000,
-  )
-  return { sent: true }
+  return mutate(guest, 'group:propose', requestKey, { invitation: hash(key), data }, () => {
+    const { uid, rid } = resolve(key)
+    if (guest === uid) fail('HOST', 'You are the host. Add to your cart directly.')
+    const p = effective(guest),
+      d = item(data.dish_id, p)
+    validate(d, p)
+    if (d.price * data.quantity > p.budget)
+      fail('PARTICIPANT_BUDGET', 'This suggestion exceeds your current order limit.')
+    if (d.restaurant_id !== rid) fail('MIXED', 'Select a dish from the group restaurant.')
+    run(
+      'INSERT INTO proposals VALUES(?,?,?,?,?)',
+      randomUUID(),
+      uid,
+      guest,
+      JSON.stringify(data),
+      Date.now() + 3600000,
+    )
+    return { sent: true }
+  })
 }
 export function inbox(uid: number) {
   return all<{ id: string; body: string }>(
@@ -60,9 +62,9 @@ export function inbox(uid: number) {
     return { id: r.id, dish: item(data.dish_id, effective(uid)), quantity: data.quantity }
   })
 }
-export function decide(uid: number, body: unknown) {
+export function decide(uid: number, body: unknown, requestKey?: string) {
   const { id, accept } = z.strictObject({ id: z.uuid(), accept: z.boolean() }).parse(body)
-  return tx(() => {
+  mutate(uid, 'group:decide', requestKey, { id, accept }, () => {
     const row = one<{ body: string; guest: number }>(
       'DELETE FROM proposals WHERE uid=? AND id=? AND expires>? RETURNING body,guest',
       uid,
@@ -70,7 +72,7 @@ export function decide(uid: number, body: unknown) {
       Date.now(),
     )
     if (!row) fail('EXPIRED', 'Suggestion expired.', 404)
-    if (!accept) return cart(uid)
+    if (!accept) return { ok: true }
     const data = edit.parse(JSON.parse(row.body)),
       guest = effective(row.guest)
     requirePersonalCart(uid)
@@ -84,8 +86,9 @@ export function decide(uid: number, body: unknown) {
       data.quantity,
     )
     verifySuggestions(uid, next)
-    return next
+    return { ok: true }
   })
+  return cart(uid)
 }
 
 // Shared baskets stay separate from personal carts until the organizer locks and stages one.

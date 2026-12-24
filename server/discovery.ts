@@ -184,7 +184,16 @@ export function mountDiscovery(app: Express) {
     async (req, res) => {
       const language = menuLanguage.default('eng').parse(req.query.language)
       const save = z.enum(['0', '1']).optional().parse(req.query.save) === '1'
-      res.json(await menuSearch(res.locals.uid, req.body, req.get('Content-Type'), language, save))
+      res.json(
+        await menuSearch(
+          res.locals.uid,
+          req.body,
+          req.get('Content-Type'),
+          language,
+          save,
+          req.get('Idempotency-Key'),
+        ),
+      )
     },
   )
   app.post(
@@ -195,7 +204,16 @@ export function mountDiscovery(app: Express) {
       if (!Buffer.isBuffer(req.body)) fail('IMAGE', 'Upload PNG, JPEG or WebP image bytes.', 415)
       const language = menuLanguage.default('eng').parse(req.query.language)
       const save = z.enum(['0', '1']).optional().parse(req.query.save) === '1'
-      res.json(await imageSearch(res.locals.uid, mode, req.body, language, save))
+      res.json(
+        await imageSearch(
+          res.locals.uid,
+          mode,
+          req.body,
+          language,
+          save,
+          req.get('Idempotency-Key'),
+        ),
+      )
     },
   )
 }

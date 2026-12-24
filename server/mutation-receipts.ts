@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { db, hash, one, run } from './db.ts'
+import { db, hash, one, run, tx } from './db.ts'
 import { fail } from './schema.ts'
 
 export const mutationRequestKey = z.string().regex(/^[A-Za-z0-9._-]{8,128}$/)
@@ -56,4 +56,14 @@ export function mutationReceipt<T>(
     now + lifetime,
   )
   return value
+}
+
+export function mutate<T>(
+  uid: number,
+  scope: string,
+  key: string | undefined,
+  input: unknown,
+  apply: () => T,
+): T {
+  return tx(() => mutationReceipt(uid, scope, key, input, apply))
 }

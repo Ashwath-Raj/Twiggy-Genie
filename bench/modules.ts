@@ -20,6 +20,7 @@ const steps = z.discriminatedUnion('module', [
     followups: z.array(short).max(4).default([]),
   }),
   z.strictObject({ module: z.literal('retrieval'), filters }),
+  z.strictObject({ module: z.literal('food-evidence'), dish: did }),
   z.strictObject({
     module: z.literal('recommendations'),
     input: recommendInput.refine((value) => !value.currentWeather && !value.groupId),

@@ -276,7 +276,7 @@ export function placeOrder(uid: number, session: string, confirmation: string, k
         now,
         hash(confirmation),
       )
-      linkPlannedPurchase(uid, c.version, id)
+      linkPlannedPurchase(uid, id, c)
       initializeOrderSimulation(id, c.items[0].restaurant_id)
       if (user(uid).memory) memory(uid)
       allocate(id, c.items)

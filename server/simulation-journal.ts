@@ -1,3 +1,4 @@
+import { mutate } from './mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
 import { all, db, one, run, tx } from './db.ts'
 import { fail } from './schema.ts'
@@ -44,14 +45,20 @@ export function simulationUnits(input: SimulationConfig) {
   )
 }
 
-export function createSimulationJob(uid: number, context: RunContext) {
-  return tx(() => {
+export function createSimulationJob(
+  uid: number,
+  scope: string,
+  key: string | undefined,
+  input: unknown,
+  context: () => RunContext,
+) {
+  const { id } = mutate(uid, scope, key, input, () => {
     if (unfinishedSimulation()) fail('BUSY', 'Another scenario is running.')
     const job: Job = {
       id: randomUUID(),
       uid,
       started: Date.now(),
-      context: JSON.stringify(context),
+      context: JSON.stringify(context()),
       status: 'pending',
     }
     run(
@@ -67,8 +74,10 @@ export function createSimulationJob(uid: number, context: RunContext) {
       uid,
       job.started - 30 * 86400000,
     )
-    return job
+    return { id: job.id }
   })
+  const job = one<Job>('SELECT * FROM simulation_jobs WHERE uid=? AND id=?', uid, id)
+  return job ?? fail('NOT_FOUND', 'Simulation job unavailable.', 404)
 }
 
 export const unfinishedSimulation = () =>
@@ -190,8 +199,9 @@ export function publishSimulationReport(job: Job, results: SimulationArm[]): Sim
       JSON.stringify(report),
     )
     run(
-      'DELETE FROM simulation_runs WHERE uid=? AND id NOT IN (SELECT id FROM simulation_runs WHERE uid=? ORDER BY started DESC,rowid DESC LIMIT 12)',
+      'DELETE FROM simulation_runs WHERE uid=? AND started<? AND id NOT IN (SELECT id FROM simulation_runs WHERE uid=? ORDER BY started DESC,rowid DESC LIMIT 12)',
       job.uid,
+      Date.now() - 86400000,
       job.uid,
     )
     run(
