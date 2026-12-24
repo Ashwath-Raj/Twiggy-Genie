@@ -1,6 +1,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -27,10 +28,15 @@ async function api(
   body?: unknown,
   status = 200,
   method = body ? 'POST' : 'GET',
+  key?: string,
 ) {
   const res = await fetch(base + path, {
     method,
-    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    headers: {
+      authorization: 'Bearer ' + token,
+      'content-type': 'application/json',
+      ...(key && { 'Idempotency-Key': key }),
+    },
     body: JSON.stringify(body),
   })
   const data = await res.json()
@@ -51,10 +57,34 @@ const restaurants = all<{ body: string }>('SELECT body FROM restaurants').map(
   (r) => JSON.parse(r.body) as Restaurant,
 )
 test('paired seed can run twice and preserves identifiers', () => {
+  const official = 'data/twiggy_genie_v1/'
+  const fixture = (file: string) => readFileSync(official + file + '.json', 'utf8')
+  const expectedRestaurants = (
+    JSON.parse(fixture('restaurants')) as (Restaurant & { description: string })[]
+  ).map(({ description: _description, ...restaurant }) => restaurant)
+  const expectedDishes = JSON.parse(fixture('dishes')) as Dish[]
+  const fingerprint = hash(['restaurants', 'dishes', 'intents'].map(fixture).join('\n'))
+  const initialFingerprint = one<{ value: string }>(
+    "SELECT value FROM meta WHERE key='dataset'",
+  )?.value
   seed()
-  assert.equal(one<{ n: number }>('SELECT count(*) n FROM dishes')!.n, 3000)
-  assert.equal(restaurants.length, 120)
-  assert.equal(dishes[0].name, 'Mysore Masala Dosa')
+  assert.equal(expectedRestaurants.length, 120)
+  assert.equal(expectedDishes.length, 3000)
+  for (const [table, expected] of [
+    ['restaurants', expectedRestaurants],
+    ['dishes', expectedDishes],
+  ] as const) {
+    const stored = all<{ id: string; body: string }>('SELECT id,body FROM ' + table)
+    assert.deepEqual(
+      new Map(stored.map(({ id, body }) => [id, JSON.parse(body)])),
+      new Map(expected.map((record) => [record.id, record])),
+    )
+  }
+  assert.equal(initialFingerprint, fingerprint)
+  assert.equal(
+    one<{ value: string }>("SELECT value FROM meta WHERE key='dataset'")?.value,
+    fingerprint,
+  )
 })
 test('register, hash, login, profile isolation, expiry and logout', async () => {
   const credentials = { email: randomUUID() + '@example.test', password: randomUUID() }
@@ -385,4 +415,25 @@ test('profile changes revoke existing approvals and enforce newly declared restr
   assert.deepEqual(removed, ['Chettinad Chicken'])
   await place(t, confirmation_id, 409)
   assert.equal((await api('/api/cart', t)).total, 0)
+})
+test('keyed policy reset acknowledges a lost response without clearing newer restrictions', async () => {
+  const { say } = await import('../bench/evaluate.ts')
+  const token = await fresh({ diet: 'nonveg' })
+  const cart = () => api('/api/cart', token)
+  await say(base, token, 'Keep it Jain.')
+  const before = { version: (await cart()).version, confirm: true }
+  const path = '/api/order-policy/reset',
+    key = 'order-policy-reset-1'
+  const [first, replay] = await Promise.all([
+    api(path, token, before, 200, 'POST', key),
+    api(path, token, before, 200, 'POST', key),
+  ])
+  assert.deepEqual(first, replay)
+  assert.equal((await cart()).version, before.version + 1)
+  await say(base, token, 'Keep it vegetarian.')
+  const current = await cart()
+  await api(path, token, before, 200, 'POST', key)
+  await api(path, token, { ...before, version: current.version }, 409, 'POST', key)
+  assert.equal((await cart()).limits.diet, 'veg')
+  assert.equal((await cart()).version, current.version)
 })

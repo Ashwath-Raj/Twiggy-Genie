@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { all, db, one, run, tx } from './db.ts'
+import { mutationReceipt } from './mutation-receipts.ts'
 import { did, fail } from './schema.ts'
 
 const retentionMs = 90 * 86400000
@@ -46,40 +47,54 @@ export function feedbackHistory(uid: number) {
   )
 }
 
-export function setFeedback(uid: number, body: unknown) {
+export function setFeedback(uid: number, body: unknown, key?: string) {
   const { dish_id, value } = feedbackInput.parse(body)
-  if (!one('SELECT 1 FROM dishes WHERE id=?', dish_id)) fail('NOT_FOUND', 'Dish unavailable.', 404)
-  return tx(() => {
-    const existing = one<{ value: FeedbackValue; at: number }>(
-      'SELECT value,at FROM recommendation_feedback WHERE uid=? AND dish_id=?',
-      uid,
-      dish_id,
-    )
-    if (existing?.value === value && existing.at >= Date.now() - retentionMs)
-      return { dish_id, value, at: existing.at }
-    const at = Date.now()
-    run(
-      'INSERT INTO recommendation_feedback VALUES(?,?,?,?) ON CONFLICT(uid,dish_id) DO UPDATE SET value=excluded.value,at=excluded.at',
-      uid,
-      dish_id,
-      value,
-      at,
-    )
-    run(
-      'INSERT INTO recommendation_feedback_history(uid,dish_id,value,at) VALUES(?,?,?,?)',
-      uid,
-      dish_id,
-      value,
-      at,
-    )
-    run(
-      'DELETE FROM recommendation_feedback_history WHERE uid=? AND id NOT IN (SELECT id FROM recommendation_feedback_history WHERE uid=? ORDER BY id DESC LIMIT 100)',
-      uid,
-      uid,
-    )
-    return { dish_id, value, at }
-  })
+  const { at } = tx(() =>
+    mutationReceipt(uid, 'recommendation-feedback:set', key, { dish_id, value }, () => {
+      if (!one('SELECT 1 FROM dishes WHERE id=?', dish_id))
+        fail('NOT_FOUND', 'Dish unavailable.', 404)
+      const existing = one<{ value: FeedbackValue; at: number }>(
+        'SELECT value,at FROM recommendation_feedback WHERE uid=? AND dish_id=?',
+        uid,
+        dish_id,
+      )
+      if (existing?.value === value && existing.at >= Date.now() - retentionMs)
+        return { at: existing.at }
+      const at = Date.now()
+      run(
+        'INSERT INTO recommendation_feedback VALUES(?,?,?,?) ON CONFLICT(uid,dish_id) DO UPDATE SET value=excluded.value,at=excluded.at',
+        uid,
+        dish_id,
+        value,
+        at,
+      )
+      run(
+        'INSERT INTO recommendation_feedback_history(uid,dish_id,value,at) VALUES(?,?,?,?)',
+        uid,
+        dish_id,
+        value,
+        at,
+      )
+      run(
+        'DELETE FROM recommendation_feedback_history WHERE uid=? AND id NOT IN (SELECT id FROM recommendation_feedback_history WHERE uid=? ORDER BY id DESC LIMIT 100)',
+        uid,
+        uid,
+      )
+      return { at }
+    }),
+  )
+  return { dish_id, value, at }
 }
+
+export function deleteRecommendationFeedback(uid: number, id: string, key?: string) {
+  return tx(() =>
+    mutationReceipt(uid, 'recommendation-feedback:delete', key, { id }, () => {
+      clearRecommendationFeedback(uid, id)
+      return { ok: true }
+    }),
+  )
+}
+
 export function clearRecommendationFeedback(uid: number, dishId?: string) {
   // The caller owns the transaction when clearing all preference memory.
   const remove = () => {

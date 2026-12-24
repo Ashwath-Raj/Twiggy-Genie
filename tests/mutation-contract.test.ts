@@ -14,6 +14,9 @@ const { evaluation } = await import('../server/auth.ts')
 // A new non-GET route or MCP tool must receive an explicit contract here.
 const routes = {
   keyed: [
+    'POST /api/order-policy/reset',
+    'DELETE /api/recommendations/feedback/:id',
+    'PUT /api/recommendations/feedback',
     'POST /api/cart/items',
     'POST /api/orders/:id/reorder',
     'POST /api/orders',
@@ -92,8 +95,6 @@ const routes = {
     'DELETE /api/simulation/active',
     'POST /api/simulation/runs',
     'POST /api/simulation/runs/:id/replay',
-    'PUT /api/recommendations/feedback',
-    'DELETE /api/recommendations/feedback/:id',
     'POST /api/bench/suites/run',
     'POST /api/bench/replay',
     'POST /api/control/storage/rebuild-catalogue',
@@ -108,7 +109,6 @@ const routes = {
     'DELETE /api/memory/:key',
     'PUT /api/memory/:key',
     'DELETE /api/chat',
-    'POST /api/order-policy/reset',
     'POST /api/propose',
     'POST /api/decide',
   ],

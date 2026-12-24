@@ -226,7 +226,7 @@ export function makeApp() {
     const { version } = z
       .strictObject({ version: z.int().nonnegative(), confirm: z.literal(true) })
       .parse(req.body)
-    res.json(endOrder(res.locals.uid, version))
+    res.json(endOrder(res.locals.uid, version, req.get('Idempotency-Key')))
   })
   app.get('/api/memory', (_, res) => {
     const { receipts, ...preferences } = memory(res.locals.uid)

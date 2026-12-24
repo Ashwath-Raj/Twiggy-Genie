@@ -11,7 +11,7 @@ import { rankFamilies } from './retrieval-hybrid.ts'
 import { cityConditions, weatherSelection } from './recommendation-weather.ts'
 import { cityMeal, contextMatch, meals, occasions } from './recommendation-context.ts'
 import {
-  clearRecommendationFeedback,
+  deleteRecommendationFeedback,
   feedbackFor,
   feedbackHistory,
   setFeedback,
@@ -378,10 +378,15 @@ export function mountRecommendations(app: Express) {
     })
   })
   app.put('/api/recommendations/feedback', (req, res) =>
-    res.json(setFeedback(res.locals.uid, req.body)),
+    res.json(setFeedback(res.locals.uid, req.body, req.get('Idempotency-Key'))),
   )
   app.delete('/api/recommendations/feedback/:id', (req, res) => {
-    clearRecommendationFeedback(res.locals.uid, did.parse(req.params.id))
-    res.json({ ok: true })
+    res.json(
+      deleteRecommendationFeedback(
+        res.locals.uid,
+        did.parse(req.params.id),
+        req.get('Idempotency-Key'),
+      ),
+    )
   })
 }

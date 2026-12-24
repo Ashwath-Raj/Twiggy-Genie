@@ -1,55 +1,54 @@
-# Twiggy Genie specification closure
+# Twiggy Genie specification reconciliation
 
-**Verdict: INCOMPLETE.** This is the product acceptance report for [PR #3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3). The [requirement ledger](SPECIFICATION_LEDGER.md) links its entries to the original [features.md](features.md) and covers all 20 sections. The ledger is conservative. An INCOMPLETE row can mean a demonstrated implementation gap or missing test evidence. Descriptions of product vision, examples and explicit non-goals are included for traceability. The counts are an inventory, not a percentage of product features delivered.
+**Verdict: INCOMPLETE.** [PR #3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3) remains open. The [acceptance ledger](SPECIFICATION_LEDGER.md) reconciles the original [features.md](features.md) requirement by requirement. Its evidence labels distinguish an exercised behavior, a test gap, a product gap and external qualification. Counts describe individual requirements and acceptance claims, some of which share the same workflow.
 
-## Delivered in this round
+| Classification | Rows |
+| --- | ---: |
+| Complete — verified on the audited base | 347 |
+| Implemented — verification gap | 206 |
+| Partial — implementation gap | 46 |
+| Missing | 0 |
+| External qualification required | 5 |
+| Out of scope | 11 |
 
-| Behavior | Integration and regression evidence | Qualification boundary |
-| --- | --- | --- |
-| Explicit recovery of an interrupted, pending meal-plan draft | [Task journal and recovery](server/agent-requests.ts), [HTTP route](server/app.ts), [Genie workspace](web/main.tsx). The [supervisor integration test](tests/agent-supervisor.test.ts) corrects a dependent read in Hinglish, resumes the draft concurrently, rejects an unrelated account and inspects the stored plan and order count. | Supports a pending meal-plan draft with matching policy and completed prerequisites. Further operation-specific recovery contracts are required for commerce and other writes. The test injects journal interruption. |
-| Historical operational catalogue capture and replay | [Snapshot storage](server/catalogue-snapshot.ts), [publication and rollback](server/catalogue-publication.ts), [Bench runner](server/bench-replay.ts), [isolated worker](bench/replay-worker.ts). The [catalogue publishing test](tests/catalogue-publication.test.ts) runs Bench from an earlier publication after rollback, replays it and checks the live catalogue stays on the rolled-back version. | Captures restaurant and dish rows, inventory, hours, fulfillment and delays, with the captured clock. Historical recipes, supplier evidence, broader application state and arbitrary cross-build replay need separate implementation and fixtures. Legacy suites and versions captured before snapshot support have no historical operational snapshot. |
-| Composed Twin recovery from durable event checkpoints | [Event journal](server/simulation-journal.ts), [worker acknowledgement](server/simulation.ts), [isolated timeline](server/simulation-worker.ts). The [Twin process test](tests/simulation.test.ts) kills the server after a restaurant arm and one tick of the next arm commit, then checks the saved trace prefix, unique timeline ticks, attempt counts and absence of live orders. | Composed scenarios checkpoint individual completed ticks. Other fault scenarios restart their unfinished isolated arm. An isolated final checkout can run again if the worker terminates before committing the arm result. |
-| Receipt-based planned versus actual spending | [Meal-plan preparation](server/planning.ts), [planned quote and receipt linking](server/planned-purchases.ts), [checkout transaction](server/commerce.ts), [spending UI](web/Planning.tsx). The [planning test](tests/planning.test.ts) increases a catalogue price after saving the plan, prepares and places the order and checks the difference and account isolation. | Compares the planned item estimate to the finalized item subtotal for an exactly linked cart revision. Fees, lifetime plan totals and manually edited cart attribution are separate requirements. |
-| Discovery and constraint promotion gates | [Comparison and promotion](server/control-experiments.ts), [operator view](web/Control.tsx), [experiment integration test](tests/control.test.ts). The paired comparison reports both gates and promotion rechecks the saved case results. | This gates the shipped search variant against the built-in discovery and constraint suites. Arbitrary module suites and separately versioned agent, retrieval and policy configurations remain open. |
+The earlier ledger contained 618 original source-line entries plus 10 closure entries, or 628 total. The reconciled count is 615. Thirteen introductions and continuation lines are cross-referenced to their substantive requirements. The requirement text remains in the unchanged specification. The previous ledger is available [at its original commit](https://github.com/Ashwath-Raj/Twiggy-Genie/blob/5a3361156a9f31180e4adbe8bc6e0c960f72a130/SPECIFICATION_LEDGER.md). The audit uses the confirmed PR head at the start of this work, `5a3361156a9f31180e4adbe8bc6e0c960f72a130`.
 
-## Remaining acceptance work
+## Key reconciliations
 
-| Original section | Open implementation or evidence work |
+- The supplied **120 restaurants and 3,000 dishes are imported**. `seed` checks both JSON and CSV against typed schemas, cross-checks the paired records, enforces the source menu size and upserts identifiers transactionally. The existing exact-candidate test repeated ingestion. The expanded test compares every persisted record and the fingerprint to the source after rerunning ingestion. A common malformed-row diagnostic is still open. [Importer](server/seed.ts) · [Ingestion regression](tests/commerce.test.ts)
+- Streaming chat, follow-up ordering, live cart, controlled checkout, signed-in history, reorder, preference erasure and simulated delivery are already present. The ledger separates those working paths from under-tested combinations such as all shelf filters together, exact reference resolution after history changes and complete browser state coverage. [Commerce tests](tests/commerce.test.ts) · [Preference tests](tests/governance.test.ts) · [Browser workflows](tests/browser.py)
+- The baseline eight and all 13 opt-in MCP tools were invoked by the actual Inspector. The SDK integration test also lists five resources, two resource templates and five prompts, reads the scoped cart, blocks a foreign order URI and fetches the suitable-meal prompt. The remaining resource and prompt gaps concern direct assertions for individual entries. [Inspector](tests/inspector_contract.py) · [SDK test](tests/commerce-extensions.test.ts)
+- SQL-filtered lexical/vector ranking, reviewed food graph evidence, private preference nodes, multi-module Bench, published catalogue snapshots, Twin restart recovery, group budgets, planning, forecasts, local voice and OCR are implemented and scoped to the relevant candidate tests. The ledger lists the unqualified portions within each module. [Exact base CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51595233136)
+
+## Code and test changes in this round
+
+| Change | Behavior and evidence |
 | --- | --- |
-| 1. Product definition | Prove the end-to-end offline and degraded-mode experience across ordering, configured assistants and the remaining product surfaces. |
-| 2. User-facing experience | Verify broader natural-language and voice workflows, complete cross-turn corrections and cover failure and recovery on individual storefront surfaces. |
-| 3. Core commerce | Complete replay and interrupted-request coverage across the mutation inventory and verify receipt behavior at each entry point. |
-| 4. MCP | Audit schema, effect and replay equivalence per tool and client workflow. Qualification of the public endpoint remains deferred. |
-| 5. Agentic intelligence | General semantic task decomposition, multilingual editing beyond covered Hinglish/read cases, dependency-preserving correction and explicit recovery/reconciliation for each write type. Test a real process interruption in the complete mixed-turn workflow. |
-| 6. Genie Guard | Complete the decision-by-decision input and failure matrix across HTTP, MCP, assistant, group and plan workflows. |
-| 7. Retrieval | Validate retrieval modes, language coverage, fusion/reranking and food evidence against broader relevance judgments. |
-| 8. Memory | Verify per-field provenance, confidence, revision, correction and retention controls through the shopper and operator workflows. |
-| 9. Genie Bench | Preserve historical configuration, application and food-evidence state, extend capability coverage and common contracts, and qualify end-to-end failure investigation and comparison across each relevant module. |
-| 10. Twin | Add durable event recovery to remaining fault paths and extend dependency failure propagation and boundary tests. |
-| 11. Recommendations | Obtain larger blinded labels, qualify cohorts against longitudinal behavior, and validate coverage, diversity, abstention and constraint intersections under availability changes. |
-| 12. Advanced experiences | Expand browser/platform voice coverage, carry group policy through more real-world scenarios, and validate spending calibration across longitudinal histories and complete edited/multi-meal plan attribution. |
-| 13. Control Room | Correlate nested model, retrieval, policy, MCP and storage spans with tasks and receipts, then qualify incident diagnosis, safe recovery and replay from operator UI. |
-| 14. Experimentation | Compare multiple suites and versioned agent, retrieval and policy configurations in a single experiment, gate promotion on every module and verify rollback from the exact promoted state. |
-| 15. Restaurant operations | Validate historical supplier/recipe evidence and catalogue creation through publication, rollback, stock/availability changes and projection rebuilds in real operator workflows. |
-| 16. Design and interaction | Complete per-view focus, responsive, announcements and screen-reader acceptance. |
-| 17. Security, privacy and reliability | Cover remaining per-operation retries and restart behavior, and apply release checks to the exact new candidate. |
-| 18. Suggested technical components | Implementation choices remain governed by required outcomes. The ledger records selected components and identifies alternatives stated as suggestions. |
-| 19. Product boundaries and non-goals | The ledger records exclusions and optional extensions using the wording in the specification. |
-| 20. Complete product | Close the open acceptance rows, collect external qualification separately and obtain exact-commit product approval before merging. |
+| Keyed recommendation feedback updates | A successful retry returns the original timestamp without duplicating edit history or restoring an erased preference. A reused key with changed input is rejected. The stored acknowledgement holds the timestamp only. [Service](server/recommendation-feedback.ts) · [HTTP regression](tests/recommendations.test.ts) |
+| Keyed recommendation feedback deletion | A retry acknowledges the original deletion and preserves any subsequent feedback. Receipts remain account- and operation-scoped. [HTTP route](server/recommendations.ts) · [HTTP regression](tests/recommendations.test.ts) |
+| Keyed explicit order-policy reset | Replays the original success without clearing newer constraints or advancing cart version again. New resets still require an exact version and empty cart. [Policy transaction](server/policy.ts) · [HTTP regression](tests/commerce.test.ts) |
+| Original catalogue proof | Repeated ingest now checks every persisted restaurant and dish against the paired fixture input, and checks that both runs use the expected dataset fingerprint. [Ingestion regression](tests/commerce.test.ts) |
 
-The [live mutation inventory](tests/mutation-contract.test.ts) identifies the specific unkeyed business writes, including the food import and review routes, simulation and Bench run creation and replay, experiment and promotion actions, recommendation feedback, discovery import, memory changes and old group proposal actions. The inventory test establishes registration and retry classification. Each remaining write needs its own safe retry behavior and relevant duplicate, changed-payload, lost-response and interrupted-request evidence.
+The [mutation registry](tests/mutation-contract.test.ts) now lists **23** remaining unkeyed HTTP business routes, down from 26. All nine mutating MCP tools have keyed contracts. Their complete interruption and retry acceptance matrix remains open, as does HTTP/MCP semantic parity for every shared operation. These changes preserve the optional `Idempotency-Key` header contract.
 
-## Evidence and release gates
+## Remaining product work
 
-- Historical commit `10ddcc8318dcc4743b804fd0745449a95e4ab5b1` passed the required CI, exact-image package with zero HIGH or CRITICAL image findings, restart and replacement, backup and restore, 147 tests and all 21 MCP tools. The same evaluation reported 34 of 40 official intents successful with zero observed constraint violations or duplicate orders. The retrieval evaluation reported NDCG 0.8782. Recommendation datasets measured separately reported 0.6441 over 24 existing cases and 0.5544 over 12 new cases. SkyDive approved the functional and package/security gates for that commit and withheld full-product approval. [Historical CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51589007724)
-- The updated [verification workflow](.github/workflows/verify.yml) extracts named product regression results from actual Docker-builder test output, fails on missing results, and keeps the existing ranking, image, browser, MCP and package verification. The named checks cover implemented scopes only. The paired experiment test covers the built-in discovery and constraint gates. The mutation registry test covers classification.
-- The [PR checks](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3/checks) publish candidate-specific CI and package results. Historical approval and measurements apply only to their original candidate. Full-product approval remains a merge condition.
-
-## External qualification
-
-| Qualification | Local evidence and remaining action |
+| Section or criterion | Concrete gap |
 | --- | --- |
-| Physical microphone/browser/mobile | Recorded deterministic speech and Chromium capture exist. Run the physical-device cases in [RELEASE.md](RELEASE.md) and record device, OS, browser, language, permission/noise/interruption results and candidate SHA. No physical-device session was performed in this round. |
-| Manual assistive technology | CI exercises keyboard navigation and Chromium accessibility rules. Run the [manual screen-reader scenarios](RELEASE.md#manual-device-qualification) and record spoken announcements, focus transitions, browser, screen-reader version and candidate SHA. No manual screen-reader session was performed in this round. |
-| Restaurant and supplier evidence | Local import/review supports synthetic fixtures. Source authentic attestations from authorized restaurants for each ingredient, preparation and contamination claim before marking it verified. |
-| Public HTTPS/remote MCP | Hosting and billing remain deferred. A public deployment requires separate authorization. |
+| Shopper and agent | Support general mixed-task edits across languages and operation-specific recovery after partial execution. Add a real process-stop test while a multilingual workflow has completed an earlier side effect. |
+| Commerce and Guard | Finish named validation and effect assertions across entry points. Key the remaining 23 business writes, including long-running operations where a durable in-flight state and reconciliation matter. |
+| Retrieval and memory | Directly qualify each named logical collection, ranking explanation, privacy/decay rule and trusted dietary relationship in its actual user or operator flow. |
+| Genie Bench | Retain historical recipe and source evidence, application configuration and full execution context alongside operational snapshots. Expand individual replay assertions, performance regression gates and the review of changed expectations. |
+| Digital Twin | Composed runs restore committed event ticks and other runs restore completed arms. Add within-arm durable effects and shared dependency propagation to the other fault paths. |
+| Recommendations and spending | The measured fixtures are synthetic. Broaden independent user contexts and long-run calibration. Attribute planned spending after cart edits and across multiple placed meal slots. |
+| Voice and advanced UI | Local stream capture and cancellation pass. Progressive spoken output during response generation and several exact group/plan and UI assertions remain open. |
+| Control Room and experiments | Propagate correlation across hosted calls, MCP, policy and database activity. Exercise failure diagnosis and authorized recovery from the operator UI. Run arbitrary cross-module suites with independently versioned agent, retrieval and policy configuration before promotion. |
+| Operations and release | Cover analytics and trace claims per role and complete candidate media/export redaction. Package acceptance alone cannot qualify full product behavior. |
+
+The [ledger](SPECIFICATION_LEDGER.md) contains all 20 sections with source locations and individual evidence or next actions. Verification gaps require narrower tests across actual supported behavior. They do not imply a replacement implementation.
+
+## Qualification and merge
+
+The audited base passed 150 integration/unit tests, all 21 Inspector tool calls, packaged browser and accessibility automation, restart and replacement, backup and restore and an exact-image scan with **zero HIGH or CRITICAL findings**. The 40-case evaluation reported **34 successful intents, 5 confirmed checkouts and zero observed constraint violations or duplicate orders**. Multilingual retrieval reported NDCG@5 **0.8782**. The 24-case and 12-case recommendation cohorts reported **0.6441** and **0.5544**. These measurements belong to the base SHA above. [Exact base CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51595233136) · [Reconciliation PR checks](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3/checks)
+
+Physical microphones and mobile devices, manual screen-reader sessions, reviewed production-derived cases and authorized restaurant/supplier evidence require separate qualification. Synthetic browser voice, keyboard and axe checks and synthetic supplier fixtures cover the local development flows. Public hosting and billing remain deferred. Full-product approval must come from a review of the exact candidate after all local product requirements and required checks pass.
