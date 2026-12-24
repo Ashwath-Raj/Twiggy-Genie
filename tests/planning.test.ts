@@ -725,4 +725,27 @@ test('edited meal carts separate extras and aggregate multiple receipt-backed pl
   const independent = await buy()
   const after = (await request(token, 'spending?period=day')).plannedVersusActual
   assert.ok(!after.orders.some((entry: { id: string }) => entry.id === independent.order_id))
+
+  await request(token, 'plans/' + plan.id + '/prepare', { index: 0 })
+  const alternative = one<{ id: string }>(
+    'SELECT id FROM dishes WHERE rid=? AND id<>? AND available=1 ORDER BY id LIMIT 1',
+    item.restaurant_id,
+    item.id,
+  )!
+  const extra = await request(token, 'cart/items', { dish_id: alternative.id, quantity: 1 })
+  const price = extra.items.find((line: { id: string }) => line.id === alternative.id).price
+  const swap = { dish_id: alternative.id, quantity: 1, replace_dish_id: item.id }
+  await request(token, 'cart/items', { ...swap, max_total: 1 }, 409)
+  await request(token, 'cart/items', swap, 200, 'POST', 'planned-swap')
+  await request(token, 'cart/items', swap, 200, 'POST', 'planned-swap')
+  const replacement = await buy()
+  const comparison = (await request(token, 'spending?period=day')).plannedVersusActual.orders.find(
+    (entry: { id: string }) => entry.id === replacement.order_id,
+  )
+  assert.equal(comparison.planId, plan.id)
+  assert.equal(comparison.slot, 0)
+  assert.equal(comparison.planned, plan.slots[0].cost)
+  assert.equal(comparison.actual, price)
+  assert.equal(comparison.unplanned, price)
+  assert.equal(replacement.subtotal, 2 * price)
 })

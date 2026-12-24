@@ -90,6 +90,15 @@ export type Cart = ReturnType<typeof cart>
 export function changeInTx(uid: number, input: z.infer<typeof edit>) {
   const { dish_id: id, mode, quantity, replace_dish_id, max_total } = input
   if (!quantity && mode !== 'set') fail('QUANTITY', 'Choose at least one item.')
+  // Deleting a cart line drops its attribution. Only an explicit replacement
+  // may carry the slot across that deletion within this transaction.
+  const origin = replace_dish_id
+    ? one<{ plan_id: string; slot: number; quantity: number }>(
+        'SELECT plan_id,slot,quantity FROM planned_cart_origins WHERE uid=? AND did=?',
+        uid,
+        replace_dish_id,
+      )
+    : undefined
   if (
     replace_dish_id &&
     !run('DELETE FROM cart WHERE uid=? AND did=?', uid, replace_dish_id).changes
@@ -112,6 +121,16 @@ export function changeInTx(uid: number, input: z.infer<typeof edit>) {
       uid,
       id,
       qty,
+    )
+  }
+  if (origin && quantity > 0) {
+    run(
+      'INSERT INTO planned_cart_origins(uid,plan_id,slot,did,quantity) VALUES(?,?,?,?,?)',
+      uid,
+      origin.plan_id,
+      origin.slot,
+      id,
+      Math.min(quantity, origin.quantity),
     )
   }
   if (replace_dish_id || qty !== prev?.qty) changed(uid)
