@@ -76,6 +76,12 @@ with sync_playwright() as pw:
     page.keyboard.press("Enter")
     submission = page.get_by_role("textbox", name="Structured catalogue submission (JSON)")
     expect(submission).to_be_visible()
+    room = page.get_by_role("dialog", name="Genie Control Room")
+    assert room.evaluate("view => view.scrollWidth <= view.clientWidth + 1")
+    page.get_by_text("Recent service requests", exact=True).click()
+    evidence = page.get_by_role("region", name="Service request evidence")
+    expect(evidence).to_be_visible()
+    assert room.evaluate("view => view.scrollWidth <= view.clientWidth + 1")
     submission.fill(json.dumps({
         "currency": "INR",
         "source": {"kind": "unverified_menu", "reference": "Packaged keyboard QA fixture"},

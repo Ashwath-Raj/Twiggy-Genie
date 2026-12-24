@@ -1347,3 +1347,13 @@ h1 {
 .messages .primary {
   scroll-margin-block: 10px;
 }
+
+.control-views {
+  margin-left: 0;
+  flex-wrap: wrap;
+}
+
+.request-trace-log {
+  max-width: 100%;
+  overflow-x: auto;
+}
