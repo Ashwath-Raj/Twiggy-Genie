@@ -1,5 +1,7 @@
 # Twiggy Genie full specification audit
 
+See the [final execution audit](FINAL_EXECUTION_VERIFICATION.md) for the latest coverage and release gates. This document preserves the earlier assessment and measurements.
+
 The [24 December Astra audit](ASTRA_COMPLETION_REPORT.md) is the updated specification comparison for PR #3. The audit below preserves the earlier product evidence.
 
 The [local product matrix](LOCAL_PRODUCT_MATRIX.md) is the current assessment of all 20 sections. This file retains the historical showcase mapping and measurements.

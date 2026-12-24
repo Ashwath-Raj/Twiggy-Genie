@@ -26,7 +26,7 @@ Open http://127.0.0.1:3000/. `docker compose down` stops the app and retains the
 
 ## Extract and install a local release
 
-Use **Verify ordering → Run workflow** with **Generate a downloadable local release after verification** selected. GitHub only enables manual dispatch after the workflow exists on the default branch. The downloadable artifact contains the compressed package and an external checksum file. The package contains a Docker-loadable image archive, a Compose file, an image SBOM, vulnerability evidence, a generated `.env` with the image tag, build metadata and these instructions.
+Use **Verify ordering → Run workflow** with **Generate a downloadable local release after verification** selected. The downloadable candidate artifact contains the compressed package and an external checksum file. The workflow checks the exported package in a clean Compose project before uploading it. The separate release-approval check fails if the image scan reports any high or critical findings, even when the candidate installed successfully. The package contains a Docker-loadable image archive, a Compose file, an image SBOM, vulnerability evidence, a generated `.env` with the image tag, build metadata and these instructions.
 
 From a new folder containing the downloaded artifact:
 
@@ -45,14 +45,15 @@ The package records the commit and exact Docker image ID. Archive names, ownersh
 
 ## Security evidence
 
-The integrity job runs input validation and TypeScript checks through the application test suite, statically checks workflow and shell syntax, scans the change range for secrets, and publishes the npm audit and dependency SBOM. The container job publishes a CycloneDX inventory and all reported vulnerability severities. The current automated image gate fails for reported critical vulnerabilities with an available fix. Review the full image report for high-severity and unpatched findings before release approval. Downloaded scanner archives are pinned by version and SHA-256.
+The integrity job runs formatting, TypeScript, workflow and shell checks, scans the change range for secrets, and publishes the npm audit and dependency SBOM. The packaged job publishes a CycloneDX inventory and the full image scan. Pull request checks fail for high or critical findings with an available fix. Release approval requires zero reported high or critical findings. The builder uses npm to install and test the application. The runtime starts Node directly and retains the speech and PDF executables. Downloaded scanner archives are pinned by version and SHA-256.
 
 ## Backup and restore
 
-The running container stores canonical data at `/data/twiggy.sqlite`. To use the backup CLI, mount a private backup directory as `/backup` on a separate container sharing the data volume. Set `TWIGGY_IMAGE` to the image verified above. The example assumes a Docker volume named `twiggy_twiggy-data`, as created by Compose with the project name `twiggy`.
+The running container stores canonical data at `/data/twiggy.sqlite`. To use the backup CLI, mount a private backup directory as `/backup` on a separate container sharing the data volume. Set `TWIGGY_IMAGE` to the image verified above. For the downloadable package, get the tag with `jq -r .image build.json`. The example assumes a Docker volume named `twiggy_twiggy-data`, as created by Compose with the project name `twiggy`.
 
 ```sh
 mkdir -m 700 backup
+TWIGGY_IMAGE=twiggy:local
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/backup:/backup" "$TWIGGY_IMAGE" \
   node server/backup.ts keygen /backup/twiggy.key
 docker run --rm --user "$(id -u):$(id -g)" \

@@ -1,5 +1,7 @@
 # Twiggy Genie release implementation ledger
 
+See the [final execution audit](FINAL_EXECUTION_VERIFICATION.md) for the latest coverage and release gates. This document preserves the earlier assessment and measurements.
+
 The [Astra completion report](ASTRA_COMPLETION_REPORT.md) records the current 20-section audit, verification and remaining work on PR #3. The sections below preserve the earlier checkpoint records.
 
 The [local product integration checkpoint](LOCAL_PRODUCT.md) is based on `3042766` from the food-knowledge PR. It adds graph traversal and graph-backed recommendations, server-published reminder notices, private reviewed OCR scans, and zoned weekly service hours. The [20-section matrix](LOCAL_PRODUCT_MATRIX.md) records the remaining application work.
