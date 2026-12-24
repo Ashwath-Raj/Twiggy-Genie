@@ -39,3 +39,10 @@ BASE_URL=http://127.0.0.1:3000 MCP_INSPECTOR=/path/to/mcp-inspector python3 test
 ```
 
 Use a disposable server for browser and MCP verification. The graph, inbox, OCR and schedule regressions run as part of the Docker CI job.
+
+
+## Recorded results
+
+Runtime `cf4205b` passed the production build, typecheck, changed-file format check and all 102 integration tests. The baseline had 96. Chromium passed graph traversal and private OCR draft review. Inspector 2.20.0 called every registered tool. The retrieval holdout placed the expected family first in all 24 queries. The unchanged official workload scored 34/40 with zero recorded violations, five confirmed checkouts and 1.55 mean tool calls.
+
+[Machine-readable verification](evidence/local-product/verification.json) · [Benchmark output](evidence/local-product/official.txt) · [Inspector output](evidence/local-product/inspector.txt) · [Browser output](evidence/local-product/browser.txt) · [Runtime CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51530505595).

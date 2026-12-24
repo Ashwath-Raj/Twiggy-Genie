@@ -54,6 +54,10 @@ A local forced process exit after a committed cart edit preserved the cart, key 
 | Entrant walkthrough | Blocked | The entrant must verify camera and microphone in the walkthrough client and explain the implementation. |
 | Full product scope and release qualification | Blocked | Implementation and external dependencies remain as listed below. |
 
+## Local integration resumption point
+
+Runtime `cf4205b` records four application workstreams on top of food knowledge. Start the next change with the composable Digital Twin case editor and its replay context in `server/simulation-contract.ts`, `server/simulation-events.ts`, `server/simulation-worker.ts`, and `web/Simulation.tsx`. Preserve the existing seeded fixtures and add explicit multi-event replay assertions to `tests/simulation.test.ts`. Then extend the speech session in `server/voice.ts` and the browser voice controls, and run the existing synthetic English and Hinglish browser suites. [Results](evidence/local-product/verification.json) · [20-section matrix](LOCAL_PRODUCT_MATRIX.md).
+
 ## Resume from this checkpoint
 
 | Workstream | Remaining engineering |
