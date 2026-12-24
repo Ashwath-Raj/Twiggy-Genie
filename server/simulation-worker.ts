@@ -21,7 +21,12 @@ import {
   type SimulationEntry,
 } from './simulation-contract.ts'
 
-const config = simulationInput.parse(workerData)
+const { inputs, variant, restaurantId } = workerData as {
+  inputs: unknown
+  variant: SimulationConfig['baseline']
+  restaurantId?: string
+}
+const config = simulationInput.parse(inputs)
 const app = makeApp()
 let transport: 'online' | 'offline' | 'timeout' = 'online'
 const listener = createServer((req, res) => {
@@ -65,9 +70,11 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
   }
   const { token } = evaluation(shopper)
   const uid = authenticate('Bearer ' + token).uid
-  const eligible = search(uid, { max_price: Math.min(2000, shopper.budget) }, 3000).dishes.sort(
-    (a, b) => a.id.localeCompare(b.id),
-  )
+  const eligible = search(
+    uid,
+    { max_price: Math.min(2000, shopper.budget), restaurant_id: restaurantId },
+    3000,
+  ).dishes.sort((a, b) => a.id.localeCompare(b.id))
   const seedChoice = (Math.imul(config.seed, 1664525) + 1013904223) >>> 0
   const fixture = config.dish
     ? eligible.find((d) => d.id === config.dish)
@@ -379,9 +386,8 @@ try {
   listener.listen(0, '127.0.0.1')
   await once(listener, 'listening')
   const base = 'http://127.0.0.1:' + (listener.address() as AddressInfo).port
-  const results = [await runArm(config.baseline, base)]
-  if (config.candidate) results.push(await runArm(config.candidate, base))
-  parentPort!.postMessage({ results })
+  const result = await runArm(variant, base)
+  parentPort!.postMessage({ result: restaurantId ? { ...result, restaurantId } : result })
 } catch (e) {
   parentPort!.postMessage({ error: e instanceof MissingFixture ? 'NO_FIXTURE' : 'FAILED' })
 } finally {

@@ -15,6 +15,28 @@ const authoredExample = JSON.stringify(
   2,
 )
 
+const moduleExample = JSON.stringify(
+  [
+    {
+      name: 'Spending and commerce',
+      profile: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 },
+      steps: [
+        {
+          fixture: { module: 'spending', period: 'week', date: '2026-01-05' },
+          expect: [{ path: ['orders'], equals: 0 }],
+        },
+        {
+          fixture: { module: 'commerce', restaurant: 'R001', dish: 'D0001' },
+          expect: [{ path: ['cart', 'total'], equals: 0 }],
+        },
+      ],
+      receipts: 0,
+    },
+  ],
+  null,
+  2,
+)
+
 export function BenchSuite({
   active,
   useRun,
@@ -24,7 +46,7 @@ export function BenchSuite({
 }) {
   const [cases, setCases] = useState<{ id: number; text: string }[]>([])
   const [selection, setSelection] = useState<number[]>([])
-  const [authored, setAuthored] = useState(false)
+  const [source, setSource] = useState('official')
   const [context, setContext] = useState<BenchContext | null>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -72,9 +94,13 @@ export function BenchSuite({
             try {
               const result = await api<{ id: string; baseline?: string }>('bench/suites/run', {
                 name: input.get('name'),
-                ...(authored
-                  ? { authored: JSON.parse(String(input.get('dataset'))) }
-                  : { cases: selection }),
+                ...(source === 'official'
+                  ? { cases: selection }
+                  : {
+                      [source === 'authored' ? 'authored' : 'moduleCases']: JSON.parse(
+                        String(input.get('dataset')),
+                      ),
+                    }),
                 profile: input.get('profile'),
                 baseline: input.get('baseline') || undefined,
                 minimumPassPercent: Number(input.get('minimum')),
@@ -114,23 +140,22 @@ export function BenchSuite({
           </div>
           <label>
             Dataset source
-            <select
-              value={authored ? 'authored' : 'official'}
-              onChange={(event) => setAuthored(event.target.value === 'authored')}
-            >
+            <select value={source} onChange={(event) => setSource(event.target.value)}>
               <option value="official">Official fixtures</option>
-              <option value="authored">Authored cases</option>
+              <option value="authored">Authored chat cases</option>
+              <option value="modules">Module workflows</option>
             </select>
           </label>
-          {authored ? (
+          {source !== 'official' ? (
             <label>
-              Authored dataset (JSON)
+              {source === 'modules' ? 'Module fixtures (JSON)' : 'Authored dataset (JSON)'}
               <textarea
                 name="dataset"
                 required
-                maxLength={16000}
+                maxLength={source === 'modules' ? 650000 : 16000}
                 rows={10}
-                defaultValue={authoredExample}
+                key={source}
+                defaultValue={source === 'modules' ? moduleExample : authoredExample}
               />
               <small>
                 Use synthetic requests. Turns run in sequence and only explicit follow-ups can
@@ -173,7 +198,10 @@ export function BenchSuite({
               </details>
             </fieldset>
           )}
-          <button className="primary" disabled={busy || (!authored && !selection.length)}>
+          <button
+            className="primary"
+            disabled={busy || (source === 'official' && !selection.length)}
+          >
             {busy ? 'Running suite…' : 'Run evaluation suite'}
           </button>
         </form>
@@ -184,8 +212,8 @@ export function BenchSuite({
             {context.name} · {context.passed ? 'Gate passed' : 'Gate failed'}
           </summary>
           <p>
-            {context.fixtures.length} captured fixtures · {context.profile} · deterministic
-            assertions
+            {context.moduleCases?.length ?? context.fixtures.length} captured fixtures ·{' '}
+            {context.profile} · deterministic assertions
           </p>
           <p>
             Offline worker · Node {context.environment.node} · target {context.minimumPassPercent}%
@@ -217,7 +245,13 @@ export function BenchSuite({
           )}
           <details>
             <summary>Captured test inputs</summary>
-            <pre>{JSON.stringify(context.fixtures, null, 2)}</pre>
+            <pre>
+              {JSON.stringify(
+                context.moduleCases ?? context.fixtures,
+                (key, value) => (key === 'bytes' ? '[captured local media]' : value),
+                2,
+              )}
+            </pre>
           </details>
         </details>
       )}

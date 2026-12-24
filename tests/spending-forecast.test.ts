@@ -1,6 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { backtestSpending, estimateSpending, spendDay as day } from '../server/spending-forecast.ts'
+import {
+  backtestSpending,
+  estimateSpending,
+  spendingCalibration,
+  spendDay as day,
+} from '../server/spending-forecast.ts'
 
 const start = Date.parse('2026-12-21T00:00:00+05:30')
 const origin = {
@@ -105,4 +110,30 @@ test('backtest scores closed periods using only earlier observations and abstain
     meanAbsoluteError: null,
     intervalHits: 0,
   })
+})
+
+test('calibration measures error, bias and empirical coverage across daily, weekly and 28-day windows', () => {
+  const accountCreated = start - 180 * day
+  const history = Array.from({ length: 168 }, (_, i) => ({
+    day: start - (i + 1) * day,
+    amount: 100,
+  }))
+  const calibration = spendingCalibration({ start, today: start, accountCreated, history })
+  assert.deepEqual(
+    calibration.map((row) => row.days),
+    [1, 7, 28],
+  )
+  for (const row of calibration) {
+    assert.ok(row.scored > 0)
+    assert.equal(row.meanBias, 0)
+    assert.equal(row.meanAbsoluteError, 0)
+    assert.equal(row.meanIntervalWidth, 0)
+    assert.equal(row.observedCoverage, 1)
+  }
+  const sparse = spendingCalibration({ start, today: start, accountCreated, history: [] })
+  assert.ok(
+    sparse.every(
+      (row) => row.scored === 0 && row.abstentions === row.periods && row.observedCoverage === null,
+    ),
+  )
 })

@@ -66,6 +66,47 @@ with sync_playwright() as pw:
     result = simulation.value.json()["results"][0]
     assert result["passed"] and result["receipts"] == 1
     expect(page.get_by_text("Expected outcome · 1 receipt", exact=False)).to_be_visible()
+    close.click()
+
+    tools.click()
+    page.get_by_role("button", name="Agent monitor and experiments").click()
+    page.set_viewport_size({"width": 390, "height": 844})
+    intake = page.get_by_text("Catalogue intake and version history", exact=True)
+    intake.focus()
+    page.keyboard.press("Enter")
+    submission = page.get_by_role("textbox", name="Structured catalogue submission (JSON)")
+    expect(submission).to_be_visible()
+    submission.fill(json.dumps({
+        "currency": "INR",
+        "source": {"kind": "unverified_menu", "reference": "Packaged keyboard QA fixture"},
+        "restaurantId": "R001",
+        "dishes": [{
+            "id": "D9998", "name": "Example Seasonal Bowl", "veg_type": "veg",
+            "jain_friendly": False, "spice_level": 0, "allergens": [],
+            "price": 100, "prep_minutes": 10, "stock": 0,
+        }],
+    }))
+    stage = page.get_by_role("button", name="Stage for review")
+    stage.focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("status").filter(has_text="Catalogue version is draft.")).to_be_visible()
+    approval = page.get_by_role("button", name="Approve version")
+    approval.focus()
+    page.keyboard.press("Enter")
+    expect(approval).to_be_visible()
+    check_box = page.get_by_role("checkbox", name="I reviewed the submitted listings and their source.")
+    check_box.focus()
+    page.keyboard.press("Space")
+    approval.focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("status").filter(has_text="Catalogue version is approved.")).to_be_visible()
+    publish = page.get_by_role("button", name="Publish version")
+    check_box.focus()
+    page.keyboard.press("Space")
+    publish.focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("status").filter(has_text="Catalogue version is published.")).to_be_visible()
+    assert page.request.get(base + "/api/dishes/D9998", headers=headers).status == 404
     browser.close()
 
-print("PASS interrupted chat recovery after reload, private authored Bench capture and replay, and a Digital Twin receipt")
+print("PASS interrupted chat recovery after reload, private authored Bench capture and replay, a Digital Twin receipt, and keyboard catalogue review at mobile width")

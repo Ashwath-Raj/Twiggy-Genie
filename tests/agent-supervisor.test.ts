@@ -180,3 +180,79 @@ test('recovery completes eligible planning reads in order and leaves writes and 
   )
   assert.deepEqual(await data(token, 'plans'), [])
 })
+
+test('Hinglish spending and discovery clauses can switch to English for a dependent cart edit', async () => {
+  const token = shopper()
+  const response = await say(
+    base,
+    token,
+    'Is hafte kitna kharch hua; masala dosa dikhao phir add the first one',
+  )
+  assert.equal(response.kind, 'preview')
+  assert.equal(response.intent, 'mixed')
+  assert.deepEqual(response.planningTabs, ['Spending'])
+  assert.deepEqual(
+    response.tasks?.map((task) => [task.dependsOn, task.status]),
+    [
+      [undefined, 'results'],
+      [1, 'results'],
+      [2, 'preview'],
+    ],
+  )
+  assert.equal(response.cart?.items.length, 1)
+  const another = shopper()
+  const ambiguous = await say(base, another, 'Find masala dosa फिर ऑर्डर पक्का करो')
+  assert.equal(ambiguous.kind, 'clarify')
+  assert.equal((await data(another, 'cart')).items.length, 0)
+  assert.equal((await data(token, 'orders')).length, 0)
+})
+
+test('recovery inspects a committed keyed plan, allows an authorized pending read correction and never replays the unknown write', async () => {
+  const { authenticate } = await import('../server/auth.ts')
+  const {
+    agentTaskWriteKey,
+    claimAgentRequest,
+    createRequestTasks,
+    interruptAgentRequest,
+    recordRequestTask,
+  } = await import('../server/agent-requests.ts')
+  const { planningChat } = await import('../server/planning-chat.ts')
+  const token = shopper()
+  const { uid, session } = authenticate('Bearer ' + token)
+  const id = crypto.randomUUID()
+  const planning = 'Create a daily meal plan for lunch starting tomorrow under 900'
+  claimAgentRequest(uid, session, id, planning + ' then show scheduled drafts')
+  createRequestTasks(uid, id, [
+    { id: 1, specialist: 'planning-write', text: planning },
+    { id: 2, specialist: 'planning-read', text: 'Show scheduled drafts', dependsOn: 1 },
+    { id: 3, specialist: 'planning-write', text: planning, dependsOn: 2 },
+  ])
+  recordRequestTask(uid, id, 1, 'running')
+  recordRequestTask(uid, id, 3, 'running')
+  const key = agentTaskWriteKey(uid, id, 1)
+  assert.ok(key)
+  assert.equal(planningChat(uid, planning, true, key)?.kind, 'results')
+  interruptAgentRequest(uid, id)
+  const route = 'chat/requests/' + id + '/tasks/2'
+  const patch = (who: string, text: string, revision = 0) =>
+    fetch(base + '/api/' + route, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + who },
+      body: JSON.stringify({ text, revision }),
+    })
+  assert.equal((await patch(shopper(), 'Show my meal plans')).status, 404)
+  assert.equal((await patch(token, 'Add masala dosa')).status, 400)
+  const corrected = await patch(token, 'Mere meal plans dikhao')
+  assert.equal(corrected.status, 200)
+  const details = await corrected.json()
+  assert.deepEqual(
+    details.tasks.map((task: { status: string }) => task.status),
+    ['recovered', 'recovered', 'running'],
+  )
+  assert.deepEqual([details.tasks[1].dependency, details.tasks[1].revision], [1, 1])
+  assert.match(details.tasks[1].outcome.text, /1 saved plans/)
+  assert.equal((await patch(token, 'Show my scheduled drafts')).status, 409)
+  assert.equal((await data(token, 'plans')).length, 1)
+  assert.equal((await data(token, 'orders')).length, 0)
+  assert.ok(!JSON.stringify(details).includes(key))
+})

@@ -71,7 +71,7 @@ export function mountCommerce(app: Express) {
   })
   app.post('/api/orders/:id/reorder', (req, res) => {
     z.strictObject({}).parse(req.body)
-    res.json(reorder(res.locals.uid, z.uuid().parse(req.params.id)))
+    res.json(reorder(res.locals.uid, z.uuid().parse(req.params.id), req.get('Idempotency-Key')))
   })
   app.post('/api/delivery/estimate', (req, res) =>
     res.json(delivery(res.locals.uid, deliveryInput.parse(req.body).dish_id)),

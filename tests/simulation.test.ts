@@ -1,3 +1,10 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { createInterface } from 'node:readline'
+import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as delay } from 'node:timers/promises'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { after, test } from 'node:test'
@@ -269,3 +276,130 @@ test('an operator can cancel their own run and rerun a captured timeout timeline
   )
   assert.equal(data.results[0].receipts, 1)
 })
+
+test(
+  'a restarted process retains a committed restaurant result and recovers an interrupted arm against an empty isolated store',
+  { timeout: 45_000 },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'twiggy-twin-restart-'))
+    const dbPath = join(dir, 'twin.sqlite')
+    const children = new Set<ChildProcess>()
+    const start = async (initialize: boolean) => {
+      const child = spawn(
+        process.execPath,
+        [
+          '-e',
+          `
+      import { once } from 'node:events'
+      import { makeApp } from './server/app.ts'
+      import { seed } from './server/seed.ts'
+      import { recoverUnfinishedSimulation } from './server/simulation.ts'
+      import { evaluation, authenticate } from './server/auth.ts'
+      import { run } from './server/db.ts'
+      seed()
+      let token
+      if (process.env.TEST_INIT === '1') {
+        token = evaluation(${JSON.stringify(shopper)}).token
+        run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + token).uid)
+      }
+      const server = makeApp().listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      console.log(JSON.stringify({ port: server.address().port, token }))
+      void recoverUnfinishedSimulation()
+    `,
+        ],
+        {
+          env: { ...process.env, DB_PATH: dbPath, TEST_INIT: initialize ? '1' : '0' },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      )
+      children.add(child)
+      child.once('exit', () => children.delete(child))
+      const lines = createInterface({ input: child.stdout! })
+      const [{ port, token }] = await Promise.race([
+        once(lines, 'line').then(([line]) => [JSON.parse(line)]),
+        once(child, 'exit').then(() => {
+          throw Error('Simulation test server exited.')
+        }),
+      ])
+      return { child, token: token as string, base: 'http://127.0.0.1:' + port + '/api/' }
+    }
+    let probe: DatabaseSync | undefined
+    try {
+      const first = await start(true)
+      const http = (base: string, path: string, body?: unknown) =>
+        fetch(base + path, {
+          method: body === undefined ? 'GET' : 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + first.token },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        })
+      const { dishes } = await (await http(first.base, 'restaurants/search', { limit: 100 })).json()
+      const restaurants = [
+        ...new Set(dishes.map((dish: { restaurant_id: string }) => dish.restaurant_id)),
+      ].slice(0, 2)
+      assert.equal(restaurants.length, 2)
+      const pending = http(first.base, 'simulation/runs', {
+        scenario: 'duplicate',
+        shopper,
+        restaurants,
+      }).catch(() => null)
+      probe = new DatabaseSync(dbPath, { readOnly: true })
+      const check = probe.prepare(
+        'SELECT job,position,attempts,result FROM simulation_arm_journal ORDER BY position',
+      )
+      let rows = check.all()
+      for (let attempt = 0; attempt < 500; attempt++) {
+        rows = check.all()
+        if (rows.length === 2 && rows[0].result && !rows[1].result) break
+        await delay(25)
+      }
+      assert.ok(
+        rows.length === 2 && rows[0].result && !rows[1].result,
+        JSON.stringify(
+          rows.map(({ position, attempts, result }) => ({
+            position,
+            attempts,
+            committed: !!result,
+          })),
+        ),
+      )
+      const id = String(rows[0].job)
+      const committed = rows[0].result
+      const stopped = once(first.child, 'exit')
+      first.child.kill('SIGKILL')
+      assert.equal((await stopped)[1], 'SIGKILL')
+      assert.equal(await pending, null)
+      const restarted = await start(false)
+      let reports: SimulationReport[] = []
+      for (let attempt = 0; attempt < 200; attempt++) {
+        reports = await (await http(restarted.base, 'simulation/runs')).json()
+        if (reports.length > 0) break
+        await delay(75)
+      }
+      assert.equal(reports.length, 1)
+      assert.equal(reports[0].id, id)
+      assert.deepEqual(
+        reports[0].results.map((arm) => arm.restaurantId),
+        restaurants,
+      )
+      assert.ok(reports[0].results.every((arm) => arm.passed && arm.receipts === 1))
+      const saved = check.all()
+      assert.equal(saved[0].result, committed)
+      assert.equal(saved[0].attempts, 1)
+      assert.equal(saved[1].attempts, 2)
+      assert.equal(probe.prepare('SELECT COUNT(*) n FROM orders').get()!.n, 0)
+      const [journal] = await (await http(restarted.base, 'simulation/jobs')).json()
+      assert.deepEqual([journal.id, journal.status, journal.completedArms], [id, 'complete', 2])
+    } finally {
+      probe?.close()
+      await Promise.all(
+        [...children].map((child) => {
+          const exited = once(child, 'exit')
+          child.kill('SIGKILL')
+          return exited
+        }),
+      )
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
+)

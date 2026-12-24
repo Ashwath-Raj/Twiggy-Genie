@@ -4,6 +4,7 @@ import { promisify } from 'node:util'
 import type { Express } from 'express'
 import { z } from 'zod'
 import { authoredDataset, type BenchFixture } from '../bench/authored.ts'
+import { moduleDataset, type ModuleCase } from '../bench/modules.ts'
 import { indexReport } from '../bench/evaluate.ts'
 import { datasetVersion, buildVersion } from './control-runtime.ts'
 import { samples } from './seed.ts'
@@ -17,7 +18,13 @@ const execute = promisify(execFile)
 type Report = Parameters<typeof indexReport>[0]
 const runnerRevision = () =>
   hash(
-    ['../bench/evaluate.ts', '../bench/replay-worker.ts', '../bench/authored.ts']
+    [
+      '../bench/evaluate.ts',
+      '../bench/replay-worker.ts',
+      '../bench/authored.ts',
+      '../bench/module-runner.ts',
+      '../bench/modules.ts',
+    ]
       .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
       .join('\0'),
   )
@@ -31,12 +38,16 @@ const selection = z.strictObject({
     .refine((ids) => new Set(ids).size === ids.length)
     .optional(),
   authored: authoredDataset.optional(),
+  moduleCases: moduleDataset.optional(),
   profile: profiles,
   minimumPassPercent: z.int().min(1).max(100),
 })
 export type BenchContext = {
   name: string
   fixtures: BenchFixture[]
+  moduleCases?: ModuleCase[]
+  moduleCaseIds?: number[]
+  moduleVersion?: 1
   authoredDataset?: string
   profile: z.infer<typeof profiles>
   minimumPassPercent: number
@@ -89,12 +100,19 @@ async function capturedRun(config: Omit<BenchContext, 'passed'>) {
     worker.child.stdin?.on('error', () => {
       // The child process callback reports early exit, including a closed stdin.
     })
-    worker.child.stdin?.end(JSON.stringify({ fixtures: config.fixtures, profile: config.profile }))
+    worker.child.stdin?.end(
+      JSON.stringify({
+        fixtures: config.fixtures,
+        profile: config.profile,
+        moduleCases: config.moduleCases,
+        moduleCaseIds: config.moduleCaseIds,
+      }),
+    )
     const report = JSON.parse((await worker).stdout) as Report
     if (
       report.build !== config.build ||
       report.dataset !== config.dataset ||
-      report.records.length !== config.fixtures.length
+      report.records.length !== (config.moduleCases?.length ?? config.fixtures.length)
     )
       fail('REPLAY_CONTEXT', 'The worker ran against a different build or catalogue.')
     const passed =
@@ -131,8 +149,8 @@ export function mountBenchReplay(app: Express) {
       .extend({ baseline: profiles.optional() })
       .refine((value) => value.baseline !== value.profile, 'Compare two different configurations.')
       .refine(
-        (value) => Boolean(value.cases) !== Boolean(value.authored),
-        'Choose official fixtures or supply an authored dataset.',
+        (value) => [value.cases, value.authored, value.moduleCases].filter(Boolean).length === 1,
+        'Choose official fixtures, an authored dialogue dataset, or a module suite.',
       )
       .parse(req.body)
     const fixtures: BenchFixture[] = config.authored
@@ -147,7 +165,12 @@ export function mountBenchReplay(app: Express) {
     if (config.cases && fixtures.length !== config.cases.length)
       fail('SCENARIO', 'Choose valid fixture IDs.', 400)
     const inputs = {
-      authoredDataset: config.authored && hash(JSON.stringify(config.authored)),
+      authoredDataset:
+        (config.authored || config.moduleCases) &&
+        hash(JSON.stringify(config.authored ?? config.moduleCases)),
+      moduleCases: config.moduleCases,
+      moduleCaseIds: config.moduleCases?.map((_, index) => 2001 + index),
+      moduleVersion: config.moduleCases ? (1 as const) : undefined,
       name: config.name,
       fixtures,
       profile: config.profile,
@@ -222,9 +245,23 @@ export function mountBenchReplay(app: Express) {
         )
       const fixtures =
         id === undefined ? captured.fixtures : captured.fixtures.filter((entry) => entry.id === id)
-      if (!fixtures.length) fail('SCENARIO', 'Case unavailable in the captured suite.', 404)
+      const moduleCases =
+        captured.moduleCases &&
+        (id === undefined
+          ? captured.moduleCases
+          : captured.moduleCases.filter(
+              (_entry, index) => (captured.moduleCaseIds?.[index] ?? 2001 + index) === id,
+            ))
+      if (!fixtures.length && !moduleCases?.length)
+        fail('SCENARIO', 'Case unavailable in the captured suite.', 404)
       res.json({
-        ...(await capturedRun({ ...captured, fixtures, replayOf: runId })),
+        ...(await capturedRun({
+          ...captured,
+          fixtures,
+          moduleCases,
+          moduleCaseIds: moduleCases && (id === undefined ? captured.moduleCaseIds : [id]),
+          replayOf: runId,
+        })),
         mode: 'captured',
       })
       return

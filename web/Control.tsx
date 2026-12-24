@@ -1,3 +1,4 @@
+import { CatalogueVersions } from './CatalogueVersions'
 import React, { useEffect, useState } from 'react'
 import Memory from './Memory'
 import { Bench } from './panels'
@@ -446,6 +447,43 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
           )}
         </>
       )}
+      {!!data?.requests?.length && (
+        <details>
+          <summary>Recent service requests</summary>
+          <table>
+            <caption>Redacted request and SQLite activity</caption>
+            <thead>
+              <tr>
+                <th scope="col">Service</th>
+                <th scope="col">Result</th>
+                <th scope="col">SQLite operations</th>
+                <th scope="col">Request ID</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.requests.map((request) => (
+                <tr key={request.id}>
+                  <th scope="row">
+                    {request.method} {request.route}
+                  </th>
+                  <td>
+                    HTTP {request.status} · {request.duration} ms
+                  </td>
+                  <td>
+                    {request.reads} reads · {request.writes} writes · {request.transactions}{' '}
+                    transactions · {request.rollbacks} rollbacks
+                  </td>
+                  <td>
+                    <code>{request.id}</code>
+                    {request.workflow ? <small>Workflow {request.workflow}</small> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+      <CatalogueVersions />
     </section>
   )
 }

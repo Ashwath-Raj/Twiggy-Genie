@@ -1,3 +1,4 @@
+import { recentRequestTraces } from './request-traces.ts'
 import type { Express } from 'express'
 import { z } from 'zod'
 import { all, log, one } from './db.ts'
@@ -32,6 +33,7 @@ function overview() {
     build: buildVersion(),
     dataset: datasetVersion(),
     workflows: recentFlows(),
+    requests: recentRequestTraces(),
     policies: policyEvents(),
     profiles: (Object.keys(instruments) as ProfileKey[]).map((id) => ({
       id,

@@ -1,12 +1,17 @@
+import {
+  requireActiveImportedRestaurant,
+  requireImportedDishSale,
+} from './catalogue-publication.ts'
 import { weeklyHours } from './weekly-hours.ts'
-import type { Express } from 'express'
+import type { Express, Request } from 'express'
 import { z } from 'zod'
 import { all, one, run, tx } from './db.ts'
 import { dish, did, restaurant, rid, fail, type Dish, type Restaurant } from './schema.ts'
 import { access, restaurantAccess } from './roles.ts'
 import { manualFulfillment, stock, syncStock } from './inventory.ts'
-import { track, transition, rejectOrder, stages, type Order } from './commerce.ts'
+import { track, transition, rejectOrderInTx, stages, type Order } from './commerce.ts'
 import { getRestaurant, getRestaurantConfig } from './catalogue.ts'
+import { mutationReceipt } from './mutation-receipts.ts'
 import { operatingHours, setHoursPolicy, setWeeklySchedule } from './opening-hours.ts'
 import {
   delayInput,
@@ -106,6 +111,15 @@ export function dashboard(r: string) {
     ),
   }
 }
+function operatorMutation<T>(
+  req: Request,
+  uid: number,
+  scope: string,
+  input: unknown,
+  apply: () => T,
+) {
+  return tx(() => mutationReceipt(uid, 'ops:' + scope, req.get('Idempotency-Key'), input, apply))
+}
 export function mountOperations(app: Express) {
   app.get('/api/access', (_, res) => res.json(access(res.locals.uid)))
   app.use('/api/operations/:rid', (req, res, next) => {
@@ -116,6 +130,7 @@ export function mountOperations(app: Express) {
   app.get(base, (req, res) => res.json(dashboard(req.params.rid)))
   app.patch(base, (req, res) => {
     const r = rid.parse(req.params.rid)
+    requireActiveImportedRestaurant(r)
     const { manual, enforce_hours, simulation, ...changes } = restaurant
       .pick({ name: true, cuisine: true, open_hours: true, is_open: true })
       .extend({
@@ -126,37 +141,54 @@ export function mountOperations(app: Express) {
       })
       .partial()
       .parse(req.body)
-    tx(() => {
-      if (manual !== undefined)
-        run('INSERT OR REPLACE INTO restaurant_fulfillment VALUES(?,?)', r, Number(manual))
-      if (simulation) setRestaurantSimulation(r, simulation)
-      if (enforce_hours !== undefined) setHoursPolicy(r, enforce_hours)
-      const value: Restaurant = { ...getRestaurantConfig(r), ...changes }
-      run('UPDATE restaurants SET body=? WHERE id=?', JSON.stringify(value), r)
-      run('INSERT OR REPLACE INTO restaurant_overrides VALUES(?,?)', r, JSON.stringify(value))
-      audit(
-        res.locals.uid,
-        r,
-        'restaurant updated',
-        JSON.stringify({ ...changes, manual, enforce_hours, simulation }),
-      )
-    })
-    res.json({ ok: true })
+    const saved = operatorMutation(
+      req,
+      res.locals.uid,
+      'restaurant',
+      { r, changes, manual, enforce_hours, simulation },
+      () => {
+        if (manual !== undefined)
+          run('INSERT OR REPLACE INTO restaurant_fulfillment VALUES(?,?)', r, Number(manual))
+        if (simulation) setRestaurantSimulation(r, simulation)
+        if (enforce_hours !== undefined) setHoursPolicy(r, enforce_hours)
+        const value: Restaurant = { ...getRestaurantConfig(r), ...changes }
+        run('UPDATE restaurants SET body=? WHERE id=?', JSON.stringify(value), r)
+        run('INSERT OR REPLACE INTO restaurant_overrides VALUES(?,?)', r, JSON.stringify(value))
+        audit(
+          res.locals.uid,
+          r,
+          'restaurant updated',
+          JSON.stringify({ ...changes, manual, enforce_hours, simulation }),
+        )
+        return { ok: true }
+      },
+    )
+    res.json(saved)
   })
   app.put(base + '/schedule', (req, res) => {
     const { schedule } = z.strictObject({ schedule: weeklyHours.nullable() }).parse(req.body)
     const restaurant = rid.parse(req.params.rid)
-    tx(() => {
-      setWeeklySchedule(restaurant, schedule)
-      audit(res.locals.uid, restaurant, 'service schedule updated', JSON.stringify(schedule))
-    })
-    res.json({ ok: true })
+    const saved = operatorMutation(
+      req,
+      res.locals.uid,
+      'schedule',
+      { restaurant, schedule },
+      () => {
+        setWeeklySchedule(restaurant, schedule)
+        audit(res.locals.uid, restaurant, 'service schedule updated', JSON.stringify(schedule))
+        return { ok: true }
+      },
+    )
+    res.json(saved)
   })
   app.post(base + '/menu', (req, res) => {
     const input = menuFields.parse(req.body),
       r = String(req.params.rid)
-    const id = tx(() => {
-      const n = one<{ n: number }>('SELECT MAX(CAST(substr(id,2) AS INTEGER))+1 n FROM dishes')!.n
+    requireActiveImportedRestaurant(r)
+    const id = operatorMutation(req, res.locals.uid, 'menu:create', { r, input }, () => {
+      const n = one<{ n: number }>(
+        'SELECT COALESCE(MAX(CAST(substr(id,2) AS INTEGER)),0)+1 n FROM dishes',
+      )!.n
       if (n > 9999) fail('CAPACITY', 'Dish identifier range is full.')
       const id = 'D' + String(n).padStart(4, '0')
       const body = JSON.stringify({ ...input, id, restaurant_id: r, rating: 0 })
@@ -180,23 +212,35 @@ export function mountOperations(app: Express) {
   app.patch(base + '/menu/:did', (req, res) => {
     const patch = menuFields.partial().parse(req.body),
       id = String(req.params.did)
-    tx(() => updateMenuDishInTx(res.locals.uid, String(req.params.rid), id, patch))
-    res.json({ ok: true })
+    const r = String(req.params.rid)
+    const saved = operatorMutation(req, res.locals.uid, 'menu:update', { r, id, patch }, () => {
+      updateMenuDishInTx(res.locals.uid, r, id, patch)
+      return { ok: true }
+    })
+    res.json(saved)
   })
   app.put(base + '/menu/:did/stock', (req, res) => {
     const { enabled, units } = availability.parse(req.body),
       id = String(req.params.did)
-    tx(() => {
-      run('INSERT OR REPLACE INTO inventory VALUES(?,?,?)', id, Number(enabled), units)
-      syncStock(id)
-      audit(
-        res.locals.uid,
-        String(req.params.rid),
-        'inventory set',
-        id + ' ' + (enabled ? 'on sale' : 'withdrawn') + ' · ' + (units ?? 'unlimited'),
-      )
-    })
-    res.json({ ok: true })
+    if (enabled) requireImportedDishSale(id)
+    const saved = operatorMutation(
+      req,
+      res.locals.uid,
+      'stock',
+      { r: req.params.rid, id, enabled, units },
+      () => {
+        run('INSERT OR REPLACE INTO inventory VALUES(?,?,?)', id, Number(enabled), units)
+        syncStock(id)
+        audit(
+          res.locals.uid,
+          String(req.params.rid),
+          'inventory set',
+          id + ' ' + (enabled ? 'on sale' : 'withdrawn') + ' · ' + (units ?? 'unlimited'),
+        )
+        return { ok: true }
+      },
+    )
+    res.json(saved)
   })
   const participant = (restaurantId: string, orderId: string) => {
     const row = one<{ uid: number }>(
@@ -211,7 +255,7 @@ export function mountOperations(app: Express) {
     const delay = delayInput.parse(req.body)
     const id = z.uuid().parse(req.params.oid),
       r = rid.parse(req.params.rid)
-    tx(() => {
+    const saved = operatorMutation(req, res.locals.uid, 'order:delay', { r, id, delay }, () => {
       const order = track(participant(r, id), id)
       if (['DELIVERED', 'CANCELLED', 'REJECTED'].includes(order.status))
         fail('STATE', 'This order has finished.')
@@ -222,8 +266,9 @@ export function mountOperations(app: Express) {
         fail('STATE', 'Preparation is complete.')
       setOrderSimulation(id, delay)
       audit(res.locals.uid, r, 'simulated order delays', id + ' ' + JSON.stringify(delay))
+      return { ok: true }
     })
-    res.json({ ok: true })
+    res.json(saved)
   })
   app.post(base + '/orders/:oid', (req, res) => {
     const { stage } = z
@@ -232,19 +277,21 @@ export function mountOperations(app: Express) {
       })
       .parse(req.body)
     const id = z.uuid().parse(req.params.oid),
-      r = rid.parse(req.params.rid),
-      uid = participant(r, id)
-    if (stage === 'REJECTED') {
-      rejectOrder(uid, id)
-      audit(res.locals.uid, r, 'order rejected', id)
-    } else
-      tx(() => {
+      r = rid.parse(req.params.rid)
+    const saved = operatorMutation(req, res.locals.uid, 'order:stage', { r, id, stage }, () => {
+      const uid = participant(r, id)
+      if (stage === 'REJECTED') {
+        rejectOrderInTx(uid, id)
+        audit(res.locals.uid, r, 'order rejected', id)
+      } else {
         const current = track(uid, id)
         if (stages.indexOf(stage) !== stages.indexOf(current.status as (typeof stages)[number]) + 1)
           fail('STATE', 'Refresh the queue and select the next stage.')
         transition(uid, id, current.status, stage)
         audit(res.locals.uid, r, 'order advanced', id + ' ' + stage)
-      })
-    res.json({ ok: true })
+      }
+      return { ok: true }
+    })
+    res.json(saved)
   })
 }

@@ -150,6 +150,10 @@ function App() {
     [item, setItem] = useState<Item>(),
     [menu, setMenu] = useState<Output<'get_menu'>>(),
     [saved, setSaved] = useState<Item[]>([])
+  type RequestProgress = ReturnType<
+    typeof import('../server/agent-requests.ts').agentRequestProgress
+  >
+  const [requestProgress, setRequestProgress] = useState<RequestProgress>()
   const [chat, setChat] = useState(() => !!sessionStorage.getItem(activeChatRequestKey)),
     [turns, setTurns] = useState<Turn[]>([]),
     [stream, setStream] = useState(''),
@@ -364,6 +368,7 @@ function App() {
     const text = input.trim()
     if (!text || pending || !ready || voiceRequest.current) return
     setInterrupted(undefined)
+    setRequestProgress(undefined)
     setRequestStatus('')
     if (request_id) sessionStorage.setItem(activeChatRequestKey, request_id)
     show(null)
@@ -457,30 +462,25 @@ function App() {
       safe(loadCart)
     }
   }
-  async function checkInterruptedRequest() {
+  async function checkInterruptedRequest(resume = false) {
     if (!interrupted) return
     try {
-      const result = await api<{
-        status: string
-        tasks: { id: number; status: string; outcome: { text: string } | null }[]
-      }>('chat/requests/' + interrupted + '/resume-reads', {})
+      const route = 'chat/requests/' + interrupted
+      const result = resume
+        ? await api<RequestProgress>(route + '/resume-reads', {})
+        : await api<RequestProgress>(route)
+      setRequestProgress(result)
       if (result.status === 'done') {
         setTurns(await api<Turn[]>('chat'))
         sessionStorage.removeItem(activeChatRequestKey)
         setInterrupted(undefined)
+        setRequestProgress(undefined)
         setRequestStatus('The request finished. Review the latest chat and cart.')
       } else if (result.status === 'running') {
         setRequestStatus('Genie is still processing this request.')
       } else {
-        sessionStorage.removeItem(activeChatRequestKey)
-        setInterrupted(undefined)
         setRequestStatus(
-          [
-            'Genie stopped before the outcome was saved. Check your cart and orders before starting a new request.',
-            ...result.tasks
-              .filter((task) => task.status === 'recovered' && task.outcome)
-              .map((task) => task.outcome!.text),
-          ].join(' '),
+          'This request was interrupted. Review any unresolved cart or order changes before continuing.',
         )
       }
     } catch (e) {
@@ -1066,10 +1066,67 @@ function App() {
                 </>
               )}
               {interrupted && !pending && (
-                <button type="button" className="outline" onClick={checkInterruptedRequest}>
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => void checkInterruptedRequest()}
+                >
                   Check interrupted request
                 </button>
               )}
+              {interrupted &&
+                requestProgress?.id === interrupted &&
+                requestProgress.status === 'interrupted' &&
+                !pending && (
+                  <section className="stack" aria-label="Interrupted workflow tasks">
+                    <button
+                      type="button"
+                      className="outline"
+                      onClick={() => void checkInterruptedRequest(true)}
+                    >
+                      Recover eligible tasks
+                    </button>
+                    {requestProgress.tasks.map((task) => (
+                      <div key={task.id} className="stack">
+                        <p>
+                          {task.input} · {task.status}
+                        </p>
+                        {task.outcome?.text && <p>{task.outcome.text}</p>}
+                        {task.specialist === 'planning-read' &&
+                          ['pending', 'running', 'skipped'].includes(task.status) && (
+                            <form
+                              key={task.revision}
+                              onSubmit={(event) => {
+                                event.preventDefault()
+                                const text = new FormData(event.currentTarget).get('correction')
+                                void api<RequestProgress>(
+                                  'chat/requests/' + interrupted + '/tasks/' + task.id,
+                                  {
+                                    text,
+                                    revision: task.revision,
+                                  },
+                                  'PATCH',
+                                ).then(setRequestProgress, notify)
+                              }}
+                            >
+                              <label>
+                                Correct planning read {task.id}
+                                <input
+                                  name="correction"
+                                  defaultValue={task.input}
+                                  maxLength={300}
+                                  required
+                                />
+                              </label>
+                              <button type="submit" className="outline">
+                                Save correction
+                              </button>
+                            </form>
+                          )}
+                      </div>
+                    ))}
+                  </section>
+                )}
               {requestStatus && <p role="status">{requestStatus}</p>}
               <div ref={end} />
             </div>

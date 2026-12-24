@@ -14,6 +14,10 @@ Independent labels now cover 24 positive cold-start requests across dietary, bud
 
 Startup recovery now completes pending read-only planning tasks when their recorded dependencies succeeded. The shopper can retry eligible reads from the interrupted-request inspector. Uncertain writes and their dependent tasks remain pending for manual reconciliation. [Agent recovery regression](tests/agent-supervisor.test.ts)
 
+## PR #3 remediation sprint
+
+The [sprint implementation matrix](SPRINT_REMEDIATION.md) gives the updated paths, verification procedures and remaining limits for the integration candidate. The table and runs below also preserve earlier evidence.
+
 ## Coverage by specification section
 
 | Section | Current application and evidence | Remaining |

@@ -1,3 +1,5 @@
+import { captureRequestTrace } from './request-traces.ts'
+import { mountCataloguePublication } from './catalogue-publication.ts'
 import { mountFoodKnowledge } from './food-knowledge-import.ts'
 import { mountCommerce } from './commerce-http.ts'
 import { mountSimulation } from './simulation.ts'
@@ -18,7 +20,11 @@ import { mountVoice } from './voice.ts'
 import { addMemory, clearMemory, editMemory } from './memory.ts'
 import { effective, endOrder } from './policy.ts'
 import { compare } from '../bench/evaluate.ts'
-import { agentRequestProgress, resumeAgentReads } from './agent-requests.ts'
+import {
+  agentRequestProgress,
+  correctAgentPlanningRead,
+  resumeAgentReads,
+} from './agent-requests.ts'
 import { chat, turns, reset } from './agent.ts'
 import express, { type Request, type Response, type NextFunction } from 'express'
 import { rateLimit } from 'express-rate-limit'
@@ -84,7 +90,8 @@ export function makeApp() {
       dataset: one<{ value: string }>("SELECT value FROM meta WHERE key='dataset'")?.value,
     }),
   )
-  app.use(['/api', '/mcp'], limiter(1500))
+  app.use(['/api', '/mcp'], captureRequestTrace, limiter(1500))
+  app.use('/api/bench/suites/run', limiter(20), express.json({ limit: '768kb' }))
   app.use(express.json({ limit: '24kb' }))
   const authLimit = limiter(20)
   app.post('/api/eval/token', limiter(120), (req, res) => res.json(evaluation(req.body)))
@@ -103,6 +110,7 @@ export function makeApp() {
   )
   mountCommerce(app)
   mountFoodKnowledge(app)
+  mountCataloguePublication(app)
   mountSimulation(app)
   mountRecommendations(app)
   mountBenchReplay(app)
@@ -164,6 +172,28 @@ export function makeApp() {
   })
   app.post('/api/chat/requests/:id/resume-reads', limiter(30), (req, res) => {
     res.json(resumeAgentReads(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)))
+  })
+  app.patch('/api/chat/requests/:id/tasks/:task', limiter(30), (req, res) => {
+    const { text, revision } = z
+      .strictObject({
+        text: z.string().trim().min(1).max(300),
+        revision: z.int().min(0),
+      })
+      .parse(req.body)
+    const task = z
+      .string()
+      .regex(/^[1-4]$/)
+      .parse(req.params.task)
+    res.json(
+      correctAgentPlanningRead(
+        res.locals.uid,
+        res.locals.session,
+        z.uuid().parse(req.params.id),
+        Number(task),
+        text,
+        revision,
+      ),
+    )
   })
   app.get('/api/chat', (_, res) => res.json(turns(res.locals.uid)))
   app.delete('/api/chat', (_, res) => {
@@ -239,7 +269,14 @@ export function makeApp() {
   }
   for (const [name, tool] of Object.entries(tools))
     app.post('/api/' + paths[name as keyof typeof tools], async (req, res) =>
-      res.json(await tool.invoke(res.locals.uid, req.body ?? {}, res.locals.session)),
+      res.json(
+        await tool.invoke(
+          res.locals.uid,
+          req.body ?? {},
+          res.locals.session,
+          req.get('Idempotency-Key'),
+        ),
+      ),
     )
   app.get('/api/cart', (_, res) =>
     res.json(tools.view_cart.invoke(res.locals.uid, {}, res.locals.session)),

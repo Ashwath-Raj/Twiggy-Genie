@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { evalProfile, did } from './schema.ts'
+import { evalProfile, did, rid } from './schema.ts'
 import { delayInput } from './simulation-events.ts'
 
 import { timelineKinds, type TimelineEvent, type TimelineKind } from './simulation-timeline.ts'
@@ -52,6 +52,7 @@ export const simulationInput = z
     seed: z.int().min(1).max(2147483647).default(17),
     shopper: evalProfile,
     dish: did.optional(),
+    restaurants: z.array(rid).min(2).max(4).optional(),
     units: z.int().min(2).max(10).default(2),
     delay: delayInput.default({ preparation: 12, delivery: 8 }),
     baseline: z.enum(['classic', 'catalogue']).default('classic'),
@@ -63,6 +64,12 @@ export const simulationInput = z
     {
       message:
         'Use unique event IDs and dependencies that start earlier or have higher priority at the same tick. Event values must match their kind.',
+    },
+  )
+  .refine(
+    (x) => !x.restaurants || (!x.dish && new Set(x.restaurants).size === x.restaurants.length),
+    {
+      message: 'Choose distinct restaurants, or one dish for a single-restaurant run.',
     },
   )
   .refine((x) => x.baseline !== x.candidate, {
@@ -79,6 +86,7 @@ export type SimulationEntry = {
 }
 export type SimulationArm = {
   variant: SimulationConfig['baseline']
+  restaurantId?: string
   dish: { id: string; name: string; restaurant: string; price: number; eta: number }
   passed: boolean
   receipts: number
@@ -97,3 +105,11 @@ export type SimulationReport = {
 }
 
 export type SavedSimulation = { id: string; name: string; inputs: SimulationConfig }
+
+export type SimulationJobStatus = {
+  id: string
+  status: 'pending' | 'running' | 'complete' | 'failed' | 'cancelled'
+  started: number
+  completedArms: number
+  totalArms: number
+}

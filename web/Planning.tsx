@@ -1077,6 +1077,46 @@ function Spending({ run, report, version }: SectionProps) {
                 spending in {s.forecastBacktest.intervalHits} of those periods.
               </small>
             )}
+            {s.calibration && (
+              <details>
+                <summary>Forecast calibration by horizon</summary>
+                <p>
+                  Coverage is measured on closed historical windows. Bias is forecast minus actual
+                  spending.
+                </p>
+                <table>
+                  <caption>Historical spending forecast results</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Horizon</th>
+                      <th scope="col">Scored</th>
+                      <th scope="col">Abstained</th>
+                      <th scope="col">Mean absolute error</th>
+                      <th scope="col">Bias</th>
+                      <th scope="col">Range coverage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {s.calibration.map((row) => (
+                      <tr key={row.days}>
+                        <th scope="row">{row.days} days</th>
+                        <td>{row.scored}</td>
+                        <td>{row.abstentions}</td>
+                        <td>
+                          {row.meanAbsoluteError === null ? '—' : money(row.meanAbsoluteError)}
+                        </td>
+                        <td>{row.meanBias === null ? '—' : money(row.meanBias)}</td>
+                        <td>
+                          {row.observedCoverage === null
+                            ? '—'
+                            : Math.round(row.observedCoverage * 100) + '%'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
+            )}
             <p>
               {money(s.planned.total)} across {s.planned.slots - s.planned.unavailable} upcoming
               meal slots.{' '}

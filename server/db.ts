@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -31,18 +32,38 @@ CREATE TABLE IF NOT EXISTS cases(run TEXT REFERENCES runs,id INTEGER,category TE
 CREATE INDEX IF NOT EXISTS case_filter ON cases(category,passed,failure);
 CREATE VIRTUAL TABLE IF NOT EXISTS case_text USING fts5(run UNINDEXED,id UNINDEXED,content);
 `)
-export const one = <T>(sql: string, ...args: SQLInputValue[]) =>
-  db.prepare(sql).get(...args) as T | undefined
-export const all = <T>(sql: string, ...args: SQLInputValue[]) => db.prepare(sql).all(...args) as T[]
-export const run = (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).run(...args)
+export const requestStorage = new AsyncLocalStorage<{
+  reads: number
+  writes: number
+  transactions: number
+  rollbacks: number
+}>()
+function counted(field: 'reads' | 'writes' | 'transactions' | 'rollbacks') {
+  const stats = requestStorage.getStore()
+  if (stats) stats[field]++
+}
+export const one = <T>(sql: string, ...args: SQLInputValue[]) => {
+  counted('reads')
+  return db.prepare(sql).get(...args) as T | undefined
+}
+export const all = <T>(sql: string, ...args: SQLInputValue[]) => {
+  counted('reads')
+  return db.prepare(sql).all(...args) as T[]
+}
+export const run = (sql: string, ...args: SQLInputValue[]) => {
+  counted('writes')
+  return db.prepare(sql).run(...args)
+}
 export function tx<T>(fn: () => T): T {
   db.exec('BEGIN IMMEDIATE')
+  counted('transactions')
   try {
     const value = fn()
     db.exec('COMMIT')
     return value
   } catch (e) {
     db.exec('ROLLBACK')
+    counted('rollbacks')
     throw e
   }
 }

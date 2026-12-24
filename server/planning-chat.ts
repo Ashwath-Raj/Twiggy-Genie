@@ -15,6 +15,7 @@ export function planningChat(
   uid: number,
   input: string,
   allowWrites = true,
+  writeKey?: string,
 ): PlanningAnswer | null {
   const text = input
     .trim()
@@ -111,13 +112,17 @@ export function planningChat(
         : start === 'tomorrow'
           ? dateInIndia(Date.now() + day)
           : start
-    const p = generatePlan(uid, {
-      name: meal[0].toUpperCase() + meal.slice(1) + ' plan',
-      start: date,
-      days: length === 'daily' ? 1 : 7,
-      meals: [meal[0].toUpperCase() + meal.slice(1)],
-      budget: Number(limit),
-    })
+    const p = generatePlan(
+      uid,
+      {
+        name: meal[0].toUpperCase() + meal.slice(1) + ' plan',
+        start: date,
+        days: length === 'daily' ? 1 : 7,
+        meals: [meal[0].toUpperCase() + meal.slice(1)],
+        budget: Number(limit),
+      },
+      writeKey,
+    )
     return {
       kind: 'results',
       planningTab: 'Meal plans',

@@ -1,4 +1,6 @@
+import { correlateWorkflow } from './request-traces.ts'
 import {
+  agentTaskWriteKey,
   claimAgentRequest,
   createRequestTasks,
   finishAgentRequest,
@@ -109,13 +111,19 @@ export async function chat(req: Request, res: Response) {
     return
   }
   const workflow = new Workflow()
+  correlateWorkflow(workflow.id)
   active.add(uid)
   try {
     res.flushHeaders()
     const loadStart = performance.now()
     const s = state(uid)
     workflow.step('database', 'load-dialogue', performance.now() - loadStart)
-    const makeReply = async (text: string, action_id?: string, mixed = false) => {
+    const makeReply = async (
+      text: string,
+      action_id?: string,
+      mixed = false,
+      writeKey?: string,
+    ) => {
       const policyStart = performance.now()
       const planningOnly =
         !action_id &&
@@ -342,7 +350,7 @@ export async function chat(req: Request, res: Response) {
           !['refuse', 'preview', 'confirm', 'approve_cancel', 'cancel'].includes(intent)
         ) {
           const started = performance.now()
-          const answer = await planningChat(uid, text)
+          const answer = planningChat(uid, text, true, writeKey)
           if (answer) {
             workflow.step('planning', 'resolve-planning-request', performance.now() - started, {
               outcome: answer.kind,
@@ -842,8 +850,11 @@ export async function chat(req: Request, res: Response) {
                     intent: 'skipped',
                   },
                 }
-              } else if (task.specialist === 'planning-read') {
-                const result = planningChat(uid, task.text, false)
+              } else if (task.specialist !== 'conversation') {
+                const write = task.specialist === 'planning-write'
+                const key =
+                  write && request_id ? agentTaskWriteKey(uid, request_id, task.id) : undefined
+                const result = planningChat(uid, task.text, write, key)
                 if (!result) fail('PLAN_CONFLICT', 'Choose a spending or planning view.')
                 value = {
                   reply: { ...result, trace: [], model: 'local', tokens: null, intent: 'planning' },
@@ -909,7 +920,14 @@ export async function chat(req: Request, res: Response) {
       }
       workflow.route('mixed')
     } else {
-      const result = await makeReply(text, action_id)
+      const planWrite = !!request_id && !action_id && planCreationPattern.test(text)
+      if (planWrite) {
+        createRequestTasks(uid, request_id!, [{ id: 1, text, specialist: 'planning-write' }])
+        recordRequestTask(uid, request_id!, 1, 'running')
+      }
+      const writeKey = planWrite ? agentTaskWriteKey(uid, request_id!, 1) : undefined
+      const result = await makeReply(text, action_id, false, writeKey)
+      if (planWrite) recordRequestTask(uid, request_id!, 1, result.reply.kind, result.reply)
       reply = result.reply
       action = result.action
       failure = result.failure

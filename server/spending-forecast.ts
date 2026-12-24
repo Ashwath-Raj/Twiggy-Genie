@@ -79,10 +79,10 @@ export function estimateSpending(input: ForecastInput) {
   }
 }
 
+type BacktestInput = Pick<ForecastInput, 'start' | 'end' | 'today' | 'accountCreated' | 'history'>
+
 /** Score non-overlapping, closed historical windows using values available before each origin. */
-export function backtestSpending(
-  input: Pick<ForecastInput, 'start' | 'end' | 'today' | 'accountCreated' | 'history'>,
-) {
+function scorePeriods(input: BacktestInput) {
   const { start, end, today, accountCreated, history } = input
   const span = end - start
   const interval = Math.ceil(span / week) * week
@@ -106,16 +106,46 @@ export function backtestSpending(
       .filter(({ day }) => day >= first && day < last)
       .reduce((sum, { amount }) => sum + amount, 0)
     samples.push({
-      error: Math.abs(published.point - actual),
+      error: published.point - actual,
+      width: published.upper - published.lower,
       covered: actual >= published.lower && actual <= published.upper,
     })
   }
+  return { periods, samples }
+}
+
+function summarize({ periods, samples }: ReturnType<typeof scorePeriods>) {
   return {
     periods,
     scored: samples.length,
     meanAbsoluteError: samples.length
-      ? Math.round(samples.reduce((sum, sample) => sum + sample.error, 0) / samples.length)
+      ? Math.round(
+          samples.reduce((sum, sample) => sum + Math.abs(sample.error), 0) / samples.length,
+        )
       : null,
     intervalHits: samples.filter(({ covered }) => covered).length,
   }
+}
+
+export function backtestSpending(input: BacktestInput) {
+  return summarize(scorePeriods(input))
+}
+
+export function spendingCalibration(input: Omit<BacktestInput, 'end'>) {
+  return [1, 7, 28].map((days) => {
+    const scores = scorePeriods({ ...input, end: input.start + days * spendDay })
+    const base = summarize(scores)
+    const mean = (value: 'error' | 'width') =>
+      base.scored
+        ? Math.round(scores.samples.reduce((sum, sample) => sum + sample[value], 0) / base.scored)
+        : null
+    return {
+      days,
+      ...base,
+      abstentions: base.periods - base.scored,
+      meanBias: mean('error'),
+      meanIntervalWidth: mean('width'),
+      observedCoverage: base.scored ? base.intervalHits / base.scored : null,
+    }
+  })
 }

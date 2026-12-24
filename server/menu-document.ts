@@ -49,7 +49,8 @@ async function rasterize(document: Buffer) {
     const options = {
       timeout: 12_000,
       maxBuffer: 128 * 1024,
-      env: { PATH: process.env.PATH, LC_ALL: 'C' },
+      // PDF.js uses embedded and bundled fonts. Do not consult a home directory or host fonts.
+      env: { PATH: process.env.PATH, LC_ALL: 'C', DISABLE_SYSTEM_FONTS_LOAD: '1' },
     }
     const renderer = fileURLToPath(new URL('./menu-render.ts', import.meta.url))
     const { stdout } = await execute(

@@ -197,3 +197,68 @@ test('authored datasets assert real receipt state, replay identical inputs, and 
   assert.equal(replay.body.context.authoredDataset, context.authoredDataset)
   assert.equal((await json('runs/' + replay.body.id, customer)).status, 404)
 })
+
+test('a captured cross-module case shares synthetic profile state and replays in the existing journal', async () => {
+  const checks = [
+    {
+      fixture: { module: 'memory', kind: 'dish', value: 'Mysore Masala Dosa' },
+      expect: [{ path: ['facts', 0, 'value'], equals: 'Mysore Masala Dosa' }],
+    },
+    {
+      fixture: { module: 'retrieval', filters: { query: 'Mysore Masala Dosa', limit: 1 } },
+      expect: [{ path: ['dishes', 0, 'veg_type'], equals: 'veg' }],
+    },
+    {
+      fixture: { module: 'spending', period: 'week', date: '2026-01-05' },
+      expect: [{ path: ['orders'], equals: 0 }],
+    },
+    {
+      fixture: { module: 'commerce', restaurant: 'R001', dish: 'D0001' },
+      expect: [{ path: ['cart', 'total'], equals: 0 }],
+    },
+    {
+      fixture: { module: 'mcp', restaurant: 'R001', dish: 'D0001' },
+      expect: [{ path: ['ok'], equals: true }],
+    },
+  ]
+  const moduleCases = [
+    { name: 'Cross-module shopper', profile, steps: checks },
+    { name: 'Isolated replay', profile, steps: [checks[2]] },
+  ]
+  const input = {
+    name: 'Module journal',
+    profile: 'catalogue',
+    baseline: 'classic',
+    minimumPassPercent: 100,
+    moduleCases,
+  }
+  const before = one<{ n: number }>('SELECT COUNT(*) n FROM memory_facts')!.n
+  const launched = await json('bench/suites/run', operator, input)
+  assert.equal(launched.status, 201, JSON.stringify(launched.body))
+  assert.ok(launched.body.context.passed)
+  assert.equal(launched.body.context.moduleVersion, 1)
+  const cases = await json('runs/' + launched.body.id, operator)
+  assert.equal(cases.status, 200)
+  const row = one<{ record: string }>(
+    'SELECT record FROM cases WHERE run=? AND id=2001',
+    launched.body.id,
+  )!
+  assert.deepEqual(
+    JSON.parse(row.record).observations.map((step: { status: string }) => step.status),
+    Array(5).fill('passed'),
+  )
+  assert.equal((await json('runs/' + launched.body.id, customer)).status, 404)
+  const replay = await json('bench/replay', operator, { runId: launched.body.id, id: 2002 })
+  assert.equal(replay.status, 200)
+  assert.ok(one('SELECT 1 FROM cases WHERE run=? AND id=2002', replay.body.id))
+  assert.equal(
+    (
+      await json(
+        'bench/comparison/' + launched.body.id + '?baseline=' + launched.body.baseline,
+        operator,
+      )
+    ).body.paired,
+    2,
+  )
+  assert.equal(one<{ n: number }>('SELECT COUNT(*) n FROM memory_facts')!.n, before)
+})

@@ -1,5 +1,5 @@
 import { mutationReceipt } from './mutation-receipts.ts'
-import { backtestSpending, estimateSpending } from './spending-forecast.ts'
+import { backtestSpending, estimateSpending, spendingCalibration } from './spending-forecast.ts'
 import { acknowledgeReminder, reminderInbox } from './reminder-inbox.ts'
 import { rememberEpisode } from './episodes.ts'
 import { checkStock, stock } from './inventory.ts'
@@ -288,6 +288,16 @@ export function generatePlan(uid: number, body: unknown, key?: string) {
     return created
   })
   return describe(uid, plan)
+}
+export function planWriteReceipt(uid: number, key: string) {
+  const row = one<{ id: string; body: string }>(
+    `SELECT p.id,p.body FROM plan_requests r JOIN meal_plans p ON p.id=r.plan AND p.uid=r.uid
+      WHERE r.uid=? AND r.digest=? AND r.expires>?`,
+    uid,
+    hash(cartRequestKey.parse(key)),
+    Date.now(),
+  )
+  return row ? { id: row.id, name: (JSON.parse(row.body) as Plan).name } : null
 }
 const slotIndex = z
   .int()
@@ -687,6 +697,12 @@ export function spending(
       accountCreated: created,
       history: historical,
     }),
+    calibration: spendingCalibration({
+      start,
+      today,
+      accountCreated: created,
+      history: historical,
+    }),
     planned: { total: planned, slots: futureSlots.length, unavailable: blockedPlans },
     scenario: {
       extra,
@@ -723,33 +739,54 @@ export function mountPlanning(app: Express) {
     res.json(generatePlan(res.locals.uid, req.body, req.get('Idempotency-Key'))),
   )
   app.delete('/api/plans/:id', (req, res) => {
-    getPlan(res.locals.uid, req.params.id)
-    run('DELETE FROM meal_plans WHERE uid=? AND id=?', res.locals.uid, req.params.id)
-    res.json({ ok: true })
-  })
-  app.post('/api/plans/:id/reuse', (req, res) =>
+    const uid = res.locals.uid
+    const id = z.uuid().parse(req.params.id)
     res.json(
-      tx(() => {
-        const { start } = z.strictObject({ start: dateField }).parse(req.body)
-        const p = getPlan(res.locals.uid, req.params.id),
-          shift = dateStart(start) - dateStart(p.start)
-        const copy = {
-          ...p,
-          id: randomUUID(),
-          start,
-          slots: p.slots.map((s) => ({ ...s, date: localDate(dateStart(s.date) + shift) })),
-        }
-        const priced = describe(res.locals.uid, copy)
-        if (priced.total > copy.budget || priced.slots.some((s) => s.blocked))
-          fail(
-            'STALE',
-            'The plan no longer meets its budget, dietary or availability limits. Review its meals first.',
-          )
-        save(res.locals.uid, copy)
-        return priced
-      }),
-    ),
-  )
+      tx(() =>
+        mutationReceipt(uid, 'plan:delete', req.get('Idempotency-Key'), { id }, () => {
+          getPlan(uid, id)
+          run('DELETE FROM meal_plans WHERE uid=? AND id=?', uid, id)
+          return { ok: true }
+        }),
+      ),
+    )
+  })
+  app.post('/api/plans/:id/reuse', (req, res) => {
+    const uid = res.locals.uid
+    const { start } = z.strictObject({ start: dateField }).parse(req.body)
+    const source = z.uuid().parse(req.params.id)
+    const result = tx(() => {
+      const { id } = mutationReceipt(
+        uid,
+        'plan:reuse',
+        req.get('Idempotency-Key'),
+        { source, start },
+        () => {
+          const original = getPlan(uid, source)
+          const shift = dateStart(start) - dateStart(original.start)
+          const copy = {
+            ...original,
+            id: randomUUID(),
+            start,
+            slots: original.slots.map((slot) => ({
+              ...slot,
+              date: localDate(dateStart(slot.date) + shift),
+            })),
+          }
+          const priced = describe(uid, copy)
+          if (priced.total > copy.budget || priced.slots.some((slot) => slot.blocked))
+            fail(
+              'STALE',
+              'The plan no longer meets its budget, dietary or availability limits. Review its meals first.',
+            )
+          save(uid, copy)
+          return { id: copy.id }
+        },
+      )
+      return describe(uid, getPlan(uid, id))
+    })
+    res.json(result)
+  })
   app.get('/api/plans/:id/options/:index', (req, res) =>
     res.json(
       options(
@@ -759,46 +796,60 @@ export function mountPlanning(app: Express) {
       ),
     ),
   )
-  app.post('/api/plans/:id/substitute', (req, res) =>
+  app.post('/api/plans/:id/substitute', (req, res) => {
+    const uid = res.locals.uid
+    const id = z.uuid().parse(req.params.id)
+    const { index, dish_id } = z.strictObject({ index: slotIndex, dish_id: did }).parse(req.body)
     res.json(
       tx(() => {
-        const uid = res.locals.uid,
-          { index, dish_id } = z.strictObject({ index: slotIndex, dish_id: did }).parse(req.body)
-        const p = getPlan(uid, req.params.id),
-          { slot, limits, count, max } = substitutionLimits(uid, p, index),
-          d = item(dish_id, limits)
-        validatePlanned(d, limits, p, slot)
-        if (d.price > max) fail('BUDGET', 'That substitution exceeds the plan budget.')
-        if ((count.get(familyName(d.name)) ?? 0) >= (p.constraints?.maxRepeats ?? Infinity))
-          fail('VARIETY', 'That meal would exceed the repeat limit.')
-        slot.dish_id = dish_id
-        const priced = describe(uid, p)
-        if (priced.total > p.budget) fail('BUDGET', 'That substitution exceeds the plan budget.')
-        save(uid, p)
-        rememberEpisode(uid, 'meal substituted', p.id, d.name)
-        return priced
-      }),
-    ),
-  )
-  app.post('/api/plans/:id/prepare', (req, res) =>
-    res.json(
-      tx(() => {
-        const { index } = z.strictObject({ index: slotIndex }).parse(req.body),
-          uid = res.locals.uid,
-          p = getPlan(uid, req.params.id)
-        const priced = describe(uid, p)
-        if (priced.total > p.budget)
-          fail('BUDGET', 'Prices changed. Review the plan budget before preparing a meal.')
-        const slot = slotAt(p, index)
-        validatePlanned(item(slot.dish_id, effective(uid)), effective(uid), p, slot)
-        return stageLines(
+        mutationReceipt(
           uid,
-          [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }],
-          planRestrictions(p.constraints),
+          'plan:substitute',
+          req.get('Idempotency-Key'),
+          { id, index, dish_id },
+          () => {
+            const p = getPlan(uid, id)
+            const { slot, limits, count, max } = substitutionLimits(uid, p, index)
+            const d = item(dish_id, limits)
+            validatePlanned(d, limits, p, slot)
+            if (d.price > max) fail('BUDGET', 'That substitution exceeds the plan budget.')
+            if ((count.get(familyName(d.name)) ?? 0) >= (p.constraints?.maxRepeats ?? Infinity))
+              fail('VARIETY', 'That meal would exceed the repeat limit.')
+            slot.dish_id = dish_id
+            if (describe(uid, p).total > p.budget)
+              fail('BUDGET', 'That substitution exceeds the plan budget.')
+            save(uid, p)
+            rememberEpisode(uid, 'meal substituted', p.id, d.name)
+            return { id }
+          },
         )
+        return describe(uid, getPlan(uid, id))
       }),
-    ),
-  )
+    )
+  })
+  app.post('/api/plans/:id/prepare', (req, res) => {
+    const { index } = z.strictObject({ index: slotIndex }).parse(req.body)
+    const uid = res.locals.uid
+    const id = z.uuid().parse(req.params.id)
+    res.json(
+      tx(() => {
+        mutationReceipt(uid, 'plan:prepare', req.get('Idempotency-Key'), { id, index }, () => {
+          const p = getPlan(uid, id)
+          if (describe(uid, p).total > p.budget)
+            fail('BUDGET', 'Prices changed. Review the plan budget before preparing a meal.')
+          const slot = slotAt(p, index)
+          validatePlanned(item(slot.dish_id, effective(uid)), effective(uid), p, slot)
+          stageLines(
+            uid,
+            [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }],
+            planRestrictions(p.constraints),
+          )
+          return { id }
+        })
+        return cart(uid)
+      }),
+    )
+  })
   app.get('/api/reminders', (_, res) =>
     res.json({
       settings: preferences(res.locals.uid),
@@ -858,16 +909,29 @@ export function mountPlanning(app: Express) {
         target: z.int().min(1).max(1000000).nullable(),
       })
       .parse(req.body)
-    if (target === null)
-      run('DELETE FROM spending_targets WHERE uid=? AND period=?', res.locals.uid, period)
-    else
-      run(
-        'INSERT INTO spending_targets VALUES(?,?,?) ON CONFLICT(uid,period) DO UPDATE SET amount=excluded.amount',
-        res.locals.uid,
-        period,
-        target,
-      )
-    res.json({ period, target })
+    const uid = res.locals.uid
+    res.json(
+      tx(() =>
+        mutationReceipt(
+          uid,
+          'spending:target',
+          req.get('Idempotency-Key'),
+          { period, target },
+          () => {
+            if (target === null)
+              run('DELETE FROM spending_targets WHERE uid=? AND period=?', uid, period)
+            else
+              run(
+                'INSERT INTO spending_targets VALUES(?,?,?) ON CONFLICT(uid,period) DO UPDATE SET amount=excluded.amount',
+                uid,
+                period,
+                target,
+              )
+            return { period, target }
+          },
+        ),
+      ),
+    )
   })
   app.get('/api/spending', (req, res) => {
     const { period, date, extra } = z
@@ -894,6 +958,6 @@ export function mountPlanning(app: Express) {
   )
   app.post('/api/shared-groups/:id/discard', (req, res) => {
     z.strictObject({ clear_cart: z.literal(true) }).parse(req.body)
-    res.json(discardStaged(res.locals.uid, req.params.id))
+    res.json(discardStaged(res.locals.uid, req.params.id, req.get('Idempotency-Key')))
   })
 }

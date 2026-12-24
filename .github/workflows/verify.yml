@@ -26,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -70,9 +71,11 @@ jobs:
     timeout-minutes: 40
     env:
       BASE_URL: http://127.0.0.1:3000
+      BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -80,12 +83,12 @@ jobs:
       - name: Build and execute the unit and integration suites
         run: |
           mkdir -p verification
-          docker build --build-arg BUILD_REVISION="$GITHUB_SHA" --progress=plain -t "twiggy:$GITHUB_SHA" . 2>&1 | tee verification/container-build.log
+          docker build --build-arg BUILD_REVISION="$BUILD_SHA" --progress=plain -t "twiggy:$BUILD_SHA" . 2>&1 | tee verification/container-build.log
           grep -E 'ℹ pass [1-9][0-9]+' verification/container-build.log
       - name: Scan and record the exact production image
         id: image_scan
         run: |
-          image="twiggy:$GITHUB_SHA"
+          image="twiggy:$BUILD_SHA"
           bash scripts/ci/install-tools.sh "$RUNNER_TEMP/twiggy-tools" image
           scanner="$RUNNER_TEMP/twiggy-tools/trivy"
           cache="$RUNNER_TEMP/twiggy-trivy-cache"
@@ -99,7 +102,7 @@ jobs:
           jq '{imageId:.Metadata.ImageID, releaseFindings:([.Results[].Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length), fixableFindings:([.Results[].Vulnerabilities[]? | select((.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") | length > 0))] | length)}'             verification/container-vulnerabilities.json > verification/release-security.json
           jq -r '"release_findings=\(.releaseFindings)", "fixable_findings=\(.fixableFindings)"' verification/release-security.json >> "$GITHUB_OUTPUT"
       - name: Start image with persistent storage
-        run: bash scripts/ci/container.sh "twiggy:$GITHUB_SHA" start | tee verification/startup.log
+        run: bash scripts/ci/container.sh "twiggy:$BUILD_SHA" start | tee verification/startup.log
       - name: Run Chromium and keyboard accessibility workflows
         run: |
           python3 -m venv "$RUNNER_TEMP/browser"
@@ -127,7 +130,7 @@ jobs:
           MCP_INSPECTOR="$RUNNER_TEMP/qa/node_modules/.bin/mcp-inspector" python3 tests/inspector_contract.py | tee verification/inspector.log
           grep -F 'PASS all 21 tools and persisted receipt isolation' verification/inspector.log
       - name: Verify graceful stops, restart and replacement with the same data
-        run: bash scripts/ci/container.sh "twiggy:$GITHUB_SHA" restart | tee verification/restart.log
+        run: bash scripts/ci/container.sh "twiggy:$BUILD_SHA" restart | tee verification/restart.log
       - name: Record and verify real ordering and ranking evaluations
         run: |
           node tests/independent-ranking.mjs | tee verification/retrieval.log
@@ -138,12 +141,12 @@ jobs:
           docker exec twiggy-ci node bench/run.ts | tee verification/official.log
           docker exec -i twiggy-ci node --input-type=module < scripts/ci/official-evidence.mjs > verification/official.json
       - name: Build and reload the local package
-        run: bash scripts/ci/release.sh "twiggy:$GITHUB_SHA" "$GITHUB_SHA" | tee verification/release-smoke.log
+        run: bash scripts/ci/release.sh "twiggy:$BUILD_SHA" "$BUILD_SHA" | tee verification/release-smoke.log
       - name: Upload the verified clean-install candidate
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.release) }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: twiggy-local-candidate-${{ github.sha }}
+          name: twiggy-local-candidate-${{ env.BUILD_SHA }}
           path: release/
           compression-level: 0
           retention-days: 14

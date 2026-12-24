@@ -1,7 +1,8 @@
-import { all, db, hash, one, run, tx } from './db.ts'
+import { all, db, hash, one, random, run, tx } from './db.ts'
 import { fail } from './schema.ts'
 import { planningChat } from './planning-chat.ts'
-import type { AgentTask } from './agent-supervisor.ts'
+import { correctedPlanningRead, type AgentTask } from './agent-supervisor.ts'
+import { planWriteReceipt } from './planning.ts'
 import type { Reply } from './agent.ts'
 
 const lifetime = 24 * 60 * 60 * 1000
@@ -31,6 +32,17 @@ db.exec(`
     outcome TEXT,
     PRIMARY KEY(uid,request_id,id),
     FOREIGN KEY(uid,request_id) REFERENCES agent_requests(uid,id) ON DELETE CASCADE
+  );
+  CREATE TABLE IF NOT EXISTS agent_task_write_keys(
+    uid INTEGER NOT NULL, request_id TEXT NOT NULL, task INTEGER NOT NULL, key TEXT NOT NULL,
+    PRIMARY KEY(uid,request_id,task),
+    FOREIGN KEY(uid,request_id,task) REFERENCES agent_request_tasks(uid,request_id,id) ON DELETE CASCADE
+  );
+  CREATE TABLE IF NOT EXISTS agent_task_revisions(
+    uid INTEGER NOT NULL, request_id TEXT NOT NULL, task INTEGER NOT NULL, revision INTEGER NOT NULL,
+    previous TEXT NOT NULL, replacement TEXT NOT NULL, changed INTEGER NOT NULL,
+    PRIMARY KEY(uid,request_id,task,revision),
+    FOREIGN KEY(uid,request_id,task) REFERENCES agent_request_tasks(uid,request_id,id) ON DELETE CASCADE
   );
 `)
 type RequestRow = {
@@ -84,7 +96,7 @@ export function claimAgentRequest(
 
 export function createRequestTasks(uid: number, id: string, tasks: AgentTask[]) {
   tx(() => {
-    for (const task of tasks)
+    for (const task of tasks) {
       run(
         'INSERT INTO agent_request_tasks(uid,request_id,id,specialist,input,dependency) VALUES(?,?,?,?,?,?)',
         uid,
@@ -94,7 +106,19 @@ export function createRequestTasks(uid: number, id: string, tasks: AgentTask[]) 
         task.text,
         task.dependsOn ?? null,
       )
+      if (task.specialist === 'planning-write')
+        run('INSERT INTO agent_task_write_keys VALUES(?,?,?,?)', uid, id, task.id, random())
+    }
   })
+}
+
+export function agentTaskWriteKey(uid: number, id: string, task: number) {
+  return one<{ key: string }>(
+    'SELECT key FROM agent_task_write_keys WHERE uid=? AND request_id=? AND task=?',
+    uid,
+    id,
+    task,
+  )?.key
 }
 
 export function recordRequestTask(
@@ -160,12 +184,39 @@ export function recoverInterruptedAgentRequests() {
        JOIN sessions s ON s.hash=a.session AND s.uid=a.uid AND s.expires>?
        WHERE a.status='interrupted' AND EXISTS (
          SELECT 1 FROM agent_request_tasks t WHERE t.uid=a.uid AND t.request_id=a.id
-         AND t.specialist='planning-read' AND t.status IN ('pending','running')
+         AND t.specialist IN ('planning-read','planning-write') AND t.status IN ('pending','running')
        ) ORDER BY a.created DESC LIMIT 50`,
       Date.now(),
     )
-    for (const request of requests) resumePlanningReadsInTx(request.uid, request.id)
+    for (const request of requests) reconcileTasksInTx(request.uid, request.id)
   })
+}
+
+function reconcileTasksInTx(uid: number, id: string) {
+  const writes = all<{ task: number; key: string }>(
+    `SELECT k.task,k.key FROM agent_task_write_keys k JOIN agent_request_tasks t
+      ON t.uid=k.uid AND t.request_id=k.request_id AND t.id=k.task
+      WHERE k.uid=? AND k.request_id=? AND t.status='running'`,
+    uid,
+    id,
+  )
+  for (const entry of writes) {
+    const receipt = planWriteReceipt(uid, entry.key)
+    if (receipt)
+      recordRequestTask(uid, id, entry.task, 'recovered', {
+        kind: 'results',
+        text:
+          'The meal plan “' +
+          receipt.name +
+          '” was saved before the connection was interrupted. Open Meal plans to review it.',
+        planningTab: 'Meal plans',
+        intent: 'planning-recovery',
+        model: 'local',
+        tokens: null,
+        trace: [],
+      })
+  }
+  resumePlanningReadsInTx(uid, id)
 }
 
 function resumePlanningReadsInTx(uid: number, id: string) {
@@ -211,7 +262,7 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
   return tx(() => {
     const before = agentRequestProgress(uid, session, id)
     if (before.status !== 'interrupted') return before
-    resumePlanningReadsInTx(uid, id)
+    reconcileTasksInTx(uid, id)
     return agentRequestProgress(uid, session, id)
   })
 }
@@ -223,10 +274,66 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
     id,
   )
   if (!row) fail('NOT_FOUND', 'Request unavailable.', 404)
-  const tasks = all<{ id: number; status: string; outcome: string | null }>(
-    'SELECT id,specialist,input,dependency,status,outcome FROM agent_request_tasks WHERE uid=? AND request_id=? ORDER BY id',
+  const tasks = all<{
+    id: number
+    specialist: AgentTask['specialist']
+    input: string
+    status: string
+    outcome: string | null
+    revision: number
+  }>(
+    `SELECT t.id,t.specialist,t.input,t.dependency,t.status,t.outcome,
+       (SELECT COUNT(*) FROM agent_task_revisions r WHERE r.uid=t.uid AND r.request_id=t.request_id AND r.task=t.id) revision
+       FROM agent_request_tasks t WHERE t.uid=? AND t.request_id=? ORDER BY t.id`,
     uid,
     id,
   ).map((task) => ({ ...task, outcome: task.outcome && JSON.parse(task.outcome) }))
   return { id, input: row.input, status: row.status, tasks }
+}
+
+export function correctAgentPlanningRead(
+  uid: number,
+  session: string,
+  id: string,
+  taskId: number,
+  text: string,
+  revision: number,
+) {
+  const input = correctedPlanningRead(text)
+  if (!input)
+    fail(
+      'INVALID_CORRECTION',
+      'Choose a single planning or spending read. No write will be retried.',
+      400,
+    )
+  return tx(() => {
+    const progress = agentRequestProgress(uid, session, id)
+    const task = progress.tasks.find(({ id }) => id === taskId)
+    if (
+      progress.status !== 'interrupted' ||
+      task?.specialist !== 'planning-read' ||
+      !['pending', 'running', 'skipped'].includes(task.status) ||
+      task.revision !== revision
+    )
+      fail('STALE_TASK', 'Only an unfinished planning read can be edited.')
+    run(
+      'INSERT INTO agent_task_revisions VALUES(?,?,?,?,?,?,?)',
+      uid,
+      id,
+      taskId,
+      revision + 1,
+      task.input,
+      input,
+      Date.now(),
+    )
+    run(
+      "UPDATE agent_request_tasks SET input=?,status='pending',outcome=NULL WHERE uid=? AND request_id=? AND id=?",
+      input,
+      uid,
+      id,
+      taskId,
+    )
+    reconcileTasksInTx(uid, id)
+    return agentRequestProgress(uid, session, id)
+  })
 }

@@ -4,6 +4,7 @@ import { deliverDueReminders } from './reminder-inbox.ts'
 import { closeBenchArchive, configureBenchArchive } from '../bench/archive.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { indexReport } from '../bench/evaluate.ts'
+import { recoverUnfinishedSimulation } from './simulation.ts'
 import { seed } from './seed.ts'
 import { makeApp } from './app.ts'
 import { pruneEpisodes } from './episodes.ts'
@@ -15,6 +16,7 @@ import { configureCatalogueIndex, foodIndex } from './retrieval-index.ts'
 import { log, run, db } from './db.ts'
 seed()
 recoverInterruptedAgentRequests()
+void recoverUnfinishedSimulation()
 const sqlitePath = process.env.DB_PATH || 'var/twiggy.sqlite'
 configureBenchArchive(sqlitePath)
 configureCatalogueIndex(sqlitePath)

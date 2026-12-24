@@ -1,3 +1,4 @@
+import { mutationReceipt } from './mutation-receipts.ts'
 import type { Express } from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -257,24 +258,40 @@ export function mountMenuDrafts(app: Express) {
       .strictObject({ rows: z.array(entry).min(1).max(100), revision: z.int().nonnegative() })
       .parse(req.body)
     const uid = res.locals.uid
-    const current = draft(uid, id)
-    const linked = rows.flatMap((row) => (row.sourceIndex === undefined ? [] : [row.sourceIndex]))
-    if (
-      linked.some((index) => !current.original.entries[index]) ||
-      new Set(linked).size !== linked.length
-    )
-      fail('MENU_SOURCE', 'Review rows must reference distinct entries from this scan.', 400)
-    if (
-      !run(
-        'UPDATE menu_drafts SET review=?,reviewed_at=?,revision=revision+1 WHERE id=? AND uid=? AND revision=?',
-        JSON.stringify(rows),
-        Date.now(),
-        id,
+    tx(() =>
+      mutationReceipt(
         uid,
-        revision,
-      ).changes
+        'menu-draft:review',
+        req.get('Idempotency-Key'),
+        { id, rows, revision },
+        () => {
+          const current = draft(uid, id)
+          const linked = rows.flatMap((row) =>
+            row.sourceIndex === undefined ? [] : [row.sourceIndex],
+          )
+          if (
+            linked.some((index) => !current.original.entries[index]) ||
+            new Set(linked).size !== linked.length
+          )
+            fail('MENU_SOURCE', 'Review rows must reference distinct entries from this scan.', 400)
+          if (
+            !run(
+              'UPDATE menu_drafts SET review=?,reviewed_at=?,revision=revision+1 WHERE id=? AND uid=? AND revision=?',
+              JSON.stringify(rows),
+              Date.now(),
+              id,
+              uid,
+              revision,
+            ).changes
+          )
+            fail(
+              'STALE_MENU_DRAFT',
+              'This menu draft changed. Reload it before submitting a review.',
+            )
+          return { id }
+        },
+      ),
     )
-      fail('STALE_MENU_DRAFT', 'This menu draft changed. Reload it before submitting a review.')
     res.json(draft(uid, id))
   })
   app.post(route + '/:id/publish-prices', (req, res) => {
@@ -292,61 +309,72 @@ export function mountMenuDrafts(app: Express) {
       })
       .parse(req.body)
     restaurantAccess(uid, restaurant)
-    tx(() => {
-      const current = draft(uid, id)
-      if (!current.review || current.revision !== revision)
-        fail('STALE_MENU_DRAFT', 'Save and review the current transcription before publishing.')
-      if (one('SELECT 1 FROM menu_review_publications WHERE id=? AND revision=?', id, revision))
-        fail('PUBLISHED', 'This transcription revision has already been published.')
-      if (
-        new Set(rows.map((row) => row.index)).size !== rows.length ||
-        new Set(rows.map((row) => row.dish)).size !== rows.length
-      )
-        fail('MENU_MAP', 'Select each reviewed row and catalogue dish once.', 400)
-      for (const mapping of rows) {
-        const review = current.review[mapping.index]
-        if (
-          !review ||
-          review.currency !== 'INR' ||
-          review.price === null ||
-          !Number.isInteger(review.price) ||
-          review.price < 1
-        )
-          fail('MENU_PRICE', 'Publish only reviewed whole-rupee INR prices.', 400)
-        const target = one<{ body: string }>(
-          'SELECT body FROM dishes WHERE id=? AND rid=?',
-          mapping.dish,
-          restaurant,
-        )
-        if (!target) fail('NOT_FOUND', 'Dish not found.', 404)
-        const name = (JSON.parse(target.body) as Dish).name
-        if (
-          ![name, familyName(name)].some(
-            (value) => normalizeTerms(value) === normalizeTerms(review.name),
+    const applied = tx(() =>
+      mutationReceipt(
+        uid,
+        'menu-draft:publish',
+        req.get('Idempotency-Key'),
+        { id, restaurant, revision, rows },
+        () => {
+          const current = draft(uid, id)
+          if (!current.review || current.revision !== revision)
+            fail('STALE_MENU_DRAFT', 'Save and review the current transcription before publishing.')
+          if (one('SELECT 1 FROM menu_review_publications WHERE id=? AND revision=?', id, revision))
+            fail('PUBLISHED', 'This transcription revision has already been published.')
+          if (
+            new Set(rows.map((row) => row.index)).size !== rows.length ||
+            new Set(rows.map((row) => row.dish)).size !== rows.length
           )
-        )
-          fail('MENU_MAP', 'Match each reviewed name to the same dish or dish family.', 400)
-        updateMenuDishInTx(
-          uid,
-          restaurant,
-          mapping.dish,
-          { price: review.price },
-          id + ' revision ' + revision,
-        )
-      }
-      run('INSERT INTO menu_review_publications VALUES(?,?)', id, revision)
-    })
-    res.json({ ok: true, updated: rows.length })
+            fail('MENU_MAP', 'Select each reviewed row and catalogue dish once.', 400)
+          for (const mapping of rows) {
+            const review = current.review[mapping.index]
+            if (
+              !review ||
+              review.currency !== 'INR' ||
+              review.price === null ||
+              !Number.isInteger(review.price) ||
+              review.price < 1
+            )
+              fail('MENU_PRICE', 'Publish only reviewed whole-rupee INR prices.', 400)
+            const target = one<{ body: string }>(
+              'SELECT body FROM dishes WHERE id=? AND rid=?',
+              mapping.dish,
+              restaurant,
+            )
+            if (!target) fail('NOT_FOUND', 'Dish not found.', 404)
+            const name = (JSON.parse(target.body) as Dish).name
+            if (
+              ![name, familyName(name)].some(
+                (value) => normalizeTerms(value) === normalizeTerms(review.name),
+              )
+            )
+              fail('MENU_MAP', 'Match each reviewed name to the same dish or dish family.', 400)
+            updateMenuDishInTx(
+              uid,
+              restaurant,
+              mapping.dish,
+              { price: review.price },
+              id + ' revision ' + revision,
+            )
+          }
+          run('INSERT INTO menu_review_publications VALUES(?,?)', id, revision)
+          return { ok: true, updated: rows.length }
+        },
+      ),
+    )
+    res.json(applied)
   })
   app.delete(route + '/:id', (req, res) => {
-    if (
-      !run(
-        'DELETE FROM menu_drafts WHERE id=? AND uid=?',
-        z.uuid().parse(req.params.id),
-        res.locals.uid,
-      ).changes
+    const id = z.uuid().parse(req.params.id)
+    const uid = res.locals.uid
+    res.json(
+      tx(() =>
+        mutationReceipt(uid, 'menu-draft:delete', req.get('Idempotency-Key'), { id }, () => {
+          if (!run('DELETE FROM menu_drafts WHERE id=? AND uid=?', id, uid).changes)
+            fail('NOT_FOUND', 'Menu draft unavailable.', 404)
+          return { ok: true }
+        }),
+      ),
     )
-      fail('NOT_FOUND', 'Menu draft unavailable.', 404)
-    res.json({ ok: true })
   })
 }

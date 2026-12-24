@@ -5,7 +5,7 @@ import type { Express } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { all, db, log, one, run } from './db.ts'
 import { buildVersion, datasetVersion } from './control-runtime.ts'
-import { requireOperator } from './roles.ts'
+import { isPlatformOperator, requireOperator } from './roles.ts'
 import { fail } from './schema.ts'
 import {
   simulationInput,
@@ -14,6 +14,19 @@ import {
   type SimulationReport,
   type SavedSimulation,
 } from './simulation-contract.ts'
+
+import {
+  checkpointSimulationArm,
+  createSimulationJob,
+  listSimulationJobs,
+  nextSimulationAttempt,
+  publishSimulationReport,
+  simulationAttemptLimit,
+  simulationUnits,
+  startSimulationJob,
+  stopSimulationJob,
+  unfinishedSimulation,
+} from './simulation-journal.ts'
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS simulation_runs (
@@ -30,52 +43,110 @@ db.exec(`
 
 `)
 
-let active: { uid: number; controller: AbortController } | undefined
-function execute(input: SimulationConfig, signal: AbortSignal) {
-  return new Promise<SimulationArm[]>((resolve, reject) => {
-    // The child gets an in-memory DB and explicitly selected variables. Provider and user credentials stay in the parent.
-    const worker = new Worker(new URL('./simulation-worker.ts', import.meta.url), {
-      workerData: input,
-      env: {
-        DB_PATH: ':memory:',
-        STEP_MS: '30000',
-        QUIET: '1',
-        ...(process.env.DISCOVERY_MODELS && { DISCOVERY_MODELS: process.env.DISCOVERY_MODELS }),
-      },
-    })
-    const cancel = () => {
-      void worker.terminate()
-      reject(Error('CANCELLED'))
-    }
-    signal.addEventListener('abort', cancel, { once: true })
-    const timeout = setTimeout(() => {
-      void worker.terminate()
-      reject(Error('Simulation timed out.'))
-    }, 45_000)
-    worker.once(
-      'message',
-      (message: { results?: SimulationArm[]; error?: 'NO_FIXTURE' | 'FAILED' }) => {
-        clearTimeout(timeout)
-        void worker.terminate()
-        if (message.results) resolve(message.results)
-        else if (message.error === 'NO_FIXTURE') reject(new Error('NO_FIXTURE'))
-        else reject(new Error('Simulation could not complete.'))
-      },
-    )
-    worker.once('error', () => {
-      clearTimeout(timeout)
-      reject(new Error('Simulation could not complete.'))
-    })
-    worker.once('exit', () => {
-      signal.removeEventListener('abort', cancel)
-      clearTimeout(timeout)
-      reject(new Error('Simulation stopped.'))
-    })
+type Job = NonNullable<ReturnType<typeof unfinishedSimulation>>
+type Unit = ReturnType<typeof simulationUnits>[number]
+let active: { id: string; uid: number; controller: AbortController } | undefined
+class WorkerInterrupted extends Error {}
+async function execute(inputs: SimulationConfig, unit: Unit, signal: AbortSignal) {
+  signal.throwIfAborted()
+  // Only isolated synthetic state enters the worker. Production rows and credentials stay in the parent.
+  const worker = new Worker(new URL('./simulation-worker.ts', import.meta.url), {
+    workerData: { inputs, ...unit },
+    env: {
+      DB_PATH: ':memory:',
+      STEP_MS: '30000',
+      QUIET: '1',
+      ...(process.env.DISCOVERY_MODELS && { DISCOVERY_MODELS: process.env.DISCOVERY_MODELS }),
+    },
   })
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  let cancel: (() => void) | undefined
+  try {
+    return await new Promise<SimulationArm>((resolve, reject) => {
+      cancel = () => reject(Error('CANCELLED'))
+      timeout = setTimeout(() => reject(new WorkerInterrupted('Simulation timed out.')), 45_000)
+      signal.addEventListener('abort', cancel, { once: true })
+      worker.once(
+        'message',
+        (message: { result?: SimulationArm; error?: 'NO_FIXTURE' | 'FAILED' }) => {
+          if (message.result) resolve(message.result)
+          else reject(Error(message.error ?? 'FAILED'))
+        },
+      )
+      worker.once('error', () => reject(new WorkerInterrupted('Simulation worker failed.')))
+      worker.once('exit', () => reject(new WorkerInterrupted('Simulation worker stopped.')))
+    })
+  } finally {
+    if (cancel) signal.removeEventListener('abort', cancel)
+    clearTimeout(timeout)
+    await worker.terminate()
+  }
+}
+
+async function runJob(job: Job) {
+  if (active) fail('BUSY', 'Another scenario is running.')
+  const context = JSON.parse(job.context) as Pick<SimulationReport, 'inputs' | 'build' | 'dataset'>
+  if (
+    context.build !== buildVersion() ||
+    context.dataset !== datasetVersion() ||
+    !isPlatformOperator(job.uid)
+  ) {
+    stopSimulationJob(job.id, 'failed')
+    fail('REPLAY_CONTEXT', 'The build, catalogue or operator authorization changed.')
+  }
+  if (!startSimulationJob(job.id)) throw Error('CANCELLED')
+  const controller = new AbortController()
+  active = { id: job.id, uid: job.uid, controller }
+  try {
+    const results: SimulationArm[] = []
+    for (const [position, unit] of simulationUnits(context.inputs).entries()) {
+      for (;;) {
+        const checkpoint = nextSimulationAttempt(job.id, position)
+        if (checkpoint.result) {
+          results.push(checkpoint.result)
+          break
+        }
+        try {
+          const result = await execute(context.inputs, unit, controller.signal)
+          checkpointSimulationArm(job.id, position, result)
+          results.push(result)
+          break
+        } catch (error) {
+          if (
+            !(error instanceof WorkerInterrupted) ||
+            checkpoint.attempts >= simulationAttemptLimit
+          )
+            throw error
+          log('simulation_worker_retry', { id: job.id, position, attempt: checkpoint.attempts })
+        }
+      }
+    }
+    return publishSimulationReport(job, results)
+  } catch (error) {
+    stopSimulationJob(job.id, controller.signal.aborted ? 'cancelled' : 'failed')
+    throw error
+  } finally {
+    active = undefined
+  }
+}
+
+// Shutdown leaves unfinished work in the journal. Startup resumes only an unchanged build and dataset.
+export async function recoverUnfinishedSimulation() {
+  const job = unfinishedSimulation()
+  if (!job) return
+  try {
+    await runJob(job)
+  } catch (error) {
+    log('simulation_recovery_failed', {
+      id: job.id,
+      type: error instanceof Error ? error.name : 'unknown',
+    })
+  }
 }
 
 export function mountSimulation(app: Express) {
   app.use('/api/simulation', requireOperator)
+  app.get('/api/simulation/jobs', (_req, res) => res.json(listSimulationJobs(res.locals.uid)))
   app.get('/api/simulation/runs', (_req, res) => {
     const rows = all<{ report: string }>(
       'SELECT report FROM simulation_runs WHERE uid=? ORDER BY started DESC,rowid DESC LIMIT 12',
@@ -129,6 +200,7 @@ export function mountSimulation(app: Express) {
   app.delete('/api/simulation/active', (_req, res) => {
     if (!active || active.uid !== res.locals.uid)
       fail('NOT_FOUND', 'No active run for this operator.', 404)
+    stopSimulationJob(active.id, 'cancelled')
     active.controller.abort()
     res.json({ ok: true })
   })
@@ -167,33 +239,9 @@ export function mountSimulation(app: Express) {
         replayOf = original.id
       } else inputs = simulationInput.parse(req.body)
       if (active) fail('BUSY', 'Another scenario is running.')
-      const controller = new AbortController()
-      active = { uid, controller }
-      const started = Date.now()
+      const job = createSimulationJob(uid, { inputs, build, dataset, replayOf })
       try {
-        const results = await execute(inputs, controller.signal)
-        const report: SimulationReport = {
-          id: randomUUID(),
-          started,
-          build,
-          dataset,
-          replayOf,
-          inputs,
-          results,
-        }
-        run(
-          'INSERT INTO simulation_runs VALUES(?,?,?,?)',
-          report.id,
-          res.locals.uid,
-          started,
-          JSON.stringify(report),
-        )
-        run(
-          'DELETE FROM simulation_runs WHERE uid=? AND id NOT IN (SELECT id FROM simulation_runs WHERE uid=? ORDER BY started DESC,rowid DESC LIMIT 12)',
-          res.locals.uid,
-          res.locals.uid,
-        )
-        res.status(201).json(report)
+        res.status(201).json(await runJob(job))
       } catch (e) {
         if (e instanceof Error && e.message === 'CANCELLED')
           fail('CANCELLED', 'The operator cancelled the scenario.')
@@ -205,8 +253,6 @@ export function mountSimulation(app: Express) {
           )
         log('simulation_fault', { type: e instanceof Error ? e.name : 'unknown' })
         fail('SIMULATION', 'The scenario stopped. Try running it again.', 503)
-      } finally {
-        active = undefined
       }
     },
   )

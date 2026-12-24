@@ -4,6 +4,7 @@ import { TimelineEditor } from './SimulationTimeline'
 import type {
   SavedSimulation,
   SimulationConfig,
+  SimulationJobStatus,
   SimulationReport,
 } from '../server/simulation-contract.ts'
 import { simulationCases } from '../server/simulation-cases.ts'
@@ -24,6 +25,7 @@ const variants = {
 export default function Simulation() {
   const [input, setInput] = useState(defaultInput),
     [runs, setRuns] = useState<SimulationReport[]>([]),
+    [jobs, setJobs] = useState<SimulationJobStatus[]>([]),
     [run, setRun] = useState<SimulationReport>(),
     [saved, setSaved] = useState<SavedSimulation[]>([]),
     [name, setName] = useState(''),
@@ -47,10 +49,36 @@ export default function Simulation() {
         if (active) setNotice(error.message)
       },
     )
+    const inspect = () => {
+      api<SimulationJobStatus[]>('simulation/jobs').then(
+        (data) => {
+          if (active) setJobs(data)
+        },
+        () => {},
+      )
+    }
+    inspect()
+    const poll = setInterval(inspect, 3000)
+    return () => {
+      active = false
+      clearInterval(poll)
+    }
+  }, [])
+  const latest = jobs[0]
+  const completedJob = latest?.status === 'complete' ? latest.id : undefined
+  useEffect(() => {
+    if (!completedJob) return
+    let active = true
+    api<SimulationReport[]>('simulation/runs').then(
+      (data) => {
+        if (active) setRuns(data)
+      },
+      () => {},
+    )
     return () => {
       active = false
     }
-  }, [])
+  }, [completedJob])
   async function execute(config: SimulationConfig, replay?: string) {
     setBusy(true)
     setNotice('')
@@ -237,7 +265,24 @@ export default function Simulation() {
                 value={input.dish ?? ''}
                 placeholder="D0001"
                 pattern="D[0-9]{4}"
-                onChange={(e) => setInput({ ...input, dish: e.target.value || undefined })}
+                onChange={(e) =>
+                  setInput({ ...input, dish: e.target.value || undefined, restaurants: undefined })
+                }
+              />
+            </label>
+            <label>
+              Restaurant IDs for a shared scenario timeline (optional)
+              <input
+                value={input.restaurants?.join(',') ?? ''}
+                placeholder="R001,R002"
+                pattern="R[0-9]{3}(,R[0-9]{3}){1,3}"
+                onChange={(e) =>
+                  setInput({
+                    ...input,
+                    dish: undefined,
+                    restaurants: e.target.value ? e.target.value.split(',') : undefined,
+                  })
+                }
               />
             </label>
             <label>
@@ -380,6 +425,12 @@ export default function Simulation() {
           </ul>
         </details>
       )}
+      {latest && latest.status !== 'complete' && (
+        <p role="status">
+          Latest scenario {latest.status} · {latest.completedArms} of {latest.totalArms} scenario
+          results saved
+        </p>
+      )}
       {notice && <p role="alert">{notice}</p>}
       {run && (
         <article className="stack" aria-live="polite">
@@ -393,7 +444,7 @@ export default function Simulation() {
             {run.build.startsWith('source-') ? run.build.slice(7, 19) : run.build.slice(0, 12)}
           </small>
           {run.results.map((a) => (
-            <details key={a.variant} className="order" open>
+            <details key={a.variant + ':' + a.dish.id} className="order" open>
               <summary>
                 {variants[a.variant]} · {a.passed ? 'Expected outcome' : 'Unexpected outcome'} ·{' '}
                 {a.receipts} {a.receipts === 1 ? 'receipt' : 'receipts'}

@@ -457,13 +457,16 @@ export function verifyGroupCheckout(uid: number, c: Cart) {
   }
 }
 // Discarding explicitly clears the staged personal cart. This also recovers from profile-driven reconciliation.
-export function discardStaged(uid: number, id: string) {
+export function discardStaged(uid: number, id: string, key?: string) {
   return tx(() => {
     const g = access(uid, id, true)
-    if (g.state !== 'staged') fail('STATE', 'This group has no staged cart.')
-    run('DELETE FROM cart WHERE uid=?', uid)
-    changed(uid)
-    run("UPDATE shared_groups SET state='open' WHERE id=?", id)
+    mutationReceipt(uid, 'group:discard', key, { id }, () => {
+      if (g.state !== 'staged') fail('STATE', 'This group has no staged cart.')
+      run('DELETE FROM cart WHERE uid=?', uid)
+      changed(uid)
+      run("UPDATE shared_groups SET state='open' WHERE id=?", id)
+      return { id }
+    })
     return sharedGroup(uid, id)
   })
 }
