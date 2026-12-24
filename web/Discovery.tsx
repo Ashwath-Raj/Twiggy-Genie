@@ -8,7 +8,10 @@ type Hit = {
   family: string
   dish: Item
   score: number
-  evidence?: { kind: 'vision_reference'; similarity: number } | { kind: 'ocr_name'; line: string }
+  evidence?:
+    | { kind: 'vision_reference'; similarity: number }
+    | { kind: 'ocr_name'; line: string }
+    | { kind: 'reviewed_ingredient' }
   signals?: {
     lexicalRank: number | null
     semanticRank: number | null
@@ -37,7 +40,14 @@ const ocrChoices: Record<MenuLanguage, string> = {
 }
 type Graph = {
   family: string
-  edges: { from: string; relation: string; to: string; source: string; sourceUrl?: string }[]
+  edges: {
+    from: string
+    relation: string
+    to: string
+    source: string
+    sourceUrl?: string
+    provenance?: { issuer: string; published: string; retrieved: string; kind: string }
+  }[]
   ingredientEvidence: string
   dietaryDefinitions: Record<string, string>
 }
@@ -239,6 +249,9 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
                   Fused rank signal {hit.signals.fusion.toFixed(3)}
                 </small>
               )}
+              {hit.evidence?.kind === 'reviewed_ingredient' && (
+                <small>Match from reviewed recipe evidence</small>
+              )}
               {hit.evidence?.kind === 'ocr_name' && (
                 <small>Menu text match · {hit.evidence.line}</small>
               )}
@@ -265,6 +278,14 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
                             edge.source
                           )}
                           )
+                          {edge.provenance && (
+                            <>
+                              {' '}
+                              · {edge.provenance.issuer} · published {edge.provenance.published} ·
+                              retrieved {edge.provenance.retrieved}
+                              {edge.provenance.kind === 'synthetic' ? ' · synthetic' : ''}
+                            </>
+                          )}
                         </small>
                       </li>
                     ))}

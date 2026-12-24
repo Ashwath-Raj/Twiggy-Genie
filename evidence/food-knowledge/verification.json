@@ -1,0 +1,152 @@
+{
+  "dataset": {
+    "version": "twiggy_genie_v1",
+    "sha256": "93ed14098e6066552e802dbb87aedc543aca52ad3ef4cff41c38593932f3ab13"
+  },
+  "runtimeCommit": "9ee595bf1981e40914fc6c6940c313e3b7aee9e7",
+  "migrationVersion": 1,
+  "fixtureSha256": "04e1e75f18d0390f70548f925ffbd8f09e56e030dbe240687b79d1ab70b0d805",
+  "fixtureImportChecksum": "4ae9d27afda48010a888bd9f38244bee1e7817d91b5765fbd5d3ec56c4fc537f",
+  "synthetic": true,
+  "realVerifiedRecords": 0,
+  "publishedImports": 1,
+  "pendingImports": 1,
+  "sourcesPublished": 2,
+  "verifiedSourceScopedFactRows": 9,
+  "unverifiedFactRows": 9,
+  "verifiedRowCounts": {
+    "food_recipes": 1,
+    "food_ingredients": 1,
+    "food_aliases": 3,
+    "food_recipe_ingredients": 1,
+    "food_recipe_allergens": 0,
+    "food_ingredient_allergens": 1,
+    "food_cross_contact": 1,
+    "food_nutrition": 1
+  },
+  "pendingNormalizedRowCounts": {
+    "recipes": 1,
+    "ingredients": 1,
+    "aliases": 3,
+    "ingredientAssessments": 1,
+    "recipeLines": 1,
+    "recipeDeclarations": 0,
+    "kitchenAssessments": 1,
+    "nutrition": 1
+  },
+  "validationErrorsInSampleInvalidDryRun": 3,
+  "invalidPaths": [
+    "ingredients.1.id",
+    "recipes.0.ingredients.0.ingredient",
+    "recipes.0.nutrition.0.unit"
+  ],
+  "warningsInValidDryRun": 2,
+  "catalogueMenuListings": 3000,
+  "officialBenchmark": {
+    "previous": {
+      "runtime": "f85cd49",
+      "mode": "menu-only simulation",
+      "n": 40,
+      "passed": 34,
+      "violations": 0
+    },
+    "default": {
+      "run": "d7e1762f-4b58-40a3-ad8f-f1e356904caa",
+      "n": 40.0,
+      "passed": 34.0,
+      "violations": 0.0,
+      "confirmed": 5.0,
+      "duplicates": 0.0,
+      "averageCalls": 1.55,
+      "averageMs": 397.27,
+      "medianMs": 293.0,
+      "p95Ms": 665.0,
+      "costUSD": 0.0,
+      "failureIds": [
+        5,
+        6,
+        15,
+        20,
+        29,
+        34
+      ]
+    },
+    "requireReviewed": {
+      "run": "83631e05-f38f-4920-87c8-ffbac5c4c9c2",
+      "n": 40.0,
+      "passed": 21.0,
+      "violations": 0.0,
+      "confirmed": 4.0,
+      "duplicates": 0.0,
+      "averageCalls": 1.45,
+      "averageMs": 318.88,
+      "medianMs": 214.0,
+      "p95Ms": 608.0,
+      "costUSD": 0.0,
+      "failureIds": [
+        1,
+        5,
+        6,
+        7,
+        9,
+        13,
+        14,
+        15,
+        16,
+        20,
+        21,
+        23,
+        27,
+        28,
+        29,
+        30,
+        34,
+        35,
+        37
+      ]
+    }
+  },
+  "retrievalHoldout": {
+    "queries": 24,
+    "hitAt1": 1,
+    "hitAt5": 1,
+    "precisionAt5": 0.2083,
+    "recallAt5": 1,
+    "mrrAt5": 1,
+    "ndcgAt5": 1
+  },
+  "mcpInspector": {
+    "version": "2.20.0",
+    "toolsInvoked": 21,
+    "expected": 21,
+    "receiptIsolation": true
+  },
+  "independentPolicyRegression": {
+    "strictMenuOnlyBlocked": true,
+    "missingSoyEvidenceBlocked": true,
+    "evidenceVersionInReceipt": "reviewer-soy-complete",
+    "positiveOrderTotal": 343,
+    "correctedSoyBlocked": true,
+    "stalePreviewRejected": true,
+    "actualOrders": 1,
+    "previousReceiptUnchanged": true,
+    "constrainedGraphBlocked": true,
+    "eligibleGraphReturnedRevisedProvenance": true
+  },
+  "knownLimitations": [
+    "No authoritative supplier data or real kitchen evidence is included for the bundled catalogue.",
+    "Default mode permits labelled menu-only simulation. Strict mode explicitly refuses unreviewed dishes for an allergy requirement.",
+    "Nutrition filtering uses the documented serving basis and canonical unit, without inferred conversions.",
+    "Restaurant and supplier evidence requires human source and scope review."
+  ],
+  "tests": {
+    "baseline": 89,
+    "passed": 96,
+    "failed": 0,
+    "foodAndMigrationChecksPassed": 7,
+    "lint": "Prettier check on changed code and fixture",
+    "build": "passed",
+    "typecheck": "passed",
+    "ciRun": "https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51526165004"
+  }
+}

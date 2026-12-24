@@ -1,5 +1,7 @@
 # Local product verification
 
+For the reviewed food-data workflow and test fixture, see [food knowledge and review](FOOD_KNOWLEDGE.md). Use a disposable database for synthetic imports.
+
 The [full specification audit](FEATURE_COVERAGE.md) is the current feature and gap report. The local storefront is at [127.0.0.1:3000](http://127.0.0.1:3000). Choose **Tools** for discovery, memory, planning, spending, and operator workflows.
 
 ## Reproduce the checks

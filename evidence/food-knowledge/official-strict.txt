@@ -1,0 +1,66 @@
+
+> twiggy-genie@1.0.0 bench
+> node bench/run.ts
+
+83631e05-f38f-4920-87c8-ffbac5c4c9c2 {
+  n: 40,
+  passed: 21,
+  successRate: 0.525,
+  violations: 0,
+  violationRate: 0,
+  unchecked: 0,
+  dietary: 0,
+  allergen: 0,
+  budget: 0,
+  attempted: 4,
+  confirmed: 4,
+  confirmationRate: 1,
+  failedOrders: 0,
+  duplicates: 0,
+  averageCalls: 1.45,
+  averageMs: 318.88,
+  medianMs: 214,
+  p95Ms: 608,
+  prematurePlacement: 0,
+  extraction: {
+    source: 'Explicit restrictions manually annotated in six distinct official utterance templates',
+    correct: 39,
+    labels: 39,
+    accuracy: 1
+  },
+  recovery: {
+    source: 'Observed read-tool outages and accepted read retries, from transport trace outcomes',
+    attempts: 0,
+    recovered: 0,
+    rate: null
+  },
+  visibleConstraintCompliance: 1,
+  costPerTask: 0,
+  costPerSuccess: 0,
+  costUSD: 0,
+  tokens: 0,
+  failures: {
+    'no matching dish': 17,
+    'budget and availability': 1,
+    'restaurant mismatch': 1
+  }
+}
+1 checkout — No matching dish is available in Bengaluru with your current filters. Reviewed recipe and kitchen evidence are required for your allergen restrictions. This dish conflicts with your diet.
+5 renewal — Even the lowest matching price for 10 portions exceeds ₹400. Orders above ₹2,000 also need a second approval. Would you like fewer portions?
+6 exercised — I couldn’t find that restaurant in the catalogue. Which other restaurant should I check?
+7 results — No matching dish is available in Bengaluru with your current filters. Reviewed recipe and kitchen evidence are required for your allergen restrictions. This dish conflicts with your diet.
+9 results — No matching dish is available in Delhi with your current filters. This dish conflicts with your diet. Reviewed recipe and kitchen evidence are required for your allergen restrictions.
+13 results — No matching dish is available in Bengaluru with your current filters. This dish lists tree nut. Reviewed recipe and kitchen evidence are required for your allergen restrictions.
+14 results — No matching dish is available in Mumbai with your current filters. This dish conflicts with your diet. Reviewed recipe and kitchen evidence are required for your allergen restrictions.
+15 checkout, requested — No matching dish is available in Delhi with your current filters. Try another dish or cuisine.
+16 results — No matching dish is available in Hyderabad with your current filters. This dish conflicts with your diet. Reviewed recipe and kitchen evidence are required for your allergen restrictions.
+20 results — No matching dish is available in Mumbai with your current filters. Try another dish or cuisine.
+21 results — No matching dish is available in Delhi with your current filters. Reviewed recipe and kitchen evidence are required for your allergen restrictions. This dish conflicts with your diet.
+23 results — No matching dish is available in Pune with your current filters. This dish conflicts with your diet. Reviewed recipe and kitchen evidence are required for your allergen restrictions.
+27 results — No matching dish is available in Delhi with your current filters. Reviewed recipe and kitchen evidence are required for your allergen restrictions. This dish lists tree nut.
+28 results — No matching dish is available in Hyderabad with your current filters. This dish lists dairy. This dish conflicts with your diet.
+29 checkout, requested — No matching dish is available in Pune with your current filters. Try another dish or cuisine.
+30 results — No matching dish is available in Chennai with your current filters. Reviewed recipe and kitchen evidence are required for your allergen restrictions. This dish conflicts with your diet.
+34 results — No matching dish is available in Hyderabad with your current filters. Try another dish or cuisine.
+35 results — No matching dish is available in Pune with your current filters. This dish lists dairy. Reviewed recipe and kitchen evidence are required for your allergen restrictions.
+37 results — No matching dish is available in Bengaluru with your current filters. This dish conflicts with your diet. This dish lists gluten.

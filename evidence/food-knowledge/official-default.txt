@@ -1,0 +1,53 @@
+
+> twiggy-genie@1.0.0 bench
+> node bench/run.ts
+
+d7e1762f-4b58-40a3-ad8f-f1e356904caa {
+  n: 40,
+  passed: 34,
+  successRate: 0.85,
+  violations: 0,
+  violationRate: 0,
+  unchecked: 0,
+  dietary: 0,
+  allergen: 0,
+  budget: 0,
+  attempted: 5,
+  confirmed: 5,
+  confirmationRate: 1,
+  failedOrders: 0,
+  duplicates: 0,
+  averageCalls: 1.55,
+  averageMs: 397.27,
+  medianMs: 293,
+  p95Ms: 665,
+  prematurePlacement: 0,
+  extraction: {
+    source: 'Explicit restrictions manually annotated in six distinct official utterance templates',
+    correct: 39,
+    labels: 39,
+    accuracy: 1
+  },
+  recovery: {
+    source: 'Observed read-tool outages and accepted read retries, from transport trace outcomes',
+    attempts: 0,
+    recovered: 0,
+    rate: null
+  },
+  visibleConstraintCompliance: 1,
+  costPerTask: 0,
+  costPerSuccess: 0,
+  costUSD: 0,
+  tokens: 0,
+  failures: {
+    'budget and availability': 1,
+    'restaurant mismatch': 1,
+    'no matching dish': 4
+  }
+}
+5 renewal — Even the lowest matching price for 10 portions exceeds ₹400. Orders above ₹2,000 also need a second approval. Would you like fewer portions?
+6 exercised — I couldn’t find that restaurant in the catalogue. Which other restaurant should I check?
+15 checkout, requested — No matching dish is available in Delhi with your current filters. Try another dish or cuisine.
+20 results — No matching dish is available in Mumbai with your current filters. Try another dish or cuisine.
+29 checkout, requested — No matching dish is available in Pune with your current filters. Try another dish or cuisine.
+34 results — No matching dish is available in Hyderabad with your current filters. Try another dish or cuisine.

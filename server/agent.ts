@@ -736,8 +736,17 @@ export async function chat(req: Request, res: Response) {
               : 'I couldn’t finish that step. Check your cart before retrying.',
         }
       }
+      const legacyEvidence =
+        effective(uid).allergens.length &&
+        (output.dishes?.some((d) => d.foodEvidence?.state === 'menu_only') ||
+          output.cart?.items.some((d) => d.foodEvidence?.state === 'menu_only'))
       const reply: Reply = {
         ...output,
+        text:
+          output.text +
+          (legacyEvidence
+            ? ' Menu declarations only. Ingredients and kitchen cross-contact are unverified.'
+            : ''),
         trace: traces,
         model: plan.model,
         tokens: plan.tokens,
@@ -749,10 +758,7 @@ export async function chat(req: Request, res: Response) {
       workflow.step('database', 'save-dialogue', performance.now() - persistStart)
       workflow.finish(output.kind, failure)
       if (req.get('X-Genie-Evaluation') === '1')
-        send(
-          'evaluation',
-          evaluationEvidence(workflow.id, plan, input.restrictions, p),
-        )
+        send('evaluation', evaluationEvidence(workflow.id, plan, input.restrictions, p))
       for (const delta of reply.text.match(/\S+\s*/g) ?? []) {
         send('delta', delta)
         await new Promise((resolve) => setTimeout(resolve, 8))

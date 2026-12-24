@@ -1,5 +1,7 @@
 # Twiggy Genie release implementation ledger
 
+The [food-knowledge checkpoint](FOOD_KNOWLEDGE.md) implements versioned ingestion, two-operator review, provenance and shared eligibility policy. The tested runtime is `9ee595b`. Its [verification evidence](evidence/food-knowledge/README.md) includes the 96-test suite, strict-mode benchmark and independent review. Real source coverage remains open.
+
 **24 December 2026 checkpoint.** Work started on clean `main` at `29e8b55`. Its last runtime build, `d1eb31c`, passed [Docker CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51366505760). The prior broad safety approval is tied to `ab93275`. The runtime at this checkpoint is `f85cd49`. Overall status is **implementation in progress, release blocked**.
 
 ## Implemented in this checkpoint
@@ -54,7 +56,7 @@ A local forced process exit after a committed cart edit preserved the cart, key 
 
 | Workstream | Remaining engineering |
 | --- | --- |
-| A, R · Food knowledge and import | Implement versioned source-attributed ingredient, recipe, cross-contact and nutrition intake with row errors and atomic publish. Integrate it with exclusions, search, nutrition-aware planning and checkout. The official dataset lacks authoritative recipe and kitchen cross-contact sources. |
+| A, R · Food knowledge and import | Versioned food evidence, review and atomic publish are implemented. Real dish-level coverage needs authorized supplier and restaurant documents. A general external catalogue import and nutrition-constrained plan optimization remain separate work. |
 | B, C · Menu and image discovery | Build reviewable layout-aware structured menu extraction with evidence and held-out tests in all seven configured OCR languages. Broaden visual indexing and evaluation with licensed images and calibrated abstention. |
 | D · Index recovery qualification | The disk-open fallback preserves service availability. Additional fault coverage is needed for controlled termination during disk writes and database corruption after a successful open. Recovery from an unusable sidecar currently requires the documented operator rebuild for disk persistence. |
 | E · Voice | Add chunked audio sessions, explicit language detection and VAD, model capability handling, partial transcripts where supported, and representative model and hardware verification. |

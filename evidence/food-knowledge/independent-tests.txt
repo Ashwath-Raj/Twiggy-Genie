@@ -1,0 +1,15 @@
+✔ validation accumulates duplicate, provenance, allergen, reference and nutrition errors without publishing (61.251376ms)
+✔ review requires independent authority, preserves unverified data, and rolls publication back on database errors (70.835109ms)
+✔ reviewed ingredient aliases, graph and nutrition are source-bound and legacy declarations are still separate (2721.761076ms)
+✔ a reviewed correction invalidates previews, substitutions and reorder across the shared commerce policy (113.071327ms)
+✔ participant checkout, planning and recommendations honor incomplete and possible kitchen evidence (99.511668ms)
+✔ OCR and photo candidates cannot restore a dish excluded by corrected food evidence (3629.398654ms)
+✔ food migration is repeatable on a legacy SQLite file and rolls back partial DDL (1240.37855ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 13935.064222

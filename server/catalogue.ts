@@ -1,3 +1,4 @@
+import { evidence, ingredientMatch, matchesFood, summarizeFood } from './food-knowledge.ts'
 import { estimate, hasSavedAddress } from './delivery-estimates.ts'
 import { serviceStatus } from './opening-hours.ts'
 import { restaurantSimulation } from './simulation-events.ts'
@@ -22,11 +23,13 @@ export function decorate(
   p: Profile,
   available: boolean,
   adjustments = restaurantSimulation(r.id),
+  knowledge = evidence(d),
 ) {
   const km = distance(r, p)
   const etaDetail = estimate(km, d.prep_minutes, hasSavedAddress(p, r.city), adjustments)
   return {
     ...d,
+    foodEvidence: summarizeFood(knowledge),
     restaurant: r.name,
     cuisine: r.cuisine,
     city: r.city,
@@ -102,10 +105,18 @@ export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
     )) {
       const d: Dish = JSON.parse(row.body)
       const label = [d.name, r.name, r.cuisine, d.id, r.id].join(' ').toLowerCase()
-      if (!words.every((w) => label.includes(w))) continue
-      const reason = exclusion(d, p, f)
+      const knowledge = evidence(d)
+      if (!words.every((w) => label.includes(w)) && !ingredientMatch(knowledge, f.query ?? ''))
+        continue
+      const reason = exclusion(d, p, f, knowledge)
       if (reason) {
         excluded.add(reason)
+        continue
+      }
+      if (!matchesFood(knowledge, f)) {
+        excluded.add(
+          'Verified evidence does not match the requested ingredient, nutrient or serving basis.',
+        )
         continue
       }
       if (d.price > Math.min(p.budget, f.max_price ?? Infinity) || d.price < (f.min_price ?? 0)) {
@@ -119,7 +130,7 @@ export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
         d.prep_minutes + adjustments.preparation > (f.max_prep ?? Infinity)
       )
         continue
-      const it = decorate(d, r, p, true, adjustments)
+      const it = decorate(d, r, p, true, adjustments, knowledge)
       if (it.eta > (f.max_eta ?? Infinity)) {
         excluded.add('Outside the requested delivery time.')
         continue

@@ -1,3 +1,4 @@
+import { evidence, ingredientMatch } from './food-knowledge.ts'
 import { all, hash } from './db.ts'
 import { search, type Item } from './catalogue.ts'
 import { combine, effective } from './policy.ts'
@@ -21,7 +22,7 @@ type Signal = {
   phonetic: number
 }
 type Family = { family: string; score: number; signals: Signal }
-export type Hit = Family & { dish: Item }
+export type Hit = Family & { dish: Item; evidence?: { kind: 'reviewed_ingredient' } }
 
 const vectorLiteral = (v: number[]) => JSON.stringify(v)
 const documentsFor = (families: string[]) =>
@@ -255,7 +256,32 @@ export async function discover(uid: number, query: string, filters: Filters = {}
   // Models run asynchronously. Re-read the policy and live inventory after inference.
   const now = new Map(candidates(uid, filters).dishes.map((d) => [d.id, d]))
   const hits: Hit[] = []
+  const exactFamilies = new Set<string>()
+  for (const dish of now.values()) {
+    if (dish.foodEvidence.state === 'menu_only' || !ingredientMatch(evidence(dish), query)) continue
+    const family = familyName(dish.name)
+    if (exactFamilies.has(family)) continue
+    exactFamilies.add(family)
+    hits.push({
+      family,
+      dish,
+      score: 1,
+      signals: {
+        lexicalRank: null,
+        semanticRank: null,
+        cosine: 0,
+        fusion: 0,
+        nameMatch: false,
+        phonetic: 0,
+      },
+      evidence: { kind: 'reviewed_ingredient' },
+    })
+    if (hits.length === limit) break
+  }
+
   for (const match of ranked) {
+    if (hits.length >= limit) break
+    if (exactFamilies.has(match.family)) continue
     const dish = byFamily
       .get(match.family)
       ?.map((d) => now.get(d.id))
