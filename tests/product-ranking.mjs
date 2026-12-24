@@ -96,8 +96,8 @@ async function post(path, value, token = '') {
   assert.ok(response.ok, path + ' HTTP ' + response.status)
   return response.json()
 }
-async function guest(diet, allergens = []) {
-  return (await post('eval/token', { city: 'Bengaluru', diet, allergens, budget: 1000 })).token
+async function guest(diet, allergens = [], city = 'Bengaluru') {
+  return (await post('eval/token', { city, diet, allergens, budget: 1000 })).token
 }
 const family = (name) => name.split(' (')[0]
 function measure(expected, found) {
@@ -163,7 +163,28 @@ for (const { label, expected, allergens = [], ...input } of recommendations) {
   const diversity = found.length ? new Set(found).size / found.length : null
   ranking.push({ label, input, expected, found, diversity, result: measure(expected, found) })
 }
-const results = { retrieval: report(search), recommendations: report(ranking) }
+const cityChecks = []
+for (const city of ['Mumbai', 'Chennai']) {
+  const account = await guest('nonveg', [], city)
+  for (const [query, expected] of [
+    ['मेरे लिए वेज थाली', 'Veg Thali'],
+    ['dried rice and lentils cooked together', 'Millet Khichdi'],
+  ]) {
+    const { hits } = await post('discovery/search', { query, limit: 5 }, account)
+    const found = hits.map(({ family }) => family)
+    assert.ok(hits.every(({ dish }) => dish.city === city && dish.available && dish.is_open))
+    cityChecks.push({ city, query, expected, found, passed: found.includes(expected) })
+  }
+}
+const labelledThali = search.find(
+  (row) => row.expected.length === 1 && row.expected[0] === 'Veg Thali',
+)
+assert.deepEqual(
+  labelledThali.found,
+  [],
+  'An unavailable named dish should not return unrelated dishes',
+)
+const results = { retrieval: report(search), recommendations: report(ranking), cityChecks }
 if (process.env.RANKING_OUTPUT)
   await writeFile(process.env.RANKING_OUTPUT, JSON.stringify(results, null, 2) + '\n')
 console.log(
@@ -185,3 +206,7 @@ assert.equal(
 assert.ok(results.retrieval.means.recall >= 0.8, 'Multilingual recall fell below 0.80')
 assert.ok(results.retrieval.means.ndcg >= 0.8, 'Multilingual NDCG fell below 0.80')
 assert.equal(results.recommendations.correctlyAbstained, results.recommendations.negative)
+assert.ok(
+  cityChecks.every((row) => row.passed),
+  'Missed a labelled dish that is available in its tested city',
+)

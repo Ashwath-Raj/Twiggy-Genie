@@ -27,7 +27,7 @@ def workflow(browser,width):
     button(page,"Veg only").click()
     expect(page.get_by_role("heading",name="Matching dishes")).to_be_visible()
     page.locator(".dish .add").first.click()
-    button(page,"Cart, 1 items").click()
+    button(page,"Cart 1 item").click()
     page.get_by_role("button",name="Review order").click()
     approve=page.get_by_role("button",name="Confirm order")
     expect(approve).to_be_visible()
@@ -108,7 +108,7 @@ def dashboard(browser):
 def group(browser):
     host=browse(browser,1280)
     host.locator(".dish .add").first.click()
-    button(host,"Cart, 1 items").click()
+    button(host,"Cart 1 item").click()
     button(host,"Start group order").click()
     invitation=host.locator("dialog input[readonly]").input_value()
     guest=browser.new_page()

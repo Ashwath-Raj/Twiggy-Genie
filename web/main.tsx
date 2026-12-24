@@ -34,7 +34,7 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
-import { api, request, events, start, registered, defaults } from './api'
+import { activeChatRequestKey, api, request, events, start, registered, defaults } from './api'
 import {
   Modal,
   DishCard,
@@ -150,11 +150,13 @@ function App() {
     [item, setItem] = useState<Item>(),
     [menu, setMenu] = useState<Output<'get_menu'>>(),
     [saved, setSaved] = useState<Item[]>([])
-  const [chat, setChat] = useState(false),
+  const [chat, setChat] = useState(() => !!sessionStorage.getItem(activeChatRequestKey)),
     [turns, setTurns] = useState<Turn[]>([]),
     [stream, setStream] = useState(''),
     [pending, setPending] = useState(''),
-    [interrupted, setInterrupted] = useState<string>(),
+    [interrupted, setInterrupted] = useState(
+      () => sessionStorage.getItem(activeChatRequestKey) ?? undefined,
+    ),
     [requestStatus, setRequestStatus] = useState(''),
     [trace, setTrace] = useState<Trace[]>([])
   const [value, setValue] = useState(''),
@@ -363,6 +365,7 @@ function App() {
     if (!text || pending || !ready || voiceRequest.current) return
     setInterrupted(undefined)
     setRequestStatus('')
+    if (request_id) sessionStorage.setItem(activeChatRequestKey, request_id)
     show(null)
     setChat(true)
     setPending(text)
@@ -395,6 +398,7 @@ function App() {
         if (m.event === 'reply') {
           const reply = m.value
           finished = true
+          sessionStorage.removeItem(activeChatRequestKey)
           setTurns((prev) => [...prev.slice(-11), { input: text, reply }])
           setPending('')
           if (spokenEnabled.current) {
@@ -425,6 +429,7 @@ function App() {
       ) {
         try {
           const order = await api<Order>('orders/recover', { confirmation_id: action_id })
+          sessionStorage.removeItem(activeChatRequestKey)
           setTurns((previous) => [
             ...previous.slice(-11),
             {
@@ -460,11 +465,13 @@ function App() {
       )
       if (result.status === 'done') {
         setTurns(await api<Turn[]>('chat'))
+        sessionStorage.removeItem(activeChatRequestKey)
         setInterrupted(undefined)
         setRequestStatus('The request finished. Review the latest chat and cart.')
       } else if (result.status === 'running') {
         setRequestStatus('Genie is still processing this request.')
       } else {
+        sessionStorage.removeItem(activeChatRequestKey)
         setInterrupted(undefined)
         setRequestStatus(
           'Genie stopped before the outcome was saved. Check your cart and orders before starting a new request.' +
@@ -960,7 +967,7 @@ function App() {
             <button
               className="cartBtn"
               onClick={() => show('cart')}
-              aria-label={'Cart, ' + count + ' items'}
+              aria-label={'Cart ' + count + (count === 1 ? ' item' : ' items')}
             >
               <ShoppingBag size={18} />
               <span>Cart</span>
@@ -1028,6 +1035,7 @@ function App() {
                   onClick={() =>
                     safe(async () => {
                       await api('chat', undefined, 'DELETE')
+                      sessionStorage.removeItem(activeChatRequestKey)
                       setTurns([])
                       setInterrupted(undefined)
                       setRequestStatus('')

@@ -181,11 +181,13 @@ test('authored datasets assert real receipt state, replay identical inputs, and 
   )
   assert.equal((await json('runs/' + id, customer)).status, 404)
   assert.equal((await json('bench/archive/' + id, customer)).status, 404)
+  const { id: publicRun } = await evaluate(base, [samples[0]])
   const history = (await json('runs', customer)).body
+  assert.ok(history.some((entry: { id: string }) => entry.id === publicRun))
   assert.ok(!history.some((entry: { id: string }) => entry.id === id))
-  assert.equal((await json('runs/' + history[0].id + '?baseline=' + id, customer)).status, 404)
+  assert.equal((await json('runs/' + publicRun + '?baseline=' + id, customer)).status, 404)
   assert.equal(
-    (await json('bench/comparison/' + id + '?baseline=' + history[0].id, customer)).status,
+    (await json('bench/comparison/' + id + '?baseline=' + publicRun, customer)).status,
     404,
   )
   const replay = await json('bench/replay', operator, { runId: id })

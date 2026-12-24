@@ -13,6 +13,29 @@ with sync_playwright() as pw:
     page = browser.new_page(viewport={"width": 1280, "height": 900})
     page.add_init_script("sessionStorage.setItem('twiggy'," + json.dumps(token) + ")")
     page.goto(base)
+
+    def lose_committed_response(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        upstream = route.fetch()
+        assert upstream.ok and '"kind":"preview"' in upstream.text()
+        route.abort()
+
+    page.route("**/api/chat", lose_committed_response)
+    page.get_by_role("textbox", name="Message Genie").fill("Order a dosa")
+    page.get_by_role("button", name="Send to Genie").click()
+    check = page.get_by_role("button", name="Check interrupted request")
+    expect(check).to_be_visible(timeout=45000)
+    page.unroute("**/api/chat", lose_committed_response)
+    page.reload()
+    check.click()
+    expect(page.get_by_text("The request finished. Review the latest chat and cart.")).to_be_visible()
+    headers = {"Authorization": "Bearer " + token}
+    cart = page.request.get(base + "/api/cart", headers=headers).json()
+    assert len(cart["items"]) == 1 and cart["items"][0]["quantity"] == 1
+    assert page.request.get(base + "/api/orders", headers=headers).json() == []
+
     tools = page.get_by_role("button", name="Workspace tools")
     tools.click()
     page.get_by_role("button", name="Evaluation results").click()
@@ -45,4 +68,4 @@ with sync_playwright() as pw:
     expect(page.get_by_text("Expected outcome · 1 receipt", exact=False)).to_be_visible()
     browser.close()
 
-print("PASS private authored Bench fixture, captured replay and Digital Twin persisted receipt")
+print("PASS interrupted chat recovery after reload, private authored Bench capture and replay, and a Digital Twin receipt")

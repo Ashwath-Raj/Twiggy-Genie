@@ -54,7 +54,7 @@ def keyboard(page):
     expect(tools).to_be_focused()
     page.locator(".dish .add").first.focus()
     page.keyboard.press("Enter")
-    cart = button(page, "Cart, 1 items")
+    cart = button(page, "Cart 1 item")
     expect(cart).to_be_visible()
     cart.focus()
     page.keyboard.press("Enter")

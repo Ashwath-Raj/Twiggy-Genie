@@ -294,16 +294,21 @@ export async function discover(uid: number, query: string, filters: Filters = {}
     items.push(d)
     byFamily.set(family, items)
   }
-  const ranks = await rankFamilyEvidence(
-    query,
-    [...byFamily.keys()],
-    scopedListings(uid, filters, eligible.dishes),
-  ).catch(() => undefined)
+  const translated = queryTerms(query)
+  const exactFamily = knownFamilies().find((family) => queryTerms(family) === translated)
+  const unavailable = exactFamily !== undefined && !byFamily.has(exactFamily)
+  const ranks = unavailable
+    ? undefined
+    : await rankFamilyEvidence(
+        query,
+        [...byFamily.keys()],
+        scopedListings(uid, filters, eligible.dishes),
+      ).catch(() => undefined)
   const ranked = ranks?.ranked ?? []
   const lanes = ranks?.lanes ?? { lexical: 0, semantic: 0, fused: 0 }
   // Models run asynchronously. Re-read the policy and live inventory after inference.
   const now = new Map(candidates(uid, filters).dishes.map((d) => [d.id, d]))
-  if (!ranks) {
+  if (!ranks && !unavailable) {
     const fallback = search(uid, { ...filters, query: queryTerms(query) }, Number.MAX_SAFE_INTEGER)
     const fallbackFamilies = new Set<string>()
     for (const dish of fallback.dishes) {
@@ -326,7 +331,7 @@ export async function discover(uid: number, query: string, filters: Filters = {}
   }
   const hits: Hit[] = []
   const exactFamilies = new Set<string>()
-  for (const dish of now.values()) {
+  for (const dish of unavailable ? [] : now.values()) {
     if (dish.foodEvidence.state === 'menu_only' || !ingredientMatch(evidence(dish), query)) continue
     const family = familyName(dish.name)
     if (exactFamilies.has(family)) continue
@@ -361,8 +366,12 @@ export async function discover(uid: number, query: string, filters: Filters = {}
   return {
     hits,
     query,
-    translated: queryTerms(query),
-    backend: ranks ? 'postgresql-pgvector' : 'sqlite-exact-fallback',
+    translated,
+    backend: unavailable
+      ? 'catalogue-eligibility'
+      : ranks
+        ? 'postgresql-pgvector'
+        : 'sqlite-exact-fallback',
     eligibleFamilies: byFamily.size,
     diagnostics: {
       eligibleListings: eligible.dishes.length,
@@ -375,7 +384,9 @@ export async function discover(uid: number, query: string, filters: Filters = {}
       rankingMs: ranks?.rankingMs ?? 0,
       totalMs: Math.round(performance.now() - started),
     },
-    excluded: eligible.excluded,
+    excluded: unavailable
+      ? ['The requested dish is unavailable under the current city and order filters.']
+      : eligible.excluded,
   }
 }
 export async function hybridSearch(uid: number, f: Filters) {

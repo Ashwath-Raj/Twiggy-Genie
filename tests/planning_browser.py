@@ -62,7 +62,7 @@ def test_plans(browser, errors):
     button(host, "Save reminder preferences").click()
     expect(host.get_by_text("Lunch reminder", exact=True)).to_be_visible()
     button(host, "Review in cart").click()
-    expect(button(host, "Cart, 2 items")).to_be_visible()
+    expect(button(host, "Cart 2 items")).to_be_visible()
     checkout(host)
     planning(host, "Spending")
     expect(host.get_by_role("dialog")).to_contain_text("1 order ·")
