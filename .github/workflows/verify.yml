@@ -152,8 +152,10 @@ jobs:
           test -s verification/product-ranking.json
           COHORT_OUTPUT=verification/recommendation-cohorts.json node tests/recommendation-cohorts.mjs | tee verification/recommendation-cohorts.log
           test -s verification/recommendation-cohorts.json
-          docker exec twiggy-ci node bench/run.ts | tee verification/official.log
+          docker exec -e DB_PATH=/tmp/official-check.sqlite twiggy-ci node bench/run.ts | tee verification/official.log
           docker exec -i twiggy-ci node --input-type=module < scripts/ci/official-evidence.mjs > verification/official.json
+          docker cp twiggy-ci:/tmp/official-check.sqlite "$RUNNER_TEMP/official-check.sqlite"
+          python3 tests/check_bench.py "$RUNNER_TEMP/official-check.sqlite" > verification/receipt-check.json
       - name: Build and reload the local package
         run: bash scripts/ci/release.sh "twiggy:$BUILD_SHA" "$BUILD_SHA" | tee verification/release-smoke.log
       - name: Upload the verified clean-install candidate
@@ -165,6 +167,8 @@ jobs:
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
+      - name: Write the exact-candidate handoff and ledger
+        run: python3 scripts/ci/handoff.py verification
       - name: Write verification summary
         run: |
           {

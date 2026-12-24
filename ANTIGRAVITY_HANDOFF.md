@@ -66,3 +66,5 @@ gh run download "$run_id" -n integrity-evidence -D "$trial/integrity"
 ```
 
 Check `official.json` for the build and all 40 records, `release-security.json` for image identity and severity gate, `container-build.log` for the suite count, and `release-smoke.log` for actual install and recovery. Consult individual browser and Inspector logs for exact journeys. A green workflow by itself cannot close adjacent requirements. The ledger labels each remaining local implementation gap and qualification task. An independent reviewer must assess the exact proposed release before any full-product endorsement. Leave PR #3 open.
+
+The **verification-evidence** artifact includes `ANTIGRAVITY_EXACT_HANDOFF.md` and `EXACT_SPECIFICATION_LEDGER.md`, generated from the checked-out SHA after clean-install qualification. It also includes a separate receipt check against all 40 official scenarios in a clean database.
