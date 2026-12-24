@@ -1,4 +1,4 @@
-ARG NODE_IMAGE=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
+ARG NODE_IMAGE=node:24.21.0-trixie-slim@sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66
 ARG BUILD_IMAGE=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 FROM ${BUILD_IMAGE} AS builder
 ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip ONNXRUNTIME_NODE_INSTALL=skip
@@ -22,7 +22,11 @@ LABEL org.opencontainers.image.revision="${BUILD_REVISION}"
 ENV BUILD_REVISION="${BUILD_REVISION}"
 ENV NODE_ENV=production PORT=3000 DB_PATH=/data/twiggy.sqlite
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng poppler-utils && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends espeak-ng poppler-utils \
+    && rm -rf /var/lib/apt/lists/* /usr/local/lib/node_modules /opt/yarn-* \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 RUN mkdir /data && chown node:node /data
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/server ./server

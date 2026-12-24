@@ -90,6 +90,18 @@ jobs:
           for script in browser discovery_browser product_integration_browser planning_browser voice_browser voice_hinglish local_coverage_browser; do
             "$RUNNER_TEMP/browser/bin/python" "tests/$script.py" | tee "verification/$script.log"
           done
+      - name: Verify Bench capture and Twin in the packaged browser
+        run: |
+          operator="$(docker exec -i twiggy-ci node --input-type=module <<'JS'
+          import { evaluation, authenticate } from './server/auth.ts'
+          import { run } from './server/db.ts'
+          const { token } = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 })
+          run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + token).uid)
+          process.stdout.write(token)
+          JS
+          )"
+          echo "::add-mask::$operator"
+          OPERATOR_TOKEN="$operator" "$RUNNER_TEMP/browser/bin/python" tests/operator_packaged_browser.py | tee verification/operator_packaged_browser.log
       - name: Exercise the authenticated MCP registry with Inspector
         run: |
           MCP_INSPECTOR="$RUNNER_TEMP/qa/node_modules/.bin/mcp-inspector" python3 tests/inspector_contract.py | tee verification/inspector.log
@@ -101,7 +113,7 @@ jobs:
           node tests/independent-ranking.mjs | tee verification/retrieval.log
           RANKING_OUTPUT=verification/product-ranking.json node tests/product-ranking.mjs | tee verification/product-ranking.log
           test -s verification/product-ranking.json
-          docker exec twiggy-ci npm run bench | tee verification/official.log
+          docker exec twiggy-ci node bench/run.ts | tee verification/official.log
           docker exec -i twiggy-ci node --input-type=module < scripts/ci/official-evidence.mjs > verification/official.json
       - name: Generate the image inventory and scan the production image
         run: |
@@ -109,19 +121,23 @@ jobs:
           "$RUNNER_TEMP/twiggy-tools/trivy" image --image-src docker --format json --scanners vuln --list-all-pkgs --output verification/container-vulnerabilities.json "twiggy:$GITHUB_SHA"
           "$RUNNER_TEMP/twiggy-tools/trivy" convert --format cyclonedx --output verification/container.cdx.json verification/container-vulnerabilities.json
           jq -e '.metadata.component and (.components|length > 0)' verification/container.cdx.json >/dev/null
-          jq -e '[.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL" and ((.FixedVersion // "") | length > 0))] | length == 0' verification/container-vulnerabilities.json >/dev/null
+          jq -e '[.Results[]?.Vulnerabilities[]? | select((.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") | length > 0))] | length == 0' verification/container-vulnerabilities.json >/dev/null
       - name: Build and reload the downloadable local package
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
         run: bash scripts/ci/release.sh "twiggy:$GITHUB_SHA" "$GITHUB_SHA" | tee verification/release-smoke.log
-      - name: Upload reproducible local release
+      - name: Upload the verified clean-install candidate
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: twiggy-local-${{ github.sha }}
+          name: twiggy-local-candidate-${{ github.sha }}
           path: release/
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
+      - name: Require a clean high and critical image scan for release approval
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+        run: |
+          jq -e '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length == 0' verification/container-vulnerabilities.json >/dev/null
       - name: Write verification summary
         run: |
           jq -r '"### Verified " + .build, "- Official evaluation " + (.metrics.passed|tostring) + "/40", "- Constraint violations " + (.metrics.violations|tostring), "- Duplicate orders " + (.metrics.duplicates|tostring)' verification/official.json >> "$GITHUB_STEP_SUMMARY"
