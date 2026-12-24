@@ -1,6 +1,6 @@
 # Local verification and release
 
-The GitHub Actions workflow **Verify ordering** checks pull request merge candidates and pushes to `main` and version tags. The workflow cancels superseded pull request runs. Manual releases run independently. Builds use the checked-in lockfile and digest-pinned Node image. Browser, ranking and Inspector checks use the same running image that is checked for persistence and exported for release.
+The GitHub Actions workflow **Verify ordering** checks pull request merge candidates and pushes to `main` and version tags. The workflow cancels superseded pull request runs. Manual releases run independently. Builds use the checked-in lockfile and digest-pinned Node image. Each PR verifies the exported package and the required `verify` check enforces release policy. Browser, ranking and Inspector checks use the same running image that is checked for persistence and exported for release.
 
 ## Run from a clean checkout
 
@@ -41,11 +41,11 @@ docker compose up -d --pull never
 curl --fail http://127.0.0.1:3000/health
 ```
 
-The package records the commit and exact Docker image ID. Archive names, ownership metadata and gzip headers are normalized. Debian security updates are resolved at image build time, so builds may produce different image IDs on different dates. The Compose artifact check reloads and starts the package on port 3300 with a new volume, then runs authenticated checkout and receipt recovery.
+The package records the commit and exact Docker image ID. Archive names, ownership metadata and gzip headers are normalized. Debian security updates are resolved at image build time, so builds may produce different image IDs on different dates. The Compose artifact check reloads the same image ID, starts a clean volume on port 3300, and exercises authenticated checkout, receipt recovery, graceful restart, container replacement, and sign-in against a separate restored database.
 
 ## Security evidence
 
-The integrity job runs formatting, TypeScript, workflow and shell checks, scans the change range for secrets, and publishes the npm audit and dependency SBOM. The packaged job publishes a CycloneDX inventory and the full image scan. Pull request checks fail for high or critical findings with an available fix. Release approval requires zero reported high or critical findings. The builder uses npm to install and test the application. The runtime starts Node directly and retains the speech and PDF executables. Downloaded scanner archives are pinned by version and SHA-256.
+The integrity job runs formatting, TypeScript, workflow and shell checks, scans the change range for secrets, and publishes the npm audit and dependency SBOM. The packaged job publishes a CycloneDX inventory and the full image scan. The scanner database timestamp is included in the package and CI evidence. The required verification check fails when any HIGH or CRITICAL image finding is reported, or when source, application or package qualification fails. Manual dispatch can upload the local candidate and its checksums for review even when security approval fails. [Advisory inventory](SECURITY_REMEDIATION.md) The builder uses npm to install and test the application. The runtime starts Node directly and retains the speech and PDF executables. Downloaded scanner archives are pinned by version and SHA-256.
 
 ## Backup and restore
 
