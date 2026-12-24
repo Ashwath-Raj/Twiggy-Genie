@@ -15,7 +15,8 @@
     "format": "node node_modules/prettier/bin/prettier.cjs --write server web/*.tsx web/*.css tests/*.ts bench/*.ts",
     "models": "node scripts/discovery-model.mjs && node scripts/voice-model.mjs",
     "pretest": "npm run models",
-    "prestart": "npm run models"
+    "prestart": "npm run models",
+    "lint": "node node_modules/prettier/bin/prettier.cjs --check 'server/**/*.ts' 'bench/**/*.ts' 'web/**/*.{ts,tsx,css}' 'tests/**/*.ts' 'scripts/ci/*.mjs'"
   },
   "repository": {
     "type": "git",

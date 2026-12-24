@@ -1,0 +1,65 @@
+# Local verification and release
+
+The GitHub Actions workflow **Verify ordering** checks pull request merge candidates and pushes to `main` and version tags. The workflow cancels superseded pull request runs. Manual releases run independently. Builds use the checked-in lockfile and digest-pinned Node image. Browser, ranking and Inspector checks use the same running image that is checked for persistence and exported for release.
+
+## Run from a clean checkout
+
+Install Node 24, Docker with Compose, Python 3 and Git. Run commands from the repository root.
+
+```sh
+npm ci
+npm run lint
+npm run build
+npm test
+npm run bench
+```
+
+The test and start scripts download and verify the pinned local model files. To run a clean Docker build using the commit as the revision:
+
+```sh
+docker build --build-arg BUILD_REVISION="$(git rev-parse HEAD)" -t twiggy:local .
+docker compose up -d --pull never
+curl --fail http://127.0.0.1:3000/health
+```
+
+Open http://127.0.0.1:3000/. `docker compose down` stops the app and retains the volume. `TWIGGY_PORT` can select another loopback port.
+
+## Extract and install a local release
+
+Use **Verify ordering → Run workflow** with **Generate a downloadable local release after verification** selected. GitHub only enables manual dispatch after the workflow exists on the default branch. The downloadable artifact contains the compressed package and an external checksum file. The package contains a Docker-loadable image archive, a Compose file, an image SBOM, vulnerability evidence, a generated `.env` with the image tag, build metadata and these instructions.
+
+From a new folder containing the downloaded artifact:
+
+```sh
+sha256sum --check SHA256SUMS
+mkdir twiggy
+tar -xzf twiggy-*.tar.gz -C twiggy
+cd twiggy
+sha256sum --check SHA256SUMS
+docker image load --input twiggy-image.tar.gz
+docker compose up -d --pull never
+curl --fail http://127.0.0.1:3000/health
+```
+
+The package records the commit and exact Docker image ID. Archive names, ownership metadata and gzip headers are normalized. Debian security updates are resolved at image build time, so builds may produce different image IDs on different dates. The Compose artifact check reloads and starts the package on port 3300 with a new volume, then runs authenticated checkout and receipt recovery.
+
+## Security evidence
+
+The integrity job runs input validation and TypeScript checks through the application test suite, statically checks workflow and shell syntax, scans the change range for secrets, and publishes the npm audit and dependency SBOM. The container job publishes a CycloneDX inventory and all reported vulnerability severities. The current automated image gate fails for reported critical vulnerabilities with an available fix. Review the full image report for high-severity and unpatched findings before release approval. Downloaded scanner archives are pinned by version and SHA-256.
+
+## Backup and restore
+
+The running container stores canonical data at `/data/twiggy.sqlite`. To use the backup CLI, mount a private backup directory as `/backup` on a separate container sharing the data volume. Set `TWIGGY_IMAGE` to the image verified above. The example assumes a Docker volume named `twiggy_twiggy-data`, as created by Compose with the project name `twiggy`.
+
+```sh
+mkdir -m 700 backup
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/backup:/backup" "$TWIGGY_IMAGE" \
+  node server/backup.ts keygen /backup/twiggy.key
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v twiggy_twiggy-data:/data -v "$PWD/backup:/backup" "$TWIGGY_IMAGE" \
+  node server/backup.ts create /data/twiggy.sqlite /backup/twiggy.backup /backup/twiggy.key
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/backup:/backup" "$TWIGGY_IMAGE" \
+  node server/backup.ts restore /backup/twiggy.backup /backup/restored.sqlite /backup/twiggy.key
+```
+
+The backup user needs permission to read the volume and write the backup directory. Store the key separately from the encrypted archive after export. Restore targets must be new paths. Validate the restored instance before changing the active database mount. Restored accounts sign in again because sessions and recovery codes are revoked during restore.

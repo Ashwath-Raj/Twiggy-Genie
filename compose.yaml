@@ -1,0 +1,10 @@
+services:
+  twiggy:
+    image: ${TWIGGY_IMAGE:-twiggy:local}
+    ports:
+      - "127.0.0.1:${TWIGGY_PORT:-3000}:3000"
+    volumes:
+      - twiggy-data:/data
+    stop_grace_period: 30s
+volumes:
+  twiggy-data:
