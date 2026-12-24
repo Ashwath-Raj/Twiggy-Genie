@@ -4,7 +4,7 @@ The GitHub Actions workflow **Verify ordering** checks pull request merge candid
 
 ## Run from a clean checkout
 
-Install Node 24, Docker with Compose, Python 3 and Git. The source-hosted tests also use eSpeak NG and Poppler. Run commands from the repository root.
+Install Node 24, Docker with Compose, Python 3 and Git. The source-hosted voice checks also use eSpeak NG. PDF rasterization uses the locked Node dependencies. Run commands from the repository root.
 
 ```sh
 npm ci
@@ -64,3 +64,16 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/backup:/backup" "$TWIGGY_IMA
 ```
 
 The backup user needs permission to read the volume and write the backup directory. Store the key separately from the encrypted archive after export. Restore targets must be new paths. Validate the restored instance before changing the active database mount. Restored accounts sign in again because sessions and recovery codes are revoked during restore.
+
+## Manual device qualification
+
+Record the candidate SHA, device and browser versions, assistive technology version, expected result, actual result and any evidence for each scenario. Use a disposable account and simulated orders. Browser automation covers selected keyboard and accessibility paths. These device scenarios remain open until someone performs them on the indicated equipment.
+
+| Scenario | Reproduction and acceptance |
+| --- | --- |
+| Desktop screen reader | With NVDA or VoiceOver, open Tools and visit discovery, planning, Bench and the Control Room as an authorized user. Check headings, control names, live updates, focus restoration and alert names. Navigate back to the cart and verify it announces the item count. |
+| Keyboard only | Tab through the storefront, graph filters, PDF review, schedules and group cart. Open and close dialogs with the keyboard. Confirm focus returns to the opener and that checkout requires a separate confirmation. |
+| Desktop microphone | Grant permission and request a dish aloud. Review and correct the draft transcript. Interrupt speech, then explicitly send the text. Repeat with permission denied and verify the text fallback. |
+| Mobile microphone | Test an actual Android or iOS browser in portrait mode. Record, cancel, restart, suspend the app during recording and verify that resuming preserves cart state and requires explicit confirmation. |
+| Noise and interruption | Repeat with ambient noise and pause mid-sentence. Record recognition misses and supported language behaviour. Interrupt the network after a cart preview and verify that reload shows progress and preserves one staged cart line. |
+| Closed browser | Close the browser before a scheduled reminder becomes due. Reopen it and check the durable inbox. Operating-system push delivery while the browser is closed requires a deployment and browser notification qualification. |

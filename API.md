@@ -79,3 +79,9 @@ Restaurant operators read `GET /api/operations/:rid`, edit restaurant details wi
 - `POST /api/plans` and the meal-plan MCP tool accept `constraints.participants` containing distinct names, diets and allergen lists. The shared dish must fit every member. A prepared direct or scheduled draft applies the combined restrictions through the order policy before checkout. The meal plan creates no order until the shopper confirms the resulting preview.
 
 [Current application audit and verification](ASTRA_COMPLETION_REPORT.md).
+
+### Mutation and forecast evidence
+
+Reminder creation, reminder actions and acknowledgements, reminder settings, preference updates, shared group joins and transitions, and the two absolute MCP cart edits accept an `Idempotency-Key`. The same account and operation can retry a recorded input within 24 hours. A changed input returns `IDEMPOTENCY_CONFLICT`. Group invitation renewal returns plaintext only on creation. Replay returns the current owned group or cart without repeating the action. Preview approval remains a separate session-bound operation.
+
+Spending responses include `forecastBacktest` with the number of closed historical windows, scored windows, mean absolute error and interval hits. The estimate uses comparable weekday windows and abstains with sparse history. Four recent windows consistently outside the older interquartile range can shift the estimate. Backtests use only history available before each evaluated origin and preserve the existing account and local-day boundaries.
