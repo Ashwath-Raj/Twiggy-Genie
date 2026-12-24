@@ -1,5 +1,6 @@
 import { all, db, hash, one, run, tx } from './db.ts'
 import { fail } from './schema.ts'
+import { planningChat } from './planning-chat.ts'
 import type { AgentTask } from './agent-supervisor.ts'
 import type { Reply } from './agent.ts'
 
@@ -106,7 +107,14 @@ export function recordRequestTask(
   run(
     'UPDATE agent_request_tasks SET status=?,outcome=? WHERE uid=? AND request_id=? AND id=?',
     status,
-    reply ? JSON.stringify({ kind: reply.kind, text: reply.text, trace: reply.trace }) : null,
+    reply
+      ? JSON.stringify({
+          kind: reply.kind,
+          text: reply.text,
+          trace: reply.trace,
+          planningTab: reply.planningTab,
+        })
+      : null,
     uid,
     request,
     task,
@@ -145,9 +153,68 @@ export function interruptAgentRequest(uid: number, id: string) {
 }
 
 export function recoverInterruptedAgentRequests() {
-  run("UPDATE agent_requests SET status='interrupted' WHERE status='running'")
+  tx(() => {
+    run("UPDATE agent_requests SET status='interrupted' WHERE status='running'")
+    const requests = all<{ uid: number; id: string; session: string }>(
+      `SELECT a.uid,a.id,a.session FROM agent_requests a
+       JOIN sessions s ON s.hash=a.session AND s.uid=a.uid AND s.expires>?
+       WHERE a.status='interrupted' AND EXISTS (
+         SELECT 1 FROM agent_request_tasks t WHERE t.uid=a.uid AND t.request_id=a.id
+         AND t.specialist='planning-read' AND t.status IN ('pending','running')
+       ) ORDER BY a.created DESC LIMIT 50`,
+      Date.now(),
+    )
+    for (const request of requests) resumePlanningReadsInTx(request.uid, request.id)
+  })
 }
 
+function resumePlanningReadsInTx(uid: number, id: string) {
+  const tasks = all<{ id: number; input: string; dependency: number | null }>(
+    `SELECT id,input,dependency FROM agent_request_tasks WHERE uid=? AND request_id=?
+     AND specialist='planning-read' AND status IN ('pending','running') ORDER BY id`,
+    uid,
+    id,
+  )
+  for (const task of tasks) {
+    const prerequisite =
+      task.dependency === null
+        ? undefined
+        : one<{ status: string }>(
+            'SELECT status FROM agent_request_tasks WHERE uid=? AND request_id=? AND id=?',
+            uid,
+            id,
+            task.dependency,
+          )
+    if (
+      task.dependency !== null &&
+      prerequisite?.status !== 'results' &&
+      prerequisite?.status !== 'recovered'
+    )
+      continue
+    try {
+      const answer = planningChat(uid, task.input, false)
+      if (answer?.kind === 'results')
+        recordRequestTask(uid, id, task.id, 'recovered', {
+          ...answer,
+          model: 'local',
+          intent: 'planning-recovery',
+          tokens: null,
+          trace: [],
+        })
+    } catch {
+      // Keep the read eligible for a later attempt. A failed recovery never advances dependents.
+    }
+  }
+}
+
+export function resumeAgentReads(uid: number, session: string, id: string) {
+  return tx(() => {
+    const before = agentRequestProgress(uid, session, id)
+    if (before.status !== 'interrupted') return before
+    resumePlanningReadsInTx(uid, id)
+    return agentRequestProgress(uid, session, id)
+  })
+}
 export function agentRequestProgress(uid: number, session: string, id: string) {
   const row = one<RequestRow>(
     'SELECT * FROM agent_requests WHERE uid=? AND session=? AND id=?',
@@ -156,7 +223,7 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
     id,
   )
   if (!row) fail('NOT_FOUND', 'Request unavailable.', 404)
-  const tasks = all<{ outcome: string | null }>(
+  const tasks = all<{ id: number; status: string; outcome: string | null }>(
     'SELECT id,specialist,input,dependency,status,outcome FROM agent_request_tasks WHERE uid=? AND request_id=? ORDER BY id',
     uid,
     id,

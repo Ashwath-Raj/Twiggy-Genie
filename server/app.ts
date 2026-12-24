@@ -18,7 +18,7 @@ import { mountVoice } from './voice.ts'
 import { addMemory, clearMemory, editMemory } from './memory.ts'
 import { effective, endOrder } from './policy.ts'
 import { compare } from '../bench/evaluate.ts'
-import { agentRequestProgress } from './agent-requests.ts'
+import { agentRequestProgress, resumeAgentReads } from './agent-requests.ts'
 import { chat, turns, reset } from './agent.ts'
 import express, { type Request, type Response, type NextFunction } from 'express'
 import { rateLimit } from 'express-rate-limit'
@@ -161,6 +161,9 @@ export function makeApp() {
     res.json(
       agentRequestProgress(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)),
     )
+  })
+  app.post('/api/chat/requests/:id/resume-reads', limiter(30), (req, res) => {
+    res.json(resumeAgentReads(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)))
   })
   app.get('/api/chat', (_, res) => res.json(turns(res.locals.uid)))
   app.delete('/api/chat', (_, res) => {

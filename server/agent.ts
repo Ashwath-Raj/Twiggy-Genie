@@ -843,7 +843,7 @@ export async function chat(req: Request, res: Response) {
                   },
                 }
               } else if (task.specialist === 'planning-read') {
-                const result = await planningChat(uid, task.text)
+                const result = planningChat(uid, task.text, false)
                 if (!result) fail('PLAN_CONFLICT', 'Choose a spending or planning view.')
                 value = {
                   reply: { ...result, trace: [], model: 'local', tokens: null, intent: 'planning' },

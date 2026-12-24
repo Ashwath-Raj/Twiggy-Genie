@@ -1,3 +1,4 @@
+import { pruneMutationReceipts } from './mutation-receipts.ts'
 import { pruneAgentRequests, recoverInterruptedAgentRequests } from './agent-requests.ts'
 import { deliverDueReminders } from './reminder-inbox.ts'
 import { closeBenchArchive, configureBenchArchive } from '../bench/archive.ts'
@@ -38,6 +39,7 @@ setInterval(reminders, 3000).unref()
 const prune = () => {
   pruneMemory()
   pruneAgentRequests()
+  pruneMutationReceipts()
   pruneEpisodes()
   pruneRecommendationFeedback()
 }

@@ -45,6 +45,7 @@ printf 'TWIGGY_IMAGE=%s\nTWIGGY_PORT=3000\n' "$image" > "$bundle/.env"
 image_id="$(docker image inspect --format '{{.Id}}' "$image")"
 jq -e --arg id "$image_id" '.imageId == $id' verification/release-security.json >/dev/null
 docker image save "$image" | gzip -n > "$bundle/twiggy-image.tar.gz"
+tar -xOzf "$bundle/twiggy-image.tar.gz" oci-layout | jq -e '.imageLayoutVersion == "1.0.0"' >/dev/null
 cp verification/container.cdx.json "$bundle/sbom.cdx.json"
 cp verification/container-vulnerabilities.json "$bundle/vulnerabilities.json"
 cp verification/scanner.json "$bundle/scanner.json"

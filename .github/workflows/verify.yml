@@ -133,6 +133,8 @@ jobs:
           node tests/independent-ranking.mjs | tee verification/retrieval.log
           RANKING_OUTPUT=verification/product-ranking.json node tests/product-ranking.mjs | tee verification/product-ranking.log
           test -s verification/product-ranking.json
+          COHORT_OUTPUT=verification/recommendation-cohorts.json node tests/recommendation-cohorts.mjs | tee verification/recommendation-cohorts.log
+          test -s verification/recommendation-cohorts.json
           docker exec twiggy-ci node bench/run.ts | tee verification/official.log
           docker exec -i twiggy-ci node --input-type=module < scripts/ci/official-evidence.mjs > verification/official.json
       - name: Build and reload the local package

@@ -15,6 +15,10 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS mutation_receipt_expiry ON mutation_receipts(expires);
 `)
 
+export function pruneMutationReceipts(now = Date.now()) {
+  run('DELETE FROM mutation_receipts WHERE expires<=?', now)
+}
+
 /** Call inside the business transaction. Persist acknowledgements and resource IDs only. */
 export function mutationReceipt<T>(
   uid: number,
@@ -27,7 +31,7 @@ export function mutationReceipt<T>(
   const keyHash = hash(mutationRequestKey.parse(key))
   const signature = hash(JSON.stringify(input))
   const now = Date.now()
-  run('DELETE FROM mutation_receipts WHERE expires<=?', now)
+  pruneMutationReceipts(now)
   const prior = one<{ body_hash: string; response: string }>(
     'SELECT body_hash,response FROM mutation_receipts WHERE uid=? AND scope=? AND key_hash=?',
     uid,

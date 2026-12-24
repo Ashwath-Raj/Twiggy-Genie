@@ -11,7 +11,11 @@ const dateInIndia = (ms: number) => new Date(ms + 330 * 60000).toISOString().sli
 const amount = (n: number) => '₹' + n.toLocaleString('en-IN')
 
 // Action buttons route to the same forms used by the storefront. Never persist invitation or checkout credentials in replies.
-export async function planningChat(uid: number, input: string): Promise<PlanningAnswer | null> {
+export function planningChat(
+  uid: number,
+  input: string,
+  allowWrites = true,
+): PlanningAnswer | null {
   const text = input
     .trim()
     .toLowerCase()
@@ -99,6 +103,7 @@ export async function planningChat(uid: number, input: string): Promise<Planning
   // Parse a complete, unambiguous request. Unrecognized qualifiers are left to the editable form.
   const create = text.match(planCreationPattern)
   if (create) {
+    if (!allowWrites) return null
     const [, length, meal, start, limit] = create
     const date =
       start === 'today'

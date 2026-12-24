@@ -460,9 +460,10 @@ function App() {
   async function checkInterruptedRequest() {
     if (!interrupted) return
     try {
-      const result = await api<{ status: string; tasks: { id: number; status: string }[] }>(
-        'chat/requests/' + interrupted,
-      )
+      const result = await api<{
+        status: string
+        tasks: { id: number; status: string; outcome: { text: string } | null }[]
+      }>('chat/requests/' + interrupted + '/resume-reads', {})
       if (result.status === 'done') {
         setTurns(await api<Turn[]>('chat'))
         sessionStorage.removeItem(activeChatRequestKey)
@@ -474,10 +475,12 @@ function App() {
         sessionStorage.removeItem(activeChatRequestKey)
         setInterrupted(undefined)
         setRequestStatus(
-          'Genie stopped before the outcome was saved. Check your cart and orders before starting a new request.' +
-            (result.tasks.length
-              ? ' ' + result.tasks.map((task) => 'Task ' + task.id + ' · ' + task.status).join(', ')
-              : ''),
+          [
+            'Genie stopped before the outcome was saved. Check your cart and orders before starting a new request.',
+            ...result.tasks
+              .filter((task) => task.status === 'recovered' && task.outcome)
+              .map((task) => task.outcome!.text),
+          ].join(' '),
         )
       }
     } catch (e) {

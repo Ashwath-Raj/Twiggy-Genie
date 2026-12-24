@@ -137,3 +137,46 @@ test('startup recovery preserves completed task outcomes and refuses to replay a
   assert.equal((await data(token, 'cart')).items[0].quantity, 1)
   assert.deepEqual(await data(token, 'orders'), [])
 })
+
+test('recovery completes eligible planning reads in order and leaves writes and their dependents untouched', async () => {
+  const { authenticate } = await import('../server/auth.ts')
+  const {
+    claimAgentRequest,
+    createRequestTasks,
+    recordRequestTask,
+    recoverInterruptedAgentRequests,
+  } = await import('../server/agent-requests.ts')
+  const token = shopper()
+  const { uid, session } = authenticate('Bearer ' + token)
+  const id = crypto.randomUUID()
+  claimAgentRequest(uid, session, id, 'Recover a mixed request')
+  createRequestTasks(uid, id, [
+    { id: 1, specialist: 'planning-read', text: 'Show my meal plans' },
+    { id: 2, specialist: 'planning-read', text: 'How much did I spend this week?', dependsOn: 1 },
+    { id: 3, specialist: 'conversation', text: 'Add a dosa', dependsOn: 2 },
+    { id: 4, specialist: 'planning-read', text: 'Show my scheduled drafts', dependsOn: 3 },
+  ])
+  recordRequestTask(uid, id, 1, 'running')
+  recordRequestTask(uid, id, 3, 'running')
+  recoverInterruptedAgentRequests()
+  const path = 'chat/requests/' + id
+  const progress = await data(token, path)
+  assert.deepEqual(
+    progress.tasks.map(({ status }: { status: string }) => status),
+    ['recovered', 'recovered', 'running', 'pending'],
+  )
+  assert.equal(progress.tasks[0].outcome.planningTab, 'Meal plans')
+  assert.equal(progress.tasks[1].outcome.planningTab, 'Spending')
+  const retry = await (await request(base, path + '/resume-reads', token, {})).json()
+  assert.deepEqual(retry, progress)
+  await assert.rejects(request(base, path + '/resume-reads', shopper(), {}), /HTTP 404/)
+  assert.deepEqual((await data(token, 'cart')).items, [])
+  assert.deepEqual(await data(token, 'orders'), [])
+  assert.deepEqual(await data(token, 'plans'), [])
+  const { planningChat } = await import('../server/planning-chat.ts')
+  assert.equal(
+    planningChat(uid, 'Create a daily meal plan for lunch starting tomorrow under 900', false),
+    null,
+  )
+  assert.deepEqual(await data(token, 'plans'), [])
+})
