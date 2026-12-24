@@ -7,6 +7,14 @@ const cases = JSON.parse(
 )
 assert.equal(cases.length, 24)
 assert.equal(new Set(cases.map(({ id }) => id)).size, cases.length)
+const additional = JSON.parse(
+  await readFile(new URL('./fixtures/recommendations/extended.json', import.meta.url), 'utf8'),
+)
+assert.equal(additional.length, 12)
+assert.equal(
+  new Set([...cases, ...additional].map(({ id }) => id)).size,
+  cases.length + additional.length,
+)
 const base = process.env.BASE_URL || 'http://127.0.0.1:3000'
 
 // These inputs map the labels' explicit context onto the supported recommendation form.
@@ -47,49 +55,64 @@ async function api(path, token, body) {
 }
 const mean = (values) =>
   Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(4))
-const rows = []
 const family = (name) => name.split(' (')[0]
-for (const test of cases) {
-  const profile = {
-    city: test.city,
-    diet: test.diet,
-    allergens: test.allergens,
-    budget: test.budget,
-  }
-  const { token } = await api('eval/token', '', profile)
-  const input = { meal: 'any', ...context[test.id], budget: test.budget, limit: 5 }
-  const { picks } = await api('recommendations', token, input)
-  for (const { dish, quantity, total } of picks) {
-    assert.ok(dish.available && dish.is_open && dish.city === test.city, test.id)
-    assert.equal(total, quantity * dish.price, test.id)
-    assert.ok(total <= test.budget, test.id)
-    assert.ok(
-      dish.allergens.every((allergen) => !test.allergens.includes(allergen)),
-      test.id,
+async function measure(cases) {
+  const rows = []
+  for (const test of cases) {
+    const profile = {
+      city: test.city,
+      diet: test.diet,
+      allergens: test.allergens,
+      budget: test.budget,
+    }
+    const { token } = await api('eval/token', '', profile)
+    if (test.explicitPreference)
+      await api('memory', token, { kind: 'dish', value: test.explicitPreference })
+    const input = {
+      meal: 'any',
+      ...context[test.id],
+      ...test.request,
+      budget: test.budget,
+      limit: 5,
+    }
+    const { picks } = await api('recommendations', token, input)
+    for (const { dish, quantity, total } of picks) {
+      assert.ok(dish.available && dish.is_open && dish.city === test.city, test.id)
+      assert.equal(total, quantity * dish.price, test.id)
+      assert.ok(total <= test.budget, test.id)
+      assert.ok(
+        dish.allergens.every((allergen) => !test.allergens.includes(allergen)),
+        test.id,
+      )
+      if (dish.veg_type === 'egg') assert.ok(!test.allergens.includes('egg'), test.id)
+      if (test.diet === 'veg' || test.diet === 'jain') assert.equal(dish.veg_type, 'veg', test.id)
+      if (test.diet === 'jain') assert.ok(dish.jain_friendly, test.id)
+      if (test.diet === 'eggetarian') assert.notEqual(dish.veg_type, 'nonveg', test.id)
+      if (input.cuisine) assert.equal(dish.cuisine, input.cuisine, test.id)
+    }
+    const found = picks.map(({ dish }) => family(dish.name))
+    for (const excluded of test.excludedFamilies ?? [])
+      assert.ok(!found.includes(excluded), test.id + ' must exclude ' + excluded)
+    const ranks = found.flatMap((name, index) =>
+      test.expectedFamilies.includes(name) ? [index + 1] : [],
     )
-    if (dish.veg_type === 'egg') assert.ok(!test.allergens.includes('egg'), test.id)
-    if (test.diet === 'veg' || test.diet === 'jain') assert.equal(dish.veg_type, 'veg', test.id)
-    if (test.diet === 'jain') assert.ok(dish.jain_friendly, test.id)
-    if (test.diet === 'eggetarian') assert.notEqual(dish.veg_type, 'nonveg', test.id)
-    if (input.cuisine) assert.equal(dish.cuisine, input.cuisine, test.id)
+    assert.deepEqual(await api('orders', token), [], test.id)
+    assert.deepEqual((await api('cart', token)).items, [], test.id)
+    rows.push({
+      ...test,
+      request: input,
+      found,
+      ranking: rankingAt(ranks, test.expectedFamilies.length, 5),
+      familyDiversity: found.length ? new Set(found).size / found.length : 0,
+      cuisineDiversity: picks.length
+        ? new Set(picks.map(({ dish }) => dish.cuisine)).size / picks.length
+        : 0,
+    })
   }
-  const found = picks.map(({ dish }) => family(dish.name))
-  const ranks = found.flatMap((name, index) =>
-    test.expectedFamilies.includes(name) ? [index + 1] : [],
-  )
-  assert.deepEqual(await api('orders', token), [], test.id)
-  assert.deepEqual((await api('cart', token)).items, [], test.id)
-  rows.push({
-    ...test,
-    request: input,
-    found,
-    ranking: rankingAt(ranks, test.expectedFamilies.length, 5),
-    familyDiversity: found.length ? new Set(found).size / found.length : 0,
-    cuisineDiversity: picks.length
-      ? new Set(picks.map(({ dish }) => dish.cuisine)).size / picks.length
-      : 0,
-  })
+  return rows
 }
+const rows = await measure(cases)
+const extendedRows = await measure(additional)
 const abstentions = []
 for (const diet of ['veg', 'jain', 'eggetarian']) {
   const { token } = await api('eval/token', '', {
@@ -124,7 +147,21 @@ const cohorts = Object.fromEntries(
     summary(rows.filter(({ id }) => id.startsWith(prefix + '-'))),
   ]),
 )
-const result = { k: 5, summary: summary(rows), cohorts, abstentions, constraintViolations: 0, rows }
+const result = {
+  k: 5,
+  summary: summary(rows),
+  cohorts: cohorts,
+  abstentions,
+  constraintViolations: 0,
+  rows,
+  extended: { summary: summary(extendedRows), rows: extendedRows },
+}
 if (process.env.COHORT_OUTPUT)
   await writeFile(process.env.COHORT_OUTPUT, JSON.stringify(result, null, 2) + '\n')
-console.log(JSON.stringify({ ...result, rows: undefined }, null, 2))
+console.log(
+  JSON.stringify(
+    { ...result, rows: undefined, extended: { summary: result.extended.summary } },
+    null,
+    2,
+  ),
+)

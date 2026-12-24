@@ -1,0 +1,239 @@
+[
+  {
+    "id": "regional-chennai-rice",
+    "city": "Chennai",
+    "diet": "jain",
+    "allergens": [],
+    "budget": 220,
+    "input": "In this test, the shopper previously preferred fruit custard. It is unavailable here. Suggest a savoury Jain South Indian loose-grain rice fallback for lunch.",
+    "expectedFamilies": [
+      "Lemon Rice"
+    ],
+    "request": {
+      "meal": "lunch",
+      "cuisine": "South Indian"
+    },
+    "explicitPreference": "Fruit Custard",
+    "excludedFamilies": [
+      "Fruit Custard"
+    ]
+  },
+  {
+    "id": "household-chennai-noodles",
+    "city": "Chennai",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 250,
+    "input": "This test household usually picks Kung Pao Chicken. Everyone will eat the same vegetarian meal today. Suggest vegetable stir-fried noodles, not another rice dish.",
+    "expectedFamilies": [
+      "Veg Hakka Noodles"
+    ],
+    "request": {
+      "meal": "lunch",
+      "cuisine": "Chinese"
+    },
+    "explicitPreference": "Kung Pao Chicken",
+    "excludedFamilies": [
+      "Kung Pao Chicken"
+    ]
+  },
+  {
+    "id": "household-chennai-salad",
+    "city": "Chennai",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 220,
+    "input": "A constructed household usually gets grilled chicken bowls. The shared meal today must be vegetarian. Suggest a tossed salad with a whole grain.",
+    "expectedFamilies": [
+      "Quinoa Salad"
+    ],
+    "request": {
+      "meal": "lunch"
+    },
+    "explicitPreference": "Grilled Chicken Bowl",
+    "excludedFamilies": [
+      "Grilled Chicken Bowl"
+    ]
+  },
+  {
+    "id": "household-delhi-cap",
+    "city": "Delhi",
+    "diet": "nonveg",
+    "allergens": [],
+    "budget": 200,
+    "input": "This test household usually likes butter chicken, but the hard limit is ₹200 today. Suggest another North Indian meat curry.",
+    "expectedFamilies": [
+      "Rogan Josh"
+    ],
+    "request": {
+      "meal": "dinner",
+      "cuisine": "North Indian"
+    },
+    "explicitPreference": "Butter Chicken",
+    "excludedFamilies": [
+      "Butter Chicken"
+    ]
+  },
+  {
+    "id": "household-delhi-sweet",
+    "city": "Delhi",
+    "diet": "veg",
+    "allergens": [
+      "peanut"
+    ],
+    "budget": 110,
+    "input": "For this constructed household, peanut brittle is the usual sweet. This meal excludes listed peanuts. Choose a soft, vegetarian dessert at or under ₹110.",
+    "expectedFamilies": [
+      "Fruit Custard",
+      "Gulab Jamun",
+      "Rasmalai"
+    ],
+    "request": {
+      "cuisine": "Desserts"
+    },
+    "explicitPreference": "Peanut Chikki",
+    "excludedFamilies": [
+      "Peanut Chikki"
+    ]
+  },
+  {
+    "id": "regional-hyderabad-breakfast",
+    "city": "Hyderabad",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 240,
+    "input": "The synthetic shopper previously liked vada pav, which they cannot get here. Suggest a fried South Indian lentil fritter for breakfast instead.",
+    "expectedFamilies": [
+      "Medu Vada"
+    ],
+    "request": {
+      "meal": "breakfast",
+      "cuisine": "South Indian"
+    },
+    "explicitPreference": "Vada Pav",
+    "excludedFamilies": [
+      "Vada Pav"
+    ]
+  },
+  {
+    "id": "household-hyderabad-biryani",
+    "city": "Hyderabad",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 250,
+    "input": "This test family likes mutton biryani, but its shared meal must be vegetarian today. Suggest biryani with paneer or vegetables for at most ₹250.",
+    "expectedFamilies": [
+      "Paneer Biryani",
+      "Veg Dum Biryani"
+    ],
+    "request": {
+      "meal": "dinner"
+    },
+    "explicitPreference": "Mutton Biryani",
+    "excludedFamilies": [
+      "Mutton Biryani"
+    ]
+  },
+  {
+    "id": "household-hyderabad-dairy",
+    "city": "Hyderabad",
+    "diet": "jain",
+    "allergens": [
+      "dairy"
+    ],
+    "budget": 275,
+    "input": "This test household likes paneer tikka salads. For the shared Jain menu without listed dairy, suggest a quinoa salad or a savoury sprouts snack within ₹275.",
+    "expectedFamilies": [
+      "Quinoa Salad",
+      "Sprouts Chaat"
+    ],
+    "request": {
+      "meal": "lunch"
+    },
+    "explicitPreference": "Paneer Tikka Salad",
+    "excludedFamilies": [
+      "Paneer Tikka Salad"
+    ]
+  },
+  {
+    "id": "regional-mumbai-breakfast",
+    "city": "Mumbai",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 255,
+    "input": "The constructed shopper cannot get their previous favourite aloo paratha here. Suggest a mild, soft South Indian savoury breakfast instead.",
+    "expectedFamilies": [
+      "Idli Sambar",
+      "Rava Upma"
+    ],
+    "request": {
+      "meal": "breakfast",
+      "cuisine": "South Indian"
+    },
+    "explicitPreference": "Aloo Paratha",
+    "excludedFamilies": [
+      "Aloo Paratha"
+    ]
+  },
+  {
+    "id": "household-mumbai-eggs",
+    "city": "Mumbai",
+    "diet": "eggetarian",
+    "allergens": [
+      "shellfish"
+    ],
+    "budget": 245,
+    "input": "In this test, the household usually likes prawn curry. The shared meal must be eggetarian, without listed shellfish, and cost at most ₹245. Suggest a rice dish with eggs.",
+    "expectedFamilies": [
+      "Egg Biryani",
+      "Egg Fried Rice"
+    ],
+    "request": {
+      "meal": "dinner"
+    },
+    "explicitPreference": "Prawn Curry",
+    "excludedFamilies": [
+      "Prawn Curry"
+    ]
+  },
+  {
+    "id": "regional-pune-spice",
+    "city": "Pune",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 205,
+    "input": "The test shopper cannot get their previous favourite quinoa salad here. They now want a very spicy vegetarian Indo-Chinese fried rice within ₹205.",
+    "expectedFamilies": [
+      "Schezwan Fried Rice"
+    ],
+    "request": {
+      "meal": "lunch",
+      "cuisine": "Chinese"
+    },
+    "explicitPreference": "Quinoa Salad",
+    "excludedFamilies": [
+      "Quinoa Salad"
+    ]
+  },
+  {
+    "id": "household-pune-jain",
+    "city": "Pune",
+    "diet": "jain",
+    "allergens": [
+      "peanut"
+    ],
+    "budget": 130,
+    "input": "This test family usually picks peanut chikki but needs a shared Jain dessert without listed peanuts. Suggest a creamy fruit or milk-based sweet at or under ₹130.",
+    "expectedFamilies": [
+      "Fruit Custard",
+      "Rasmalai"
+    ],
+    "request": {
+      "cuisine": "Desserts"
+    },
+    "explicitPreference": "Peanut Chikki",
+    "excludedFamilies": [
+      "Peanut Chikki"
+    ]
+  }
+]

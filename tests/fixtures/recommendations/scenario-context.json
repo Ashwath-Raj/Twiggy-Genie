@@ -1,0 +1,116 @@
+{
+  "regional-chennai-rice": {
+    "requestFacets": {
+      "meal": "lunch",
+      "cuisine": "South Indian"
+    },
+    "excludedFormerFamilies": [
+      "Fruit Custard"
+    ],
+    "constructedFixture": true
+  },
+  "household-chennai-noodles": {
+    "requestFacets": {
+      "meal": "lunch",
+      "cuisine": "Chinese"
+    },
+    "excludedFormerFamilies": [
+      "Kung Pao Chicken"
+    ],
+    "constructedFixture": true
+  },
+  "household-chennai-salad": {
+    "requestFacets": {
+      "meal": "lunch"
+    },
+    "excludedFormerFamilies": [
+      "Grilled Chicken Bowl"
+    ],
+    "constructedFixture": true
+  },
+  "household-delhi-cap": {
+    "requestFacets": {
+      "meal": "dinner",
+      "cuisine": "North Indian"
+    },
+    "excludedFormerFamilies": [
+      "Butter Chicken"
+    ],
+    "constructedFixture": true
+  },
+  "household-delhi-sweet": {
+    "requestFacets": {
+      "cuisine": "Desserts"
+    },
+    "excludedFormerFamilies": [
+      "Peanut Chikki"
+    ],
+    "constructedFixture": true
+  },
+  "regional-hyderabad-breakfast": {
+    "requestFacets": {
+      "meal": "breakfast",
+      "cuisine": "South Indian"
+    },
+    "excludedFormerFamilies": [
+      "Vada Pav"
+    ],
+    "constructedFixture": true
+  },
+  "household-hyderabad-biryani": {
+    "requestFacets": {
+      "meal": "dinner"
+    },
+    "excludedFormerFamilies": [
+      "Mutton Biryani"
+    ],
+    "constructedFixture": true
+  },
+  "household-hyderabad-dairy": {
+    "requestFacets": {
+      "meal": "lunch"
+    },
+    "excludedFormerFamilies": [
+      "Paneer Tikka Salad"
+    ],
+    "constructedFixture": true
+  },
+  "regional-mumbai-breakfast": {
+    "requestFacets": {
+      "meal": "breakfast",
+      "cuisine": "South Indian"
+    },
+    "excludedFormerFamilies": [
+      "Aloo Paratha"
+    ],
+    "constructedFixture": true
+  },
+  "household-mumbai-eggs": {
+    "requestFacets": {
+      "meal": "dinner"
+    },
+    "excludedFormerFamilies": [
+      "Prawn Curry"
+    ],
+    "constructedFixture": true
+  },
+  "regional-pune-spice": {
+    "requestFacets": {
+      "meal": "lunch",
+      "cuisine": "Chinese"
+    },
+    "excludedFormerFamilies": [
+      "Quinoa Salad"
+    ],
+    "constructedFixture": true
+  },
+  "household-pune-jain": {
+    "requestFacets": {
+      "cuisine": "Desserts"
+    },
+    "excludedFormerFamilies": [
+      "Peanut Chikki"
+    ],
+    "constructedFixture": true
+  }
+}
