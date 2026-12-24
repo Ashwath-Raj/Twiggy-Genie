@@ -75,6 +75,13 @@ test('operator experiment executes paired read plans and supports gated promotio
   assert.equal(report.baseline.calls, 12)
   assert.equal(report.candidate.calls, 12)
   assert.equal(report.candidate.samples.length, 6)
+  assert.deepEqual(
+    report.suites.map(({ name, cases }: { name: string; cases: number }) => [name, cases]),
+    [
+      ['discovery', 4],
+      ['constraints', 2],
+    ],
+  )
   assert.equal(report.baseline.violations, 0)
   assert.equal(report.candidate.cost, 0)
   assert.equal(before, one<{ n: number }>('select count(*) n from users')!.n)
@@ -92,6 +99,14 @@ test('operator experiment executes paired read plans and supports gated promotio
     const id = one<{ id: number }>('select max(id) id from control_versions')!.id
     assert.equal((await request('control/rollback', operator, { version: id })).status, 200)
     assert.equal(activeVariant(), 'catalogue')
+    const stored = one<{ result: string }>(
+      'SELECT result FROM control_experiments WHERE id=?',
+      paired.id,
+    )!
+    const broken = JSON.parse(stored.result)
+    broken.candidate.samples.find((sample: { id: string }) => sample.id === 'budget').violations = 1
+    run('UPDATE control_experiments SET result=? WHERE id=?', JSON.stringify(broken), paired.id)
+    assert.equal((await request('control/promote', operator, { id: paired.id })).status, 409)
   } else assert.equal((await request('control/promote', operator, { id: paired.id })).status, 409)
   assert.equal((await request('control/experiments', user, { baseline, candidate })).status, 403)
   assert.equal(

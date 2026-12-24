@@ -1,3 +1,4 @@
+import { captureCatalogueInTransaction } from './catalogue-snapshot.ts'
 import { randomUUID } from 'node:crypto'
 import type { Express } from 'express'
 import { z } from 'zod'
@@ -50,6 +51,13 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS catalogue_version_audit (
     version TEXT NOT NULL REFERENCES catalogue_versions, action TEXT NOT NULL,
     actor INTEGER REFERENCES users ON DELETE SET NULL, created INTEGER NOT NULL,
+    PRIMARY KEY(version,action)
+  );
+  CREATE TABLE IF NOT EXISTS catalogue_version_snapshots (
+    version TEXT NOT NULL REFERENCES catalogue_versions,
+    action TEXT NOT NULL CHECK(action IN ('publish','rollback')),
+    snapshot TEXT NOT NULL REFERENCES catalogue_snapshots,
+    captured INTEGER NOT NULL,
     PRIMARY KEY(version,action)
   );
   CREATE TABLE IF NOT EXISTS catalogue_imported_dishes (
@@ -238,7 +246,11 @@ export function mountCataloguePublication(app: Express) {
       'SELECT action,actor,created FROM catalogue_version_audit WHERE version=? ORDER BY rowid',
       version.id,
     )
-    res.json({ ...version, audit })
+    const snapshots = all(
+      'SELECT action,snapshot,captured FROM catalogue_version_snapshots WHERE version=? ORDER BY captured,rowid',
+      version.id,
+    )
+    res.json({ ...version, audit, snapshots })
   })
   app.post(base, (req, res) => {
     const input = versionInput.parse(req.body)
@@ -286,6 +298,15 @@ export function mountCataloguePublication(app: Express) {
           if (command.action === 'rollback') rollBack(id, version.inputs, uid)
           run('UPDATE catalogue_versions SET status=? WHERE id=?', next, id)
           audit(id, command.action, uid)
+          if (command.action !== 'approve')
+            run(
+              'INSERT INTO catalogue_version_snapshots VALUES(?,?,?,?)',
+              id,
+              command.action,
+              captureCatalogueInTransaction(),
+              Date.now(),
+            )
+
           return { id }
         },
       ),

@@ -1,3 +1,4 @@
+import { captureCatalogue, catalogueSnapshotBody } from './catalogue-snapshot.ts'
 import { readFileSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -39,6 +40,9 @@ const selection = z.strictObject({
     .optional(),
   authored: authoredDataset.optional(),
   moduleCases: moduleDataset.optional(),
+  catalogueVersion: z
+    .strictObject({ id: z.uuid(), action: z.enum(['publish', 'rollback']) })
+    .optional(),
   profile: profiles,
   minimumPassPercent: z.int().min(1).max(100),
 })
@@ -53,6 +57,7 @@ export type BenchContext = {
   minimumPassPercent: number
   build: string
   dataset: string
+  catalogue?: { id: string; captured: number }
   environment: { node: string; runner: string; provider: 'offline'; assertions: 'deterministic' }
   replayOf?: string
   comparedTo?: string
@@ -80,7 +85,13 @@ export function requireBenchVisibility(uid: number, id: string) {
     fail('NOT_FOUND', 'Run unavailable.', 404)
 }
 export function sameBenchDataset(a: string, b: string) {
-  return contextFor(a)?.authoredDataset === contextFor(b)?.authoredDataset
+  const first = contextFor(a),
+    second = contextFor(b)
+  return (
+    first?.authoredDataset === second?.authoredDataset &&
+    first?.catalogue?.id === second?.catalogue?.id &&
+    first?.catalogue?.captured === second?.catalogue?.captured
+  )
 }
 let busy = false
 async function capturedRun(config: Omit<BenchContext, 'passed'>) {
@@ -106,6 +117,10 @@ async function capturedRun(config: Omit<BenchContext, 'passed'>) {
         profile: config.profile,
         moduleCases: config.moduleCases,
         moduleCaseIds: config.moduleCaseIds,
+        catalogue: config.catalogue && {
+          ...config.catalogue,
+          body: catalogueSnapshotBody(config.catalogue.id),
+        },
       }),
     )
     const report = JSON.parse((await worker).stdout) as Report
@@ -164,7 +179,16 @@ export function mountBenchReplay(app: Express) {
       : samples.filter((fixture) => config.cases?.includes(fixture.id))
     if (config.cases && fixtures.length !== config.cases.length)
       fail('SCENARIO', 'Choose valid fixture IDs.', 400)
+    const catalogue = config.catalogueVersion
+      ? one<{ id: string; captured: number }>(
+          'SELECT snapshot id,captured FROM catalogue_version_snapshots WHERE version=? AND action=?',
+          config.catalogueVersion.id,
+          config.catalogueVersion.action,
+        )
+      : { id: captureCatalogue(), captured: Date.now() }
+    if (!catalogue) fail('REPLAY_CONTEXT', 'This catalogue version has no recorded snapshot.', 404)
     const inputs = {
+      catalogue,
       authoredDataset:
         (config.authored || config.moduleCases) &&
         hash(JSON.stringify(config.authored ?? config.moduleCases)),

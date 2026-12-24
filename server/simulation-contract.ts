@@ -84,6 +84,15 @@ export type SimulationEntry = {
   decision: string
   evidence: string
 }
+export type SimulationEventCheckpoint = {
+  tick: number
+  challenged: boolean
+  unexpected: boolean
+  prematureReceipts: number
+  calls: number
+  trace: SimulationEntry[]
+}
+
 export type SimulationArm = {
   variant: SimulationConfig['baseline']
   restaurantId?: string

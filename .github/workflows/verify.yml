@@ -85,6 +85,20 @@ jobs:
           mkdir -p verification
           docker build --build-arg BUILD_REVISION="$BUILD_SHA" --progress=plain -t "twiggy:$BUILD_SHA" . 2>&1 | tee verification/container-build.log
           grep -E 'ℹ pass [1-9][0-9]+' verification/container-build.log
+      - name: Gate product recovery, replay, and promotion regressions
+        run: |
+          evidence=verification/container-build.log
+          {
+            grep -F '✔ an interrupted Hinglish workflow recovers an explicitly resumed pending draft exactly once after read correction (' "$evidence"
+            grep -F '✔ a captured cross-module case shares synthetic profile state and replays in the existing journal (' "$evidence"
+            grep -F '✔ a restarted process retains committed restaurant results and event progress for composed (' "$evidence"
+            grep -F '✔ every live HTTP write-capable route and MCP tool has an explicit retry classification (' "$evidence"
+            grep -F '✔ structured catalogue review publishes atomically and rollback preserves receipts and revokes previews (' "$evidence"
+            grep -F '✔ backtest scores closed periods using only earlier observations and abstains for sparse history (' "$evidence"
+            grep -F '✔ planned spending compares the saved item estimate with the actual re-priced receipt (' "$evidence"
+            grep -F '✔ recovery inspects a committed keyed plan, allows an authorized pending read correction and never replays the unknown write (' "$evidence"
+            grep -F '✔ operator experiment executes paired read plans and supports gated promotion and rollback (' "$evidence"
+          } | tee verification/product-acceptance.log
       - name: Scan and record the exact production image
         id: image_scan
         run: |

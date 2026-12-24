@@ -50,6 +50,7 @@ const routes = {
     'POST /api/orders/preview',
     'POST /api/chat',
     'POST /api/chat/requests/:id/resume-reads',
+    'POST /api/chat/requests/:id/resume-meal-draft',
     'PATCH /api/chat/requests/:id/tasks/:task',
   ],
   read: [

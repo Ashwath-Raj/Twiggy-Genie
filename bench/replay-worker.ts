@@ -1,3 +1,5 @@
+import { restoreReplayCatalogue } from '../server/catalogue-snapshot.ts'
+import { setFixtureOpeningTime } from '../server/opening-hours.ts'
 import { randomUUID } from 'node:crypto'
 import { evaluateModules } from './module-runner.ts'
 import { moduleDataset, type ModuleCase } from './modules.ts'
@@ -17,12 +19,17 @@ const config =
         profile: string
         moduleCases?: ModuleCase[]
         moduleCaseIds?: number[]
+        catalogue?: { id: string; body: string; captured: number }
       })
     : undefined
 const selected =
   config?.fixtures ?? samples.filter((sample) => sample.id === Number(process.argv[2]))
 if (!selected.length && !config?.moduleCases?.length) throw Error('No evaluation fixtures')
 seed()
+if (config?.catalogue) {
+  restoreReplayCatalogue(config.catalogue.id, config.catalogue.body)
+  setFixtureOpeningTime(config.catalogue.captured)
+}
 if (config)
   run(
     'INSERT INTO control_versions(variant,previous,reason,created) VALUES(?,?,?,?)',

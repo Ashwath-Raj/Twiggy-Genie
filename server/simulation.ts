@@ -11,12 +11,15 @@ import {
   simulationInput,
   type SimulationArm,
   type SimulationConfig,
+  type SimulationEventCheckpoint,
   type SimulationReport,
   type SavedSimulation,
 } from './simulation-contract.ts'
 
 import {
   checkpointSimulationArm,
+  checkpointSimulationEvent,
+  simulationEventCheckpoint,
   createSimulationJob,
   listSimulationJobs,
   nextSimulationAttempt,
@@ -47,11 +50,17 @@ type Job = NonNullable<ReturnType<typeof unfinishedSimulation>>
 type Unit = ReturnType<typeof simulationUnits>[number]
 let active: { id: string; uid: number; controller: AbortController } | undefined
 class WorkerInterrupted extends Error {}
-async function execute(inputs: SimulationConfig, unit: Unit, signal: AbortSignal) {
+async function execute(
+  inputs: SimulationConfig,
+  unit: Unit,
+  signal: AbortSignal,
+  job: string,
+  position: number,
+) {
   signal.throwIfAborted()
   // Only isolated synthetic state enters the worker. Production rows and credentials stay in the parent.
   const worker = new Worker(new URL('./simulation-worker.ts', import.meta.url), {
-    workerData: { inputs, ...unit },
+    workerData: { inputs, ...unit, resume: simulationEventCheckpoint(job, position) },
     env: {
       DB_PATH: ':memory:',
       STEP_MS: '30000',
@@ -66,10 +75,21 @@ async function execute(inputs: SimulationConfig, unit: Unit, signal: AbortSignal
       cancel = () => reject(Error('CANCELLED'))
       timeout = setTimeout(() => reject(new WorkerInterrupted('Simulation timed out.')), 45_000)
       signal.addEventListener('abort', cancel, { once: true })
-      worker.once(
+      worker.on(
         'message',
-        (message: { result?: SimulationArm; error?: 'NO_FIXTURE' | 'FAILED' }) => {
-          if (message.result) resolve(message.result)
+        (message: {
+          result?: SimulationArm
+          event?: SimulationEventCheckpoint
+          error?: 'NO_FIXTURE' | 'FAILED'
+        }) => {
+          if (message.event) {
+            try {
+              checkpointSimulationEvent(job, position, message.event)
+              worker.postMessage(message.event.tick)
+            } catch (error) {
+              reject(error)
+            }
+          } else if (message.result) resolve(message.result)
           else reject(Error(message.error ?? 'FAILED'))
         },
       )
@@ -107,7 +127,7 @@ async function runJob(job: Job) {
           break
         }
         try {
-          const result = await execute(context.inputs, unit, controller.signal)
+          const result = await execute(context.inputs, unit, controller.signal, job.id, position)
           checkpointSimulationArm(job.id, position, result)
           results.push(result)
           break

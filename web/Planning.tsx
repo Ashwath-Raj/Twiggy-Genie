@@ -1049,6 +1049,13 @@ function Spending({ run, report, version }: SectionProps) {
           </section>
           <section className="stack">
             <h4>Forecast and planned meals</h4>
+            {s.plannedVersusActual.orders.length > 0 && (
+              <p>
+                Across {s.plannedVersusActual.orders.length} purchases from prepared meal plans, the
+                planned item costs totalled {money(s.plannedVersusActual.planned)} and the final
+                item costs totalled {money(s.plannedVersusActual.actual)}.
+              </p>
+            )}
             {s.projection.method === 'weekday_history' ? (
               <>
                 <strong>{money(s.projection.point)} projected</strong>

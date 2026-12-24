@@ -154,6 +154,47 @@ test('structured catalogue review publishes atomically and rollback preserves re
     ).status,
     409,
   )
+  assert.deepEqual(
+    details.snapshots.map((s: { action: string }) => s.action),
+    ['publish', 'rollback'],
+  )
+  assert.notEqual(details.snapshots[0].snapshot, details.snapshots[1].snapshot)
+  const suite = {
+    name: 'Historical listing',
+    profile: 'catalogue',
+    minimumPassPercent: 100,
+    catalogueVersion: { id: version.id, action: 'publish' },
+    moduleCases: [
+      {
+        name: 'Read published catalogue after rollback',
+        profile: shopper,
+        steps: [
+          {
+            fixture: { module: 'retrieval', filters: { query: dish.name } },
+            expect: [{ path: ['dishes', 0, 'id'], equals: dish.id }],
+          },
+        ],
+      },
+    ],
+  }
+  const capturedResponse = await request('bench/suites/run', suite)
+  assert.equal(
+    capturedResponse.status,
+    201,
+    capturedResponse.status === 201 ? undefined : await capturedResponse.text(),
+  )
+  const captured = await capturedResponse.json()
+  assert.equal(captured.context.catalogue.id, details.snapshots[0].snapshot)
+  assert.equal(captured.context.passed, true)
+  const replayResponse = await request('bench/replay', { runId: captured.id })
+  assert.equal(replayResponse.status, 200)
+  const replay = await replayResponse.json()
+  assert.deepEqual(replay.context.catalogue, captured.context.catalogue)
+  assert.equal(replay.context.passed, true)
+  assert.equal(
+    one<{ available: number }>('SELECT available FROM dishes WHERE id=?', dish.id)?.available,
+    0,
+  )
 })
 
 test('an unverified menu can retain withdrawn information without contributing food evidence or saleable items', async () => {

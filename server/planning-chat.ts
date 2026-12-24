@@ -10,6 +10,25 @@ const day = 86400000
 const dateInIndia = (ms: number) => new Date(ms + 330 * 60000).toISOString().slice(0, 10)
 const amount = (n: number) => '₹' + n.toLocaleString('en-IN')
 
+export function planningDraftInput(text: string, reference = Date.now()) {
+  const create = text.trim().toLowerCase().match(planCreationPattern)
+  if (!create) return null
+  const [, duration, meal, start, budget] = create
+  const name = meal[0].toUpperCase() + meal.slice(1)
+  return {
+    name: name + ' plan',
+    start:
+      start === 'today'
+        ? dateInIndia(reference)
+        : start === 'tomorrow'
+          ? dateInIndia(reference + day)
+          : start,
+    days: duration === 'daily' ? 1 : 7,
+    meals: [name],
+    budget: Number(budget),
+  }
+}
+
 // Action buttons route to the same forms used by the storefront. Never persist invitation or checkout credentials in replies.
 export function planningChat(
   uid: number,
@@ -102,27 +121,10 @@ export function planningChat(
   }
   if (!/\bmeal plans?\b/.test(text)) return null
   // Parse a complete, unambiguous request. Unrecognized qualifiers are left to the editable form.
-  const create = text.match(planCreationPattern)
-  if (create) {
+  const draft = planningDraftInput(text)
+  if (draft) {
     if (!allowWrites) return null
-    const [, length, meal, start, limit] = create
-    const date =
-      start === 'today'
-        ? dateInIndia(Date.now())
-        : start === 'tomorrow'
-          ? dateInIndia(Date.now() + day)
-          : start
-    const p = generatePlan(
-      uid,
-      {
-        name: meal[0].toUpperCase() + meal.slice(1) + ' plan',
-        start: date,
-        days: length === 'daily' ? 1 : 7,
-        meals: [meal[0].toUpperCase() + meal.slice(1)],
-        budget: Number(limit),
-      },
-      writeKey,
-    )
+    const p = generatePlan(uid, draft, writeKey)
     return {
       kind: 'results',
       planningTab: 'Meal plans',

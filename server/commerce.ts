@@ -1,3 +1,4 @@
+import { linkPlannedPurchase } from './planned-purchases.ts'
 import './order-audit.ts'
 import { initializeOrderSimulation, orderSimulation } from './simulation-events.ts'
 import { memory } from './memory.ts'
@@ -275,6 +276,7 @@ export function placeOrder(uid: number, session: string, confirmation: string, k
         now,
         hash(confirmation),
       )
+      linkPlannedPurchase(uid, c.version, id)
       initializeOrderSimulation(id, c.items[0].restaurant_id)
       if (user(uid).memory) memory(uid)
       allocate(id, c.items)

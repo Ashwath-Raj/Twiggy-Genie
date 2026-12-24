@@ -19,12 +19,14 @@ import {
   type SimulationArm,
   type SimulationConfig,
   type SimulationEntry,
+  type SimulationEventCheckpoint,
 } from './simulation-contract.ts'
 
-const { inputs, variant, restaurantId } = workerData as {
+const { inputs, variant, restaurantId, resume } = workerData as {
   inputs: unknown
   variant: SimulationConfig['baseline']
   restaurantId?: string
+  resume?: SimulationEventCheckpoint
 }
 const config = simulationInput.parse(inputs)
 const app = makeApp()
@@ -153,21 +155,9 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
     const restaurant = body('restaurants', rid)
     const original = body('dishes', id)
     let old = timelineState(events, 0, config.units)
-    let challenged = false
-    let unexpected = false
-    for (tick of timelineTicks(events)) {
-      const state = timelineState(events, tick, config.units)
-      const ending = sortedEvents(events.filter((e) => e.tick + e.duration === tick))
-      eventIds = state.active.map((e) => e.id)
-      for (const event of ending) {
-        eventIds = [event.id]
-        note('Event ' + event.id, 'ended', event.group ?? event.kind)
-      }
-      for (const event of state.active.filter((event) => event.tick === tick)) {
-        eventIds = [event.id, ...(event.after ? [event.after] : [])]
-        note('Event ' + event.id, 'started', (event.group ? event.group + ' · ' : '') + event.kind)
-      }
-      eventIds = state.active.map((e) => e.id)
+    let challenged = resume?.challenged ?? false
+    let unexpected = resume?.unexpected ?? false
+    const applyState = (state: ReturnType<typeof timelineState>) => {
       if (state.closed !== old.closed) {
         replace('restaurants', rid, { ...restaurant, is_open: !state.closed })
         invalidateRestaurant(rid)
@@ -183,6 +173,39 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
       }
       setRestaurantSimulation(rid, { preparation: state.preparation, delivery: state.delivery })
       transport = state.transport
+      old = state
+    }
+    const ticks = timelineTicks(events)
+    if (resume) {
+      if (!ticks.includes(resume.tick)) throw Error('Unknown event checkpoint.')
+      trace.splice(0, trace.length, ...resume.trace)
+      calls = resume.calls
+      if (resume.prematureReceipts)
+        return {
+          variant,
+          dish,
+          passed: false,
+          receipts: resume.prematureReceipts,
+          finalState: null,
+          calls,
+          trace,
+        }
+      applyState(timelineState(events, resume.tick, config.units))
+    }
+    for (tick of ticks.filter((at) => !resume || at > resume.tick)) {
+      const state = timelineState(events, tick, config.units)
+      const ending = sortedEvents(events.filter((e) => e.tick + e.duration === tick))
+      eventIds = state.active.map((e) => e.id)
+      for (const event of ending) {
+        eventIds = [event.id]
+        note('Event ' + event.id, 'ended', event.group ?? event.kind)
+      }
+      for (const event of state.active.filter((event) => event.tick === tick)) {
+        eventIds = [event.id, ...(event.after ? [event.after] : [])]
+        note('Event ' + event.id, 'started', (event.group ? event.group + ' · ' : '') + event.kind)
+      }
+      eventIds = state.active.map((e) => e.id)
+      applyState(state)
       note(
         'Timeline applied',
         state.closed ? 'paused' : 'accepting',
@@ -246,7 +269,30 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
           'Reconciliation after the real confirmation request.',
         )
       }
-      old = state
+      const prematureReceipts = receiptCount(uid)
+      const confirmed = once(parentPort!, 'message')
+      parentPort!.postMessage({
+        event: {
+          tick,
+          challenged,
+          unexpected,
+          prematureReceipts,
+          calls,
+          trace,
+        } satisfies SimulationEventCheckpoint,
+      })
+      const [confirmedTick] = await confirmed
+      if (confirmedTick !== tick) throw Error('Timeline checkpoint not acknowledged.')
+      if (prematureReceipts)
+        return {
+          variant,
+          dish,
+          passed: false,
+          receipts: prematureReceipts,
+          finalState: null,
+          calls,
+          trace,
+        }
     }
     tick = timelineTicks(events).at(-1)
     eventIds = []

@@ -256,3 +256,55 @@ test('recovery inspects a committed keyed plan, allows an authorized pending rea
   assert.equal((await data(token, 'orders')).length, 0)
   assert.ok(!JSON.stringify(details).includes(key))
 })
+
+test('an interrupted Hinglish workflow recovers an explicitly resumed pending draft exactly once after read correction', async () => {
+  const { authenticate } = await import('../server/auth.ts')
+  const {
+    claimAgentRequest,
+    createRequestTasks,
+    recordAgentRecoveryPolicy,
+    interruptAgentRequest,
+  } = await import('../server/agent-requests.ts')
+  const { createTaskGraph } = await import('../server/agent-supervisor.ts')
+  const token = shopper()
+  const { uid, session } = authenticate('Bearer ' + token)
+  const id = crypto.randomUUID()
+  const input =
+    'Mere meal plans dikhao phir create a daily meal plan for lunch starting tomorrow under 900'
+  const graph = createTaskGraph(input)
+  assert.ok(graph && 'tasks' in graph && graph.tasks)
+  assert.deepEqual(
+    graph.tasks.map(({ specialist, dependsOn }) => [specialist, dependsOn]),
+    [
+      ['planning-read', undefined],
+      ['planning-write', 1],
+    ],
+  )
+  claimAgentRequest(uid, session, id, input)
+  createRequestTasks(uid, id, graph.tasks)
+  recordAgentRecoveryPolicy(uid, id)
+  interruptAgentRequest(uid, id)
+  const route = 'chat/requests/' + id
+  const recover = (who: string) =>
+    request(base, route + '/resume-meal-draft', who, { task: 2, confirm: true })
+  await assert.rejects(recover(token), /HTTP 409/)
+  await assert.rejects(recover(shopper()), /HTTP 404/)
+  const correction = await fetch(base + '/api/' + route + '/tasks/1', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ text: 'Is hafte kitna kharch hua', revision: 0 }),
+  })
+  assert.equal(correction.status, 200)
+  assert.deepEqual(
+    (await correction.json()).tasks.map((t: { status: string }) => t.status),
+    ['recovered', 'pending'],
+  )
+  const replays = await Promise.all([recover(token), recover(token)])
+  for (const response of replays)
+    assert.deepEqual(
+      (await response.json()).tasks.map((t: { status: string }) => t.status),
+      ['recovered', 'recovered'],
+    )
+  assert.equal((await data(token, 'plans')).length, 1)
+  assert.deepEqual(await data(token, 'orders'), [])
+})

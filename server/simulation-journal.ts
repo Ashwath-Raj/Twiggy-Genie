@@ -4,6 +4,7 @@ import { fail } from './schema.ts'
 import type {
   SimulationArm,
   SimulationConfig,
+  SimulationEventCheckpoint,
   SimulationJobStatus,
   SimulationReport,
 } from './simulation-contract.ts'
@@ -28,6 +29,11 @@ db.exec(`
     job TEXT NOT NULL REFERENCES simulation_jobs ON DELETE CASCADE,
     position INTEGER NOT NULL, attempts INTEGER NOT NULL, result TEXT,
     PRIMARY KEY(job,position)
+  );
+  CREATE TABLE IF NOT EXISTS simulation_event_journal (
+    job TEXT NOT NULL, position INTEGER NOT NULL, tick INTEGER NOT NULL, checkpoint TEXT NOT NULL,
+    PRIMARY KEY(job,position),
+    FOREIGN KEY(job,position) REFERENCES simulation_arm_journal(job,position) ON DELETE CASCADE
   );
 `)
 
@@ -112,6 +118,36 @@ export function checkpointSimulationArm(id: string, position: number, result: Si
     ).changes
   )
     throw Error('CANCELLED')
+}
+
+export function checkpointSimulationEvent(
+  id: string,
+  position: number,
+  state: SimulationEventCheckpoint,
+) {
+  if (
+    !run(
+      `INSERT INTO simulation_event_journal(job,position,tick,checkpoint)
+       SELECT ?,?,?,? WHERE EXISTS (SELECT 1 FROM simulation_jobs WHERE id=? AND status='running')
+       ON CONFLICT(job,position) DO UPDATE SET tick=excluded.tick,checkpoint=excluded.checkpoint
+       WHERE excluded.tick>simulation_event_journal.tick`,
+      id,
+      position,
+      state.tick,
+      JSON.stringify(state),
+      id,
+    ).changes
+  )
+    throw Error('INVALID_CHECKPOINT')
+}
+
+export function simulationEventCheckpoint(id: string, position: number) {
+  const row = one<{ checkpoint: string }>(
+    'SELECT checkpoint FROM simulation_event_journal WHERE job=? AND position=?',
+    id,
+    position,
+  )
+  return row ? (JSON.parse(row.checkpoint) as SimulationEventCheckpoint) : undefined
 }
 
 export function nextSimulationAttempt(id: string, position: number) {

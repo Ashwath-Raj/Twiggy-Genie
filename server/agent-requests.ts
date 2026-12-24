@@ -1,8 +1,9 @@
+import { effective } from './policy.ts'
 import { all, db, hash, one, random, run, tx } from './db.ts'
 import { fail } from './schema.ts'
-import { planningChat } from './planning-chat.ts'
+import { planningChat, planningDraftInput } from './planning-chat.ts'
 import { correctedPlanningRead, type AgentTask } from './agent-supervisor.ts'
-import { planWriteReceipt } from './planning.ts'
+import { generatePlanInTransaction, planWriteReceipt } from './planning.ts'
 import type { Reply } from './agent.ts'
 
 const lifetime = 24 * 60 * 60 * 1000
@@ -35,6 +36,11 @@ db.exec(`
   );
   CREATE TABLE IF NOT EXISTS agent_task_write_keys(
     uid INTEGER NOT NULL, request_id TEXT NOT NULL, task INTEGER NOT NULL, key TEXT NOT NULL,
+    PRIMARY KEY(uid,request_id,task),
+    FOREIGN KEY(uid,request_id,task) REFERENCES agent_request_tasks(uid,request_id,id) ON DELETE CASCADE
+  );
+  CREATE TABLE IF NOT EXISTS agent_task_recovery_context(
+    uid INTEGER NOT NULL, request_id TEXT NOT NULL, task INTEGER NOT NULL, policy TEXT NOT NULL,
     PRIMARY KEY(uid,request_id,task),
     FOREIGN KEY(uid,request_id,task) REFERENCES agent_request_tasks(uid,request_id,id) ON DELETE CASCADE
   );
@@ -110,6 +116,18 @@ export function createRequestTasks(uid: number, id: string, tasks: AgentTask[]) 
         run('INSERT INTO agent_task_write_keys VALUES(?,?,?,?)', uid, id, task.id, random())
     }
   })
+}
+
+const recoveryPolicy = (uid: number) => hash(JSON.stringify(effective(uid)))
+
+export function recordAgentRecoveryPolicy(uid: number, id: string) {
+  run(
+    `INSERT OR IGNORE INTO agent_task_recovery_context
+     SELECT uid,request_id,task,? FROM agent_task_write_keys WHERE uid=? AND request_id=?`,
+    recoveryPolicy(uid),
+    uid,
+    id,
+  )
 }
 
 export function agentTaskWriteKey(uid: number, id: string, task: number) {
@@ -266,6 +284,54 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
     return agentRequestProgress(uid, session, id)
   })
 }
+export function resumePendingMealDraft(uid: number, session: string, id: string, taskId: number) {
+  return tx(() => {
+    const progress = agentRequestProgress(uid, session, id)
+    const task = progress.tasks.find(({ id }) => id === taskId)
+    if (progress.status !== 'interrupted' || task?.specialist !== 'planning-write')
+      fail('STALE_TASK', 'This request has no interrupted meal draft to recover.')
+    if (task.status === 'recovered' || task.status === 'results') return progress
+    if (task.status !== 'pending')
+      fail('UNCERTAIN_TASK', 'Check for an existing meal plan before starting another draft.')
+    const dependency = progress.tasks.find(({ id }) => id === task.dependency)
+    if (task.dependency !== null && !['results', 'recovered'].includes(dependency?.status ?? ''))
+      fail('TASK_DEPENDENCY', 'Resolve the preceding task before saving this draft.')
+    const { created } = one<{ created: number }>(
+      'SELECT created FROM agent_requests WHERE uid=? AND session=? AND id=?',
+      uid,
+      session,
+      id,
+    )!
+    const recorded = one<{ policy: string }>(
+      'SELECT policy FROM agent_task_recovery_context WHERE uid=? AND request_id=? AND task=?',
+      uid,
+      id,
+      taskId,
+    )
+    if (recorded?.policy !== recoveryPolicy(uid))
+      fail(
+        'STALE_POLICY',
+        'The original meal constraints cannot be confirmed. Start a fresh meal-plan request.',
+      )
+    const draft = planningDraftInput(task.input, created)
+    const key = agentTaskWriteKey(uid, id, taskId)
+    if (!draft || !key || Date.now() - created >= lifetime)
+      fail('STALE_TASK', 'Start a fresh meal-plan request.')
+    const plan = generatePlanInTransaction(uid, draft, key)
+    recordRequestTask(uid, id, taskId, 'recovered', {
+      kind: 'results',
+      text: 'Saved “' + plan.name + '”. Open Meal plans to review it.',
+      planningTab: 'Meal plans',
+      model: 'local',
+      intent: 'planning-recovery',
+      trace: [],
+      tokens: null,
+    })
+    resumePlanningReadsInTx(uid, id)
+    return agentRequestProgress(uid, session, id)
+  })
+}
+
 export function agentRequestProgress(uid: number, session: string, id: string) {
   const row = one<RequestRow>(
     'SELECT * FROM agent_requests WHERE uid=? AND session=? AND id=?',
@@ -281,6 +347,7 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
     status: string
     outcome: string | null
     revision: number
+    dependency: number | null
   }>(
     `SELECT t.id,t.specialist,t.input,t.dependency,t.status,t.outcome,
        (SELECT COUNT(*) FROM agent_task_revisions r WHERE r.uid=t.uid AND r.request_id=t.request_id AND r.task=t.id) revision

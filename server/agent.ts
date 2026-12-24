@@ -6,6 +6,7 @@ import {
   finishAgentRequest,
   interruptAgentRequest,
   recordRequestTask,
+  recordAgentRecoveryPolicy,
 } from './agent-requests.ts'
 import { createTaskGraph } from './agent-supervisor.ts'
 import { evaluationEvidence } from './bench-evidence.ts'
@@ -822,6 +823,7 @@ export async function chat(req: Request, res: Response) {
       for (const limits of graph.explicit) {
         if (limits.declared) tighten(uid, limits.restrictions)
       }
+      if (request_id) recordAgentRecoveryPolicy(uid, request_id)
       const operations = new Map<
         number,
         Promise<{ reply: Reply; action?: string; failure?: string }>
@@ -923,6 +925,7 @@ export async function chat(req: Request, res: Response) {
       const planWrite = !!request_id && !action_id && planCreationPattern.test(text)
       if (planWrite) {
         createRequestTasks(uid, request_id!, [{ id: 1, text, specialist: 'planning-write' }])
+        recordAgentRecoveryPolicy(uid, request_id!)
         recordRequestTask(uid, request_id!, 1, 'running')
       }
       const writeKey = planWrite ? agentTaskWriteKey(uid, request_id!, 1) : undefined

@@ -1,3 +1,4 @@
+import { plannedPurchases, quotePlannedPurchase } from './planned-purchases.ts'
 import { mutationReceipt } from './mutation-receipts.ts'
 import { backtestSpending, estimateSpending, spendingCalibration } from './spending-forecast.ts'
 import { acknowledgeReminder, reminderInbox } from './reminder-inbox.ts'
@@ -77,7 +78,7 @@ export const generatePlanInput = z.strictObject({
   budget: budgetField,
   constraints: planConstraints.optional(),
 })
-type Slot = { date: string; meal: string; dish_id: string; quantity?: number }
+type Slot = { date: string; meal: string; dish_id: string; quantity?: number; plannedCost?: number }
 type Plan = {
   id: string
   name: string
@@ -169,7 +170,7 @@ function validatePlanned(dish: Item, limits: ReturnType<typeof effective>, plan:
 }
 function describe(uid: number, p: Plan) {
   const limits = effective(uid)
-  const slots = p.slots.map((s) => {
+  const slots = p.slots.map(({ plannedCost: _plannedCost, ...s }) => {
     const dish = item(s.dish_id, limits)
     let blocked: string | undefined
     try {
@@ -251,42 +252,41 @@ function createPlan(uid: number, input: z.infer<typeof generatePlanInput>) {
   const p: Plan = {
     ...input,
     id: randomUUID(),
-    slots: schedule.map((slot, i) => ({ ...slot, dish_id: selected[i].value, quantity })),
+    slots: schedule.map((slot, i) => ({
+      ...slot,
+      dish_id: selected[i].value,
+      quantity,
+      plannedCost: selected[i].cost,
+    })),
     minimum: minimum!,
   }
   save(uid, p)
   rememberEpisode(uid, 'plan created', p.id, p.days + '-day meal plan')
   return p
 }
-export function generatePlan(uid: number, body: unknown, key?: string) {
+export function generatePlanInTransaction(uid: number, body: unknown, key?: string) {
   const input = generatePlanInput.parse(body)
   const digest = key === undefined ? undefined : hash(cartRequestKey.parse(key))
-  const plan = tx(() => {
-    if (!digest) return createPlan(uid, input)
-    const now = Date.now()
-    const signature = hash(JSON.stringify(input))
-    run('DELETE FROM plan_requests WHERE expires<=?', now)
-    const prior = one<{ body_hash: string; plan: string }>(
-      'SELECT body_hash,plan FROM plan_requests WHERE uid=? AND digest=?',
-      uid,
-      digest,
-    )
-    if (prior) {
-      if (prior.body_hash !== signature)
-        fail('IDEMPOTENCY_CONFLICT', 'Use a new key for a different plan request.')
-      return getPlan(uid, prior.plan)
-    }
-    const created = createPlan(uid, input)
-    run(
-      'INSERT INTO plan_requests VALUES(?,?,?,?,?)',
-      uid,
-      digest,
-      signature,
-      created.id,
-      now + day,
-    )
-    return created
-  })
+  if (!digest) return createPlan(uid, input)
+  const now = Date.now()
+  const signature = hash(JSON.stringify(input))
+  run('DELETE FROM plan_requests WHERE expires<=?', now)
+  const prior = one<{ body_hash: string; plan: string }>(
+    'SELECT body_hash,plan FROM plan_requests WHERE uid=? AND digest=?',
+    uid,
+    digest,
+  )
+  if (prior) {
+    if (prior.body_hash !== signature)
+      fail('IDEMPOTENCY_CONFLICT', 'Use a new key for a different plan request.')
+    return getPlan(uid, prior.plan)
+  }
+  const created = createPlan(uid, input)
+  run('INSERT INTO plan_requests VALUES(?,?,?,?,?)', uid, digest, signature, created.id, now + day)
+  return created
+}
+export function generatePlan(uid: number, body: unknown, key?: string) {
+  const plan = tx(() => generatePlanInTransaction(uid, body, key))
   return describe(uid, plan)
 }
 export function planWriteReceipt(uid: number, key: string) {
@@ -704,6 +704,7 @@ export function spending(
       history: historical,
     }),
     planned: { total: planned, slots: futureSlots.length, unavailable: blockedPlans },
+    plannedVersusActual: plannedPurchases(uid, start, through),
     scenario: {
       extra,
       total: personalForecast + extra,
@@ -779,6 +780,9 @@ export function mountPlanning(app: Express) {
               'STALE',
               'The plan no longer meets its budget, dietary or availability limits. Review its meals first.',
             )
+          copy.slots.forEach((slot, index) => {
+            slot.plannedCost = priced.slots[index].cost
+          })
           save(uid, copy)
           return { id: copy.id }
         },
@@ -816,6 +820,7 @@ export function mountPlanning(app: Express) {
             if ((count.get(familyName(d.name)) ?? 0) >= (p.constraints?.maxRepeats ?? Infinity))
               fail('VARIETY', 'That meal would exceed the repeat limit.')
             slot.dish_id = dish_id
+            slot.plannedCost = d.price * quantityOf(slot)
             if (describe(uid, p).total > p.budget)
               fail('BUDGET', 'That substitution exceeds the plan budget.')
             save(uid, p)
@@ -839,11 +844,12 @@ export function mountPlanning(app: Express) {
             fail('BUDGET', 'Prices changed. Review the plan budget before preparing a meal.')
           const slot = slotAt(p, index)
           validatePlanned(item(slot.dish_id, effective(uid)), effective(uid), p, slot)
-          stageLines(
+          const staged = stageLines(
             uid,
             [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }],
             planRestrictions(p.constraints),
           )
+          quotePlannedPurchase(uid, staged.version, slot.plannedCost ?? staged.subtotal)
           return { id }
         })
         return cart(uid)

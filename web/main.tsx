@@ -1092,6 +1092,30 @@ function App() {
                           {task.input} · {task.status}
                         </p>
                         {task.outcome?.text && <p>{task.outcome.text}</p>}
+                        {task.specialist === 'planning-write' &&
+                          task.status === 'pending' &&
+                          (task.dependency === null ||
+                            requestProgress.tasks.some(
+                              (prerequisite) =>
+                                prerequisite.id === task.dependency &&
+                                ['results', 'recovered'].includes(prerequisite.status),
+                            )) && (
+                            <button
+                              type="button"
+                              className="outline"
+                              onClick={() => {
+                                void api<RequestProgress>(
+                                  'chat/requests/' + interrupted + '/resume-meal-draft',
+                                  {
+                                    task: task.id,
+                                    confirm: true,
+                                  },
+                                ).then(setRequestProgress, notify)
+                              }}
+                            >
+                              Save pending meal draft
+                            </button>
+                          )}
                         {task.specialist === 'planning-read' &&
                           ['pending', 'running', 'skipped'].includes(task.status) && (
                             <form

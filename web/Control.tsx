@@ -392,6 +392,17 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                   <p>
                     {x.suite} · build {x.build} · dataset {x.dataset}
                   </p>
+                  {x.suites && (
+                    <ul aria-label="Promotion checks">
+                      {x.suites.map((suite) => (
+                        <li key={suite.name}>
+                          {suite.name} · baseline {suite.baselinePassed}/{suite.cases} · candidate{' '}
+                          {suite.candidatePassed}/{suite.cases} ·{' '}
+                          {suite.passed ? 'pass' : 'blocked'}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <table>
                     <thead>
                       <tr>

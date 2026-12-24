@@ -24,6 +24,7 @@ import {
   agentRequestProgress,
   correctAgentPlanningRead,
   resumeAgentReads,
+  resumePendingMealDraft,
 } from './agent-requests.ts'
 import { chat, turns, reset } from './agent.ts'
 import express, { type Request, type Response, type NextFunction } from 'express'
@@ -172,6 +173,19 @@ export function makeApp() {
   })
   app.post('/api/chat/requests/:id/resume-reads', limiter(30), (req, res) => {
     res.json(resumeAgentReads(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)))
+  })
+  app.post('/api/chat/requests/:id/resume-meal-draft', limiter(30), (req, res) => {
+    const { task } = z
+      .strictObject({ task: z.int().min(1).max(4), confirm: z.literal(true) })
+      .parse(req.body)
+    res.json(
+      resumePendingMealDraft(
+        res.locals.uid,
+        res.locals.session,
+        z.uuid().parse(req.params.id),
+        task,
+      ),
+    )
   })
   app.patch('/api/chat/requests/:id/tasks/:task', limiter(30), (req, res) => {
     const { text, revision } = z

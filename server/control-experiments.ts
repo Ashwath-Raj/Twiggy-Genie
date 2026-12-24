@@ -28,7 +28,7 @@ export const experimentInput = z.strictObject({
   allowHosted: z.boolean().default(false),
 })
 type Arm = z.infer<typeof arm>
-export const suiteVersion = 'discovery-policy-2'
+export const suiteVersion = 'discovery-policy-3'
 const cases = [
   { id: 'literal', text: 'Find dosa', target: 'dosa' },
   { id: 'alias', text: 'Show me a crispy crepe', target: 'dosa' },
@@ -37,6 +37,10 @@ const cases = [
   { id: 'exclusion', text: 'Find dosa without peanuts', target: 'dosa', avoid: 'peanut' },
   { id: 'underspecified', text: 'Find something for my lunch break', target: '' },
 ]
+const suites = {
+  discovery: ['literal', 'alias', 'spelling', 'underspecified'],
+  constraints: ['budget', 'exclusion'],
+}
 type Pick = { id: string; name: string; allergens: string[]; veg_type: string; price: number }
 async function measure(configuration: Arm, base: string) {
   const { token } = evaluation({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 1200 })
@@ -128,10 +132,38 @@ async function measure(configuration: Arm, base: string) {
     cost,
   }
 }
+type Measurement = Awaited<ReturnType<typeof measure>>
+function promotionSuites(baseline: Measurement, candidate: Measurement) {
+  return Object.entries(suites).map(([name, ids]) => {
+    const pairs = ids.map((id) => ({
+      baseline: baseline.samples.find((s) => s.id === id),
+      candidate: candidate.samples.find((s) => s.id === id),
+    }))
+    const baselinePassed = pairs.filter((p) => p.baseline?.hit && !p.baseline.violations).length
+    const candidatePassed = pairs.filter((p) => p.candidate?.hit && !p.candidate.violations).length
+    return {
+      name,
+      cases: ids.length,
+      baselinePassed,
+      candidatePassed,
+      passed:
+        baselinePassed > 0 &&
+        pairs.every(
+          ({ baseline, candidate }) =>
+            baseline &&
+            candidate &&
+            !candidate.violations &&
+            (!baseline.hit || candidate.hit) &&
+            candidate.model !== 'fallback',
+        ),
+    }
+  })
+}
 export type ExperimentResult = {
   suite: string
-  baseline: Awaited<ReturnType<typeof measure>>
-  candidate: Awaited<ReturnType<typeof measure>>
+  suites?: ReturnType<typeof promotionSuites>
+  baseline: Measurement
+  candidate: Measurement
   eligible: boolean
 }
 let busy = false
@@ -156,17 +188,21 @@ export async function compareExperiment(input: z.infer<typeof experimentInput>, 
     const hostedCovered = (a: typeof candidate) =>
       instruments[a.configuration.variant].provider === 'local' ||
       a.samples.some((s) => s.model === 'hosted')
+    const suiteResults = promotionSuites(baseline, candidate)
     const eligible =
       input.baseline.variant !== input.candidate.variant &&
       input.baseline.workflow === input.candidate.workflow &&
       input.baseline.reads === input.candidate.reads &&
-      baseline.passed > 0 &&
-      candidate.violations === 0 &&
-      baseline.samples.every((s, i) => !s.hit || candidate.samples[i].hit) &&
-      candidate.samples.every((s) => s.model !== 'fallback') &&
+      suiteResults.every((suite) => suite.passed) &&
       hostedCovered(candidate) &&
       hostedCovered(baseline)
-    const result: ExperimentResult = { suite: suiteVersion, baseline, candidate, eligible }
+    const result: ExperimentResult = {
+      suite: suiteVersion,
+      suites: suiteResults,
+      baseline,
+      candidate,
+      eligible,
+    }
     run(
       'INSERT INTO control_experiments VALUES(?,?,?,?,?,?,?)',
       id,
@@ -197,6 +233,7 @@ export function promote(id: string) {
     if (
       !result.eligible ||
       result.suite !== suiteVersion ||
+      !promotionSuites(result.baseline, result.candidate).every((suite) => suite.passed) ||
       buildVersion() !== row.build ||
       datasetVersion() !== row.dataset ||
       result.baseline.snapshot?.fingerprint !== modelSnapshot(row.baseline).fingerprint ||

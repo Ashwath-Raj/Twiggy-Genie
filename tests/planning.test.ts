@@ -643,3 +643,42 @@ test('keyed profile retries preserve an intervening checkout preview and reject 
   const receipt = await request(token, 'orders', { confirmation_id: preview.confirmation_id })
   assert.equal(receipt.items[0].quantity, 1)
 })
+
+test('planned spending compares the saved item estimate with the actual re-priced receipt', async () => {
+  const host = await fresh()
+  const shopper = authenticate('Bearer ' + host).uid
+  const plan = await request(host, 'plans', {
+    name: 'Receipt comparison',
+    start: '2027-01-11',
+    days: 1,
+    meals: ['Lunch'],
+    budget: 1200,
+  })
+  const { dish_id, cost } = plan.slots[0]
+  const row = one<{ body: string }>('SELECT body FROM dishes WHERE id=?', dish_id)!
+  try {
+    run(
+      "UPDATE dishes SET body=json_set(body,'$.price',json_extract(body,'$.price')+7) WHERE id=?",
+      dish_id,
+    )
+    await request(host, 'plans/' + plan.id + '/prepare', { index: 0 })
+    const preview = await request(host, 'orders/preview', {})
+    const order = await request(host, 'orders', { confirmation_id: preview.confirmation_id })
+    const result = (await request(host, 'spending?period=day')).plannedVersusActual
+    assert.equal(result.orders[0].id, order.order_id)
+    assert.equal(result.planned, cost)
+    assert.equal(result.actual, cost + 7)
+    assert.equal(result.variance, 7)
+    assert.deepEqual(
+      (await request(await fresh(), 'spending?period=day')).plannedVersusActual.orders,
+      [],
+    )
+    assert.equal(
+      one<{ count: number }>('SELECT COUNT(*) count FROM planned_cart_quotes WHERE uid=?', shopper)
+        ?.count,
+      0,
+    )
+  } finally {
+    run('UPDATE dishes SET body=? WHERE id=?', row.body, dish_id)
+  }
+})

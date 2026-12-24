@@ -1,5 +1,7 @@
 import { isScheduledOpen, type WeeklyHours } from './weekly-hours.ts'
 import { isMainThread } from 'node:worker_threads'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { db, one, run } from './db.ts'
 import type { Restaurant } from './schema.ts'
@@ -7,8 +9,12 @@ import { invalidateRestaurant } from './commerce-invalidation.ts'
 
 let fixtureTime: number | undefined
 export function setFixtureOpeningTime(at?: number) {
-  if (isMainThread || process.env.DB_PATH !== ':memory:')
-    throw Error('Fixture time requires an isolated simulation worker.')
+  const benchProcess =
+    process.argv[1] &&
+    resolve(process.argv[1]) ===
+      fileURLToPath(new URL('../bench/replay-worker.ts', import.meta.url))
+  if (process.env.DB_PATH !== ':memory:' || (isMainThread && !benchProcess))
+    throw Error('Fixture time requires an isolated replay or simulation worker.')
   fixtureTime = at
 }
 const dayMinutes = 24 * 60
