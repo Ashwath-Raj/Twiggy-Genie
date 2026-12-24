@@ -1,7 +1,9 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -85,6 +87,46 @@ test('paired seed can run twice and preserves identifiers', () => {
     one<{ value: string }>("SELECT value FROM meta WHERE key='dataset'")?.value,
     fingerprint,
   )
+})
+test('import diagnostics identify malformed catalogue files and preserve the prior dataset', () => {
+  const root = mkdtempSync(join(tmpdir(), 'twiggy-import-'))
+  const file = (name: string) => join(root, name)
+  try {
+    cpSync('data/twiggy_genie_v1', root, { recursive: true })
+    const counts = seed(root)
+    assert.deepEqual([counts.restaurants, counts.dishes, counts.intents], [120, 3000, 40])
+    const dishes = readFileSync(file('dishes.json'), 'utf8')
+    const csv = readFileSync(file('dishes.csv'), 'utf8')
+    const cases: [string, string, RegExp][] = [
+      ['dishes.json', '[', /dishes.json: malformed JSON/],
+      ['dishes.json', '[]', /dishes.json: expected 3000 records, received 0/],
+      ['dishes.json', dishes.replace('"D0002"', '"D0001"'), /duplicate ID D0001 at record 2/],
+      ['dishes.json', dishes.replace('"D0002"', 'null'), /dishes.json: record 2, id/],
+      [
+        'dishes.csv',
+        csv.split('\n').slice(0, 2).join('\n'),
+        /dishes.csv: expected 3000 records, received 1/,
+      ],
+      [
+        'dishes.csv',
+        csv.replace('D0001', 'D0002'),
+        /dishes.csv: record 1 differs from JSON ID D0001/,
+      ],
+      ['dishes.csv', 'id,name\nD0001,"open', /dishes.csv: malformed CSV at line 2/],
+    ]
+    for (const [name, invalid, error] of cases) {
+      writeFileSync(file(name), invalid)
+      assert.throws(() => seed(root), error)
+      assert.equal(
+        one<{ value: string }>("SELECT value FROM meta WHERE key='dataset'")?.value,
+        counts.fingerprint,
+      )
+      assert.equal(one<{ n: number }>('SELECT COUNT(*) n FROM dishes')?.n, 3000)
+      writeFileSync(file(name), name.endsWith('.csv') ? csv : dishes)
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 test('register, hash, login, profile isolation, expiry and logout', async () => {
   const credentials = { email: randomUUID() + '@example.test', password: randomUUID() }

@@ -62,6 +62,36 @@ async function json(path: string, token: string, body?: unknown, key?: string) {
 
 test('explicit fixture extraction, scoped semantic archive, immutable run pairing and replay', async () => {
   const historical = await evaluate(base, [samples[0], samples[4]])
+  // Exercise the aggregate when measurements are present, zero or unavailable.
+  const observation = historical.records[0]
+  const altered = {
+    ...observation,
+    passed: false,
+    latency: 90,
+    checks: { ...observation.checks, diet: false, allergens: false, budget: false },
+    tokens: 4,
+    costUSD: 0.5,
+    recovery: { attempts: 2, recovered: 1 },
+  }
+  const observations = [
+    { ...observation, passed: true, latency: 10, tokens: 3, costUSD: 0 },
+    altered,
+  ]
+  const measured = metrics(observations)
+  assert.deepEqual(
+    [measured.dietary, measured.allergen, measured.budget, measured.violations],
+    [1, 1, 1, 1],
+  )
+  assert.deepEqual([measured.medianMs, measured.p95Ms, measured.tokens], [10, 90, 7])
+  assert.deepEqual(
+    [measured.costPerTask, measured.costPerSuccess, measured.recovery.rate],
+    [0.25, 0.5, 0.5],
+  )
+  const unavailable = metrics([{ ...altered, tokens: null, costUSD: null }])
+  assert.deepEqual(
+    [unavailable.tokens, unavailable.costUSD, unavailable.costPerTask, unavailable.costPerSuccess],
+    [null, null, null, null],
+  )
   assert.equal(historical.metrics.violations, 0)
   assert.equal(historical.metrics.extraction.correct, 4)
   assert.equal(historical.metrics.extraction.labels, 4)
