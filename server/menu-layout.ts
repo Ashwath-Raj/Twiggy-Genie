@@ -1,5 +1,12 @@
 export type MenuBounds = { x0: number; y0: number; x1: number; y1: number }
-export type MenuLine = { text: string; confidence: number; bounds: MenuBounds; block: number }
+export type MenuLine = {
+  text: string
+  confidence: number
+  bounds: MenuBounds
+  block: number
+  nameConfidence?: number
+  priceConfidence?: number
+}
 export type MenuPage = {
   page: number
   text: string

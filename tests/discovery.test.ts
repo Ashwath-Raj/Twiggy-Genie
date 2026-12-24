@@ -257,7 +257,7 @@ test('explicit OCR language packs preserve source scripts and flag uncertain pri
     ['tel', 'Telugu', 'tests/fixtures/discovery/menu-tel.png'],
     ['mar', 'Devanagari', 'tests/fixtures/discovery/menu-mar.png'],
     ['ben', 'Bengali', 'tests/fixtures/discovery/menu-ben.png'],
-  ]
+  ] as const
   for (const [code, script, path] of fixtures) {
     const response = await imageSearch(uid, 'menu', await readFile(path), menuLanguage.parse(code))
     assert.equal(response.ocr?.language, code)
