@@ -154,6 +154,19 @@ export const workerFor: Record<string, string> = {
   place_order: 'checkout',
   track_order: 'delivery',
   cancel_order: 'checkout',
+  remove_from_cart: 'cart',
+  update_cart_item: 'cart',
+  get_user_preferences: 'preferences',
+  update_user_preferences: 'preferences',
+  get_order_history: 'delivery',
+  get_recommendations: 'discovery',
+  get_delivery_estimate: 'delivery',
+  get_restaurant_availability: 'discovery',
+  get_order_receipt: 'delivery',
+  create_group_order: 'planning',
+  join_group_order: 'planning',
+  get_group_cart: 'planning',
+  generate_meal_plan: 'planning',
 }
 type StepData = {
   outcome?: string

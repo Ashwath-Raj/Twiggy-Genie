@@ -211,7 +211,9 @@ test('MCP extensions use the same scoped plan and group services as the storefro
   const h = await open(),
     g = await open()
   try {
-    assert.equal((await h.listTools()).tools.length, 12)
+    const tools = (await h.listTools()).tools
+    assert.equal(tools.length, 12)
+    assert.ok(tools.every(({ outputSchema }) => outputSchema))
     const created = await h.callTool({
       name: 'create_group_order',
       arguments: { restaurant_id: 'R001', budget: 850 },

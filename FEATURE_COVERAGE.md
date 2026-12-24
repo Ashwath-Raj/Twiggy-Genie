@@ -2,6 +2,8 @@
 
 **Audit date** · 23 December 2026. **Comparison baseline** · `a60a76c`. The supplied 838-line [product specification](features.md) and the repository copy match in substance. This report checks the requirements against the implementation, local test evidence, and the browser showcase. Hosting and billing remain deferred.
 
+The [24 December implementation ledger](IMPLEMENTATION_LEDGER.md) records the persistent catalogue index and subsequent MCP contract changes. The assessment below retains the historical 23 December measurements.
+
 ## What changed after the audit
 
 | Gap in the previous coverage report | Local implementation and evidence | Video |
@@ -24,7 +26,7 @@
 | Partial | §2.1, §5.1–5.4 open-ended intent, ingredient language and recommendations | Genie resolves supported constraints, structured follow-ups and explicit preference forms. Arbitrary phrasing, ambiguous ingredient aliases, unseen dish families and requests spanning multiple unrelated goals still need reviewed labels and targeted parser or model evaluation. Six official intents remain below the task-success criterion. |
 | Partial | §2.3, §3.2, §3.4, §5.2 delivery knowledge | Coverage uses the official city. ETA uses straight-line distance and simulated stage delays. City-centre estimates have a wider uncertainty band. Road coverage, geofences, live traffic and courier positions require data and provider integrations beyond the simulator. |
 | Partial | §3.2, §10.1, §15 operating schedule | Time-of-day enforcement is opt-in. The official fixture keeps the original open flags. The schedule supports a daily window and overnight operation. Day-specific hours, holidays and external kitchen status require a richer operational source. |
-| Partial | §3.5, §6.6, §17 retry behavior across clients | Keyed HTTP relative edits and absolute MCP quantity edits have deterministic retry behavior. Unkeyed additive calls are separate mutations. Checkout repeats are blocked by the single-use confirmation, and a client with an uncertain response can fetch owned orders. |
+| Partial | §3.5, §6.6, §17 retry behavior across clients | Keyed HTTP and standard MCP cart edits share the same per-account retry records. Absolute quantity edits retain their original semantics. Unkeyed additive calls are separate mutations. Checkout repeats are blocked by the single-use confirmation, and a client with an uncertain response can fetch owned orders. |
 | Partial | §7.1–7.4, §11, §12.2 semantic and visual coverage | Ranking is tested on labelled dish families and a small independent image set. General photo accuracy, poor-quality scans and handwriting are unmeasured. Mixed-script OCR verification uses selected fixtures. The graph does not prove recipes, allergens, or purchasable stock from a picture. |
 | Partial | §8.2–8.4 personalization | Explicit preferences and retained receipt, feedback and activity evidence are inspectable and deletable. Confidence is a frequency heuristic. Historical events are factual records, so the underlying plan or feedback is edited through its own workflow. Long-term preference drift and inference accuracy have no representative longitudinal corpus. |
 | Partial | §9.1, §9.5–9.6 evaluation breadth | Deterministic fixtures cover the key paths. Extraction accuracy applies only to the explicit annotated phrases. Read recovery has a controlled single-outage probe and the original suite injects no outages. Tests do not establish population accuracy, all-language coverage or results from production usage. |

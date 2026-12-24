@@ -6,6 +6,7 @@ import { delivery, deliveryInput, availability } from './commerce-http.ts'
 import { orderEvents } from './order-audit.ts'
 import { search, menu } from './catalogue.ts'
 import { user } from './db.ts'
+import { recordToolPolicy } from './control-runtime.ts'
 import { did, rid, evalProfile, profile, orderRef, errorResult } from './schema.ts'
 import { cartSchema, receiptSchema, structuredOutput } from './mcp-output.ts'
 import { recommend, recommendInput } from './recommendations.ts'
@@ -25,12 +26,14 @@ export function registerCommerceMcp(server: McpServer, uid: number) {
       async (args: unknown): Promise<CallToolResult> => {
         try {
           const data = await execute(input.parse(args))
+          recordToolPolicy(name, true, data)
           return {
             structuredContent: data,
             content: [{ type: 'text', text: JSON.stringify(data) }],
           }
         } catch (e) {
           const error = errorResult(e)
+          recordToolPolicy(name, false, error)
           return {
             isError: true,
             structuredContent: { error },

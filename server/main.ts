@@ -7,9 +7,14 @@ import { pruneEpisodes } from './episodes.ts'
 import { pruneRecommendationFeedback } from './recommendation-feedback.ts'
 import { pruneMemory } from './memory.ts'
 import { tick } from './commerce.ts'
+import { refreshCatalogueIndex } from './retrieval-hybrid.ts'
+import { configureCatalogueIndex, foodIndex } from './retrieval-index.ts'
 import { log, run, db } from './db.ts'
 seed()
-configureBenchArchive(process.env.DB_PATH || 'var/twiggy.sqlite')
+const sqlitePath = process.env.DB_PATH || 'var/twiggy.sqlite'
+configureBenchArchive(sqlitePath)
+configureCatalogueIndex(sqlitePath)
+void refreshCatalogueIndex().catch(() => log('catalogue indexing deferred'))
 const snapshot = 'evidence/official.json'
 if (existsSync(snapshot)) indexReport(JSON.parse(readFileSync(snapshot, 'utf8')))
 const server = makeApp().listen(
@@ -38,7 +43,7 @@ for (const signal of ['SIGTERM', 'SIGINT'])
     server.close()
     server.closeAllConnections()
     try {
-      await closeBenchArchive()
+      await Promise.allSettled([closeBenchArchive(), foodIndex.close()])
     } finally {
       db.close()
       process.exit(0)

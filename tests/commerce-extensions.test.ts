@@ -27,11 +27,11 @@ after(() => {
 })
 const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
 const user = () => evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 1800 }).token
-const client = async (token: string, path: string) => {
+const client = async (token: string, path: string, headers: Record<string, string> = {}) => {
   const c = new Client({ name: 'commerce-test', version: '1.0.0' })
   await c.connect(
     new StreamableHTTPClientTransport(new URL(path, base), {
-      requestInit: { headers: { authorization: 'Bearer ' + token } },
+      requestInit: { headers: { ...headers, authorization: 'Bearer ' + token } },
     }),
   )
   return c
@@ -83,6 +83,7 @@ test('standard MCP retains eight typed tools; opted-in tools, resources and prom
     assert.equal((await full.listResourceTemplates()).resourceTemplates.length, 2)
     assert.equal((await full.listPrompts()).prompts.length, 5)
     assert.ok((await full.getPrompt({ name: 'suitable_meal' })).messages.length)
+    assert.ok((await full.listTools()).tools.every(({ outputSchema }) => outputSchema))
     const d = await firstDish(token)
     const all = await full.callTool({
       name: 'get_restaurant_availability',
@@ -129,6 +130,11 @@ test('standard MCP retains eight typed tools; opted-in tools, resources and prom
       arguments: { dish_id: d.id, quantity: 2 },
     })
     assert.equal(payload(retried).version, payload(changed).version)
+    assert.ok(
+      one(
+        "SELECT 1 FROM control_policy_events WHERE operation='update_cart_item' AND decision='accepted'",
+      ),
+    )
 
     const current = await full.readResource({ uri: 'twiggy://account/cart' })
     assert.equal(resourceJson(current).total, 2 * d.price)
@@ -288,6 +294,42 @@ test('request-key replay is per-account and keeps relative quantities and cart v
   const latest = await result(token, 'cart')
   assert.equal(latest.version, original.version)
   assert.equal(latest.items[0].quantity, 1)
+})
+
+test('repeated additive MCP calls and HTTP retries share the same cart request key', async () => {
+  const token = user()
+  const dish = await firstDish(token)
+  const key = 'mcp-concurrent-add'
+  const c = await client(token, '/mcp', { 'Idempotency-Key': key })
+  const args = { dish_id: dish.id, quantity: 1 }
+  try {
+    const calls = await Promise.all(
+      Array.from({ length: 5 }, () => c.callTool({ name: 'add_to_cart', arguments: args })),
+    )
+    const first = payload(calls[0])
+    for (const response of calls) assert.deepEqual(payload(response), first)
+    const again = await fetch(base + '/api/cart/items', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      body: JSON.stringify(args),
+    })
+    assert.equal(again.headers.get('Idempotency-Replayed'), 'true')
+    assert.deepEqual(await again.json(), first)
+    const conflict = await c.callTool({ name: 'add_to_cart', arguments: { ...args, quantity: 2 } })
+    assert.equal(conflict.isError, true)
+    assert.equal(
+      (conflict.structuredContent as { error: { code: string } }).error.code,
+      'IDEMPOTENCY_CONFLICT',
+    )
+    assert.equal((await result(token, 'cart')).items[0].quantity, 1)
+    assert.equal((await result(token, 'cart/items', args)).items[0].quantity, 2)
+  } finally {
+    await c.close()
+  }
 })
 
 test('reversing a catalogue update cannot resurrect a checkout preview', async () => {

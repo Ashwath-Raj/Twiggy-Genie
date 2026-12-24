@@ -12,7 +12,7 @@ A changed price, menu availability or operating state revokes affected checkout 
 
 ## Retry-safe cart edits
 
-For a relative edit over HTTP, send an `Idempotency-Key` header on `POST /api/cart/items` and repeat that key with the same body if the response is interrupted. For 24 hours, the server applies that edit once per account and reports retries with `Idempotency-Replayed: true` and the current cart. Reusing a key for different inputs returns 409. Failed edits do not spend a key. The keys do not authorize purchases. MCP and browser absolute quantity edits can also be safely repeated at the same quantity.
+For a relative edit over HTTP, send an `Idempotency-Key` header on `POST /api/cart/items` and repeat that key with the same body if the response is interrupted. For 24 hours, the server applies that edit once per account and reports retries with `Idempotency-Replayed: true` and the current cart. Reusing a key for different inputs returns 409. Failed edits do not spend a key. The same header works on Streamable HTTP for `add_to_cart`. MCP and direct HTTP share the same owner-scoped key records. Use a fresh key for an intentional second addition. Connections that set the header globally should use a separate transport for each distinct keyed cart edit. Other MCP operations ignore the header. The key does not authorize purchases. Absolute quantity edits can be repeated at the same quantity.
 
 ## Receipt, timeline and reorder
 

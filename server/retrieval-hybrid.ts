@@ -1,5 +1,3 @@
-import { PGlite } from '@electric-sql/pglite'
-import { vector } from '@electric-sql/pglite-pgvector'
 import { all, hash } from './db.ts'
 import { search, type Item } from './catalogue.ts'
 import { combine, effective } from './policy.ts'
@@ -12,6 +10,7 @@ import {
   transliterationMatch,
 } from './retrieval-ontology.ts'
 import { encodeTexts } from './retrieval-model.ts'
+import { catalogueIndex, foodIndex } from './retrieval-index.ts'
 
 type Signal = {
   lexicalRank: number | null
@@ -25,44 +24,11 @@ type Family = { family: string; score: number; signals: Signal }
 export type Hit = Family & { dish: Item }
 
 const vectorLiteral = (v: number[]) => JSON.stringify(v)
-async function openIndex() {
-  const pg = new PGlite({ extensions: { vector } })
-  await pg.exec(`CREATE EXTENSION vector;
-    CREATE TABLE food_terms(family text PRIMARY KEY, document tsvector NOT NULL, embedding vector(384) NOT NULL);
-    CREATE INDEX food_words ON food_terms USING gin(document);
-    CREATE INDEX food_neighbors ON food_terms USING hnsw(embedding vector_cosine_ops);`)
-  return pg
-}
-let catalogIndex: ReturnType<typeof openIndex> | undefined
-const indexed = new Set<string>()
-let pending = Promise.resolve()
-async function index(names: string[]) {
-  catalogIndex ??= openIndex().catch((e) => {
-    catalogIndex = undefined
-    throw e
-  })
-  const pg = await catalogIndex
-  if (names.some((n) => !indexed.has(n))) {
-    const update = pending.then(async () => {
-      const missing = names.filter((n) => !indexed.has(n))
-      for (let i = 0; i < missing.length; i += 16) {
-        const batch = missing.slice(i, i + 16)
-        const documents = batch.map((n) => n + '. ' + description(n))
-        const embeddings = await encodeTexts(documents)
-        await pg.transaction(async (transaction) => {
-          for (const [j, n] of batch.entries())
-            await transaction.query(
-              "INSERT INTO food_terms VALUES ($1,to_tsvector('english',$2),$3::vector)",
-              [n, documents[j], vectorLiteral(embeddings[j])],
-            )
-        })
-        batch.forEach((n) => indexed.add(n))
-      }
-    })
-    pending = update.catch(() => {})
-    await update
-  }
-  return pg
+const documentsFor = (families: string[]) =>
+  families.map((family) => ({ family, text: family + '. ' + description(family) }))
+
+export function refreshCatalogueIndex() {
+  return foodIndex.ready(documentsFor(knownFamilies()))
 }
 
 const stop = new Set(
@@ -134,7 +100,9 @@ async function rankFamilyEvidence(raw: string, names: string[], scope?: Structur
   const lanes = { lexical: 0, semantic: 0, fused: 0 }
   if (!names.length || !words.length)
     return { ranked: [] as Family[], lanes, sqlMs: 0, rankingMs: 0 }
-  const pg = await index(names)
+  const families = knownFamilies()
+  const known = new Set(families)
+  const temporary = names.some((name) => !known.has(name)) ? catalogueIndex() : undefined
   const filter = JSON.stringify(names)
   // Fresh menu rows passed through SQLite policy first. Send a bounded public-field
   // projection into PostgreSQL, where hard facets also scope both ranking lanes.
@@ -153,14 +121,20 @@ async function rankFamilyEvidence(raw: string, names: string[], scope?: Structur
     prep: d.prep_minutes,
   }))
   const queryEmbedding = vectorLiteral(await queryVector(query))
-  const sqlStarted = performance.now()
-  const result = await pg.query<{
-    family: string
-    similarity: number
-    lexicalRank: number | null
-    semanticRank: number | null
-  }>(
-    `
+  let sqlMs = 0
+  const result = await (async () => {
+    try {
+      const pg = temporary
+        ? await temporary.ready(documentsFor(names))
+        : await foodIndex.ready(documentsFor(families))
+      const sqlStarted = performance.now()
+      const result = await pg.query<{
+        family: string
+        similarity: number
+        lexicalRank: number | null
+        semanticRank: number | null
+      }>(
+        `
     WITH eligible_families AS MATERIALIZED (
       SELECT DISTINCT l.family
       FROM jsonb_to_recordset($4::jsonb) l(
@@ -200,15 +174,20 @@ async function rankFamilyEvidence(raw: string, names: string[], scope?: Structur
       lexical.rank AS "lexicalRank", semantic.rank AS "semanticRank"
     FROM fused JOIN scope s USING(family)
     LEFT JOIN semantic USING(family) LEFT JOIN lexical USING(family)`,
-    [
-      queryEmbedding,
-      filter,
-      words.join(' | '),
-      menu ? JSON.stringify(menu) : null,
-      scope ? JSON.stringify(scope.policy) : null,
-    ],
-  )
-  const sqlMs = performance.now() - sqlStarted
+        [
+          queryEmbedding,
+          filter,
+          words.join(' | '),
+          menu ? JSON.stringify(menu) : null,
+          scope ? JSON.stringify(scope.policy) : null,
+        ],
+      )
+      sqlMs = performance.now() - sqlStarted
+      return result
+    } finally {
+      if (temporary) await temporary.close()
+    }
+  })()
   lanes.lexical = result.rows.filter((r) => r.lexicalRank !== null).length
   lanes.semantic = result.rows.filter((r) => r.semanticRank !== null).length
   lanes.fused = result.rows.length
@@ -310,11 +289,17 @@ export async function hybridSearch(uid: number, f: Filters) {
   const exact = search(uid, f, Number.MAX_SAFE_INTEGER)
   const eligible = candidates(uid, f)
   const options = exact.dishes.length ? exact.dishes : eligible.dishes
-  const ranked = await rankFamilies(
-    raw,
-    [...new Set(options.map((d) => familyName(d.name)))],
-    scopedListings(uid, f, options),
-  )
+  let ranked: Family[]
+  try {
+    ranked = await rankFamilies(
+      raw,
+      [...new Set(options.map((d) => familyName(d.name)))],
+      scopedListings(uid, f, options),
+    )
+  } catch {
+    // Compute a fresh exact result through the same policy filters after any model outage.
+    return search(uid, f)
+  }
   const scores = new Map(ranked.map((r) => [r.family, r.score]))
   // Exact dish, restaurant and ID requests preserve their original match set.
   const live = exact.dishes.length ? search(uid, f, Number.MAX_SAFE_INTEGER) : candidates(uid, f)
@@ -349,7 +334,7 @@ export function knownFamilies() {
 export type SearchDocument = { id: string; text: string }
 export async function rankDocuments(query: string, documents: SearchDocument[]) {
   if (!documents.length) return []
-  const pg = await index([])
+  const pg = await foodIndex.ready()
   const texts = documents.map((doc) => doc.text.slice(0, 500))
   const encoded: number[][] = []
   for (let i = 0; i < texts.length; i += 16)

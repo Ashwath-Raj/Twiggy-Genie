@@ -1,22 +1,24 @@
 import { z } from 'zod'
 import { did, rid } from './schema.ts'
 
-const item = z.looseObject({
+export const itemOutput = z.looseObject({
   id: did,
   restaurant_id: rid,
   name: z.string(),
   price: z.number().positive(),
   eta: z.number().nonnegative(),
 })
-const restaurant = z.looseObject({ id: rid, name: z.string(), is_open: z.boolean() })
+export const restaurantOutput = z.looseObject({ id: rid, name: z.string(), is_open: z.boolean() })
 const search = z.looseObject({
-  restaurants: z.array(restaurant),
-  dishes: z.array(item),
+  restaurants: z.array(restaurantOutput),
+  dishes: z.array(itemOutput),
   count: z.int().nonnegative(),
   excluded: z.array(z.string()),
 })
 export const cartSchema = z.looseObject({
-  items: z.array(item.extend({ quantity: z.int().positive(), subtotal: z.number().positive() })),
+  items: z.array(
+    itemOutput.extend({ quantity: z.int().positive(), subtotal: z.number().positive() }),
+  ),
   total: z.number().nonnegative(),
   version: z.int().nonnegative(),
   eta: z.number().nonnegative(),
@@ -37,7 +39,7 @@ export const receiptSchema = cartSchema.extend({
 })
 export const coreOutput = {
   search_restaurants: search,
-  get_menu: search.extend({ restaurant }),
+  get_menu: search.extend({ restaurant: restaurantOutput }),
   add_to_cart: cartSchema,
   view_cart: cartSchema,
   preview_order: cartSchema.extend({
