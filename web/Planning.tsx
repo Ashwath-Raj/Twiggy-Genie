@@ -52,16 +52,18 @@ function useLoad<T>(url: string, report: Message, version: number, refresh = 0) 
 function useDraftRequest() {
   const pending = useRef<{ signature: string; key: string } | undefined>(undefined)
   return async function create<T>(path: string, body: unknown): Promise<T> {
-    const signature = JSON.stringify(body)
+    const payload = JSON.stringify(body)
+    const signature = JSON.stringify([path, payload])
     if (pending.current?.signature !== signature)
       pending.current = { signature, key: crypto.randomUUID() }
+    const current = pending.current
     const response = await apiRaw(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': pending.current.key },
-      body: signature,
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': current.key },
+      body: payload,
     })
     const value = (await response.json()) as T
-    pending.current = undefined
+    if (pending.current === current) pending.current = undefined
     return value
   }
 }
@@ -76,6 +78,7 @@ type ScheduleDish = {
   plan?: { id: string; index: number; quantity: number }
 }
 function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done: () => void }) {
+  const scheduleRequest = useDraftRequest()
   const initial =
     (dish.date ?? today()) +
     'T' +
@@ -92,7 +95,7 @@ function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done
       onSubmit={(e) => {
         const f = formValues(e)
         run(async () => {
-          await api('reminders', {
+          await scheduleRequest('reminders', {
             label: read(f, 'label'),
             ...(dish.source === 'cart'
               ? { source: 'cart' }
@@ -1053,6 +1056,10 @@ function Spending({ run, report, version }: SectionProps) {
                   Historical range {money(s.projection.lower)}–{money(s.projection.upper)} from{' '}
                   {s.projection.samples} comparable periods. The estimate uses the median and the
                   range uses the 10th and 90th percentiles of past spending.
+                  {s.projection.trend &&
+                    ' The four newest comparable periods show ' +
+                      s.projection.trend +
+                      ' spending, so this estimate uses those periods.'}
                 </p>
               </>
             ) : s.projection.method === 'closed_period' ? (
@@ -1062,6 +1069,13 @@ function Spending({ run, report, version }: SectionProps) {
                 Insufficient history for a forecast. Observed spending so far is{' '}
                 {money(s.personalTotal)}.
               </p>
+            )}
+            {s.forecastBacktest.meanAbsoluteError !== null && (
+              <small>
+                Historical forecast error averaged {money(s.forecastBacktest.meanAbsoluteError)}{' '}
+                across {s.forecastBacktest.scored} closed periods. The range included actual
+                spending in {s.forecastBacktest.intervalHits} of those periods.
+              </small>
             )}
             <p>
               {money(s.planned.total)} across {s.planned.slots - s.planned.unavailable} upcoming

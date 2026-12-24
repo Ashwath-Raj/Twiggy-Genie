@@ -1,17 +1,21 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
-import { cart, change, history, track, updateProfile } from './commerce.ts'
+import { cart, change, changeOnce, history, track, updateProfile } from './commerce.ts'
 import { delivery, deliveryInput, availability } from './commerce-http.ts'
 import { orderEvents } from './order-audit.ts'
 import { search, menu } from './catalogue.ts'
 import { user } from './db.ts'
 import { recordToolPolicy } from './control-runtime.ts'
-import { did, rid, evalProfile, profile, orderRef, errorResult } from './schema.ts'
+import { did, rid, edit, evalProfile, profile, orderRef, errorResult } from './schema.ts'
 import { cartSchema, receiptSchema, structuredOutput } from './mcp-output.ts'
 import { recommend, recommendInput } from './recommendations.ts'
 
-export function registerCommerceMcp(server: McpServer, uid: number) {
+export function registerCommerceMcp(server: McpServer, uid: number, key?: string) {
+  const setCart = (data: { dish_id: string; quantity: number }) => {
+    const input = edit.parse({ ...data, mode: 'set' })
+    return key === undefined ? change(uid, input) : changeOnce(uid, input, key).cart
+  }
   const empty = z.strictObject({})
   function tool<S extends z.ZodObject>(
     name: string,
@@ -48,14 +52,14 @@ export function registerCommerceMcp(server: McpServer, uid: number) {
     'Remove an item from your cart. This changes cart contents and invalidates any preview.',
     z.strictObject({ dish_id: did }),
     cartSchema,
-    ({ dish_id }) => change(uid, { mode: 'set', dish_id, quantity: 0 }),
+    ({ dish_id }) => setCart({ dish_id, quantity: 0 }),
   )
   tool(
     'update_cart_item',
     'Set the absolute quantity of a cart item. Zero removes it. The cart is revalidated before saving.',
     z.strictObject({ dish_id: did, quantity: z.int().min(0).max(100) }),
     cartSchema,
-    (line) => change(uid, { ...line, mode: 'set' }),
+    setCart,
   )
   tool(
     'get_user_preferences',
@@ -75,7 +79,7 @@ export function registerCommerceMcp(server: McpServer, uid: number) {
     'After the user asks to update their saved preferences, apply only the supplied fields. Validates the cart against the new profile, and revokes earlier previews.',
     preferencePatch,
     z.object({ profile, removed: z.array(z.string()) }),
-    (patch) => updateProfile(uid, profile.parse({ ...user(uid), ...patch })),
+    (patch) => updateProfile(uid, patch, key, true),
   )
   tool(
     'get_order_history',

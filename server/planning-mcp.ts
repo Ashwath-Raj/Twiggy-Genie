@@ -100,7 +100,7 @@ export function registerPlanningTools(server: McpServer, uid: number, requestKey
     'Join an open group with its invitation and your personal contribution limit in INR.',
     joinGroupInput,
     group,
-    (data) => joinShared(uid, data),
+    (data) => joinShared(uid, data, requestKey),
   )
   tool(
     'get_group_cart',

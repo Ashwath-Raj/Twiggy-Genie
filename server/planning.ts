@@ -1,4 +1,5 @@
-import { estimateSpending } from './spending-forecast.ts'
+import { mutationReceipt } from './mutation-receipts.ts'
+import { backtestSpending, estimateSpending } from './spending-forecast.ts'
 import { acknowledgeReminder, reminderInbox } from './reminder-inbox.ts'
 import { rememberEpisode } from './episodes.ts'
 import { checkStock, stock } from './inventory.ts'
@@ -350,7 +351,7 @@ const commonSchedule = z.strictObject({
   due: z.int().positive(),
   repeat: z.enum(['once', 'daily', 'weekly']),
 })
-function schedule(uid: number, body: unknown) {
+function schedule(uid: number, body: unknown, key?: string) {
   const input = z
     .union([
       commonSchedule.extend({ dish_id: did, quantity: z.int().min(1).max(100).default(1) }),
@@ -360,72 +361,74 @@ function schedule(uid: number, body: unknown) {
     ])
     .parse(body)
   const { label, due, repeat } = input
-  if (due <= Date.now() || due > Date.now() + 366 * day)
-    fail('DATE', 'Choose a time in the coming year.')
-  return tx(() => {
-    let lines: DraftLine[]
-    let extra: Restrictions | undefined
-    if ('dish_id' in input) lines = [{ dish_id: input.dish_id, quantity: input.quantity }]
-    else if (input.source === 'plan') {
-      const plan = getPlan(uid, input.plan_id)
-      const slot = slotAt(plan, input.index)
-      const limits = effective(uid)
-      validatePlanned(item(slot.dish_id, limits), limits, plan, slot)
-      if (describe(uid, plan).total > plan.budget)
-        fail('BUDGET', 'Prices changed. Review the plan budget before scheduling a meal.')
-      extra = planRestrictions(plan.constraints)
-      lines = [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }]
-    } else {
-      let source: Cart
-      if (input.source === 'cart') {
-        if (
-          hasSuggestions(uid) ||
-          one("SELECT 1 FROM shared_groups WHERE host=? AND state='staged'", uid)
-        )
-          fail('GROUP', 'Create a new shared group to repeat a group order.')
-        source = cart(uid, true)
+  return tx(() =>
+    mutationReceipt(uid, 'reminder:create', key, input, () => {
+      if (due <= Date.now() || due > Date.now() + 366 * day)
+        fail('DATE', 'Choose a time in the coming year.')
+      let lines: DraftLine[]
+      let extra: Restrictions | undefined
+      if ('dish_id' in input) lines = [{ dish_id: input.dish_id, quantity: input.quantity }]
+      else if (input.source === 'plan') {
+        const plan = getPlan(uid, input.plan_id)
+        const slot = slotAt(plan, input.index)
+        const limits = effective(uid)
+        validatePlanned(item(slot.dish_id, limits), limits, plan, slot)
+        if (describe(uid, plan).total > plan.budget)
+          fail('BUDGET', 'Prices changed. Review the plan budget before scheduling a meal.')
+        extra = planRestrictions(plan.constraints)
+        lines = [{ dish_id: slot.dish_id, quantity: quantityOf(slot) }]
       } else {
-        const row = one<{ receipt: string }>(
-          "SELECT receipt FROM orders WHERE uid=? AND id=? AND status NOT IN ('CANCELLED','REJECTED')",
-          uid,
-          input.order_id,
-        )
-        if (!row) fail('NOT_FOUND', 'Completed order unavailable.', 404)
-        if (one('SELECT 1 FROM group_allocations WHERE order_id=?', input.order_id))
-          fail('GROUP', 'Create a new shared group to repeat a group order.')
-        source = JSON.parse(row.receipt)
+        let source: Cart
+        if (input.source === 'cart') {
+          if (
+            hasSuggestions(uid) ||
+            one("SELECT 1 FROM shared_groups WHERE host=? AND state='staged'", uid)
+          )
+            fail('GROUP', 'Create a new shared group to repeat a group order.')
+          source = cart(uid, true)
+        } else {
+          const row = one<{ receipt: string }>(
+            "SELECT receipt FROM orders WHERE uid=? AND id=? AND status NOT IN ('CANCELLED','REJECTED')",
+            uid,
+            input.order_id,
+          )
+          if (!row) fail('NOT_FOUND', 'Completed order unavailable.', 404)
+          if (one('SELECT 1 FROM group_allocations WHERE order_id=?', input.order_id))
+            fail('GROUP', 'Create a new shared group to repeat a group order.')
+          source = JSON.parse(row.receipt)
+        }
+        lines = source.items.map((l) => ({ dish_id: l.id, quantity: l.quantity }))
       }
-      lines = source.items.map((l) => ({ dish_id: l.id, quantity: l.quantity }))
-    }
-    if (!lines.length) fail('EMPTY', 'Add dishes to your cart before scheduling.')
-    const baseLimits = effective(uid)
-    const limits = extra ? { ...baseLimits, ...combine(baseLimits, extra) } : baseLimits
-    const total = lines.reduce((sum, l) => {
-      const d = item(l.dish_id, limits)
-      validate(d, limits)
-      checkStock(l.dish_id, l.quantity)
-      return sum + d.price * l.quantity
-    }, 0)
-    if (total > limits.budget) fail('BUDGET', 'This draft exceeds your current order limit.')
-    const id = randomUUID()
-    run(
-      "INSERT INTO draft_reminders VALUES(?,?,?,?,?,?,?,'active')",
-      id,
-      uid,
-      label,
-      lines[0].dish_id,
-      lines[0].quantity,
-      due,
-      repeat,
-    )
-    run(
-      'INSERT INTO reminder_baskets VALUES(?,?,?)',
-      id,
-      JSON.stringify(extra ? { lines, extra } : lines),
-      due,
-    )
-    return { id }
-  })
+      if (!lines.length) fail('EMPTY', 'Add dishes to your cart before scheduling.')
+      const baseLimits = effective(uid)
+      const limits = extra ? { ...baseLimits, ...combine(baseLimits, extra) } : baseLimits
+      const total = lines.reduce((sum, l) => {
+        const d = item(l.dish_id, limits)
+        validate(d, limits)
+        checkStock(l.dish_id, l.quantity)
+        return sum + d.price * l.quantity
+      }, 0)
+      if (total > limits.budget) fail('BUDGET', 'This draft exceeds your current order limit.')
+      const id = randomUUID()
+      run(
+        "INSERT INTO draft_reminders VALUES(?,?,?,?,?,?,?,'active')",
+        id,
+        uid,
+        label,
+        lines[0].dish_id,
+        lines[0].quantity,
+        due,
+        repeat,
+      )
+      run(
+        'INSERT INTO reminder_baskets VALUES(?,?,?)',
+        id,
+        JSON.stringify(extra ? { lines, extra } : lines),
+        due,
+      )
+      return { id }
+    }),
+  )
 }
 const settingsField = z.strictObject({
   enabled: z.boolean(),
@@ -465,43 +468,47 @@ function snapshot(r: Reminder) {
     cadence: b?.cadence ?? r.due,
   }
 }
-function actOnReminder(uid: number, id: string, body: unknown) {
+function actOnReminder(uid: number, id: string, body: unknown, key?: string) {
   const { action } = z
     .strictObject({ action: z.enum(['prepare', 'skip', 'cancel', 'snooze']) })
     .parse(body)
+  const target = z.uuid().parse(id)
   return tx(() => {
-    const r = one<Reminder>(
-      "SELECT * FROM draft_reminders WHERE uid=? AND id=? AND status='active'",
-      uid,
-      z.uuid().parse(id),
-    )
-    if (!r) fail('NOT_FOUND', 'Active reminder unavailable.', 404)
-    acknowledgeReminder(uid, r.id, r.due)
-    if (action === 'snooze') {
-      if (r.due > Date.now()) fail('DATE', 'Only a due reminder can be snoozed.')
-      run('UPDATE draft_reminders SET due=? WHERE id=?', Date.now() + 3600000, id)
-      return { ok: true }
-    }
-    let draft: Cart | undefined
-    const saved = snapshot(r)
-    if (action === 'prepare') {
-      draft = stageLines(uid, saved.lines, saved.extra)
-      rememberEpisode(uid, 'reminder prepared', r.id, draft.items.map((d) => d.name).join(', '))
-    }
-    if (action === 'cancel' || r.repeat === 'once') {
-      run(
-        'UPDATE draft_reminders SET status=? WHERE id=?',
-        action === 'prepare' ? 'prepared' : 'dismissed',
-        id,
+    const result = mutationReceipt(uid, 'reminder:action', key, { target, action }, () => {
+      const r = one<Reminder>(
+        "SELECT * FROM draft_reminders WHERE uid=? AND id=? AND status='active'",
+        uid,
+        target,
       )
-    } else {
-      const period = (r.repeat === 'daily' ? 1 : 7) * day
-      const elapsed = Math.max(1, Math.floor((Date.now() - saved.cadence) / period) + 1)
-      const next = saved.cadence + period * elapsed
-      run('UPDATE draft_reminders SET due=? WHERE id=?', next, id)
-      run('UPDATE reminder_baskets SET cadence=? WHERE id=?', next, id)
-    }
-    return { ok: true, draft }
+      if (!r) fail('NOT_FOUND', 'Active reminder unavailable.', 404)
+      acknowledgeReminder(uid, r.id, r.due)
+      if (action === 'snooze') {
+        if (r.due > Date.now()) fail('DATE', 'Only a due reminder can be snoozed.')
+        run('UPDATE draft_reminders SET due=? WHERE id=?', Date.now() + 3600000, id)
+        return { ok: true }
+      }
+      let draft: Cart | undefined
+      const saved = snapshot(r)
+      if (action === 'prepare') {
+        draft = stageLines(uid, saved.lines, saved.extra)
+        rememberEpisode(uid, 'reminder prepared', r.id, draft.items.map((d) => d.name).join(', '))
+      }
+      if (action === 'cancel' || r.repeat === 'once') {
+        run(
+          'UPDATE draft_reminders SET status=? WHERE id=?',
+          action === 'prepare' ? 'prepared' : 'dismissed',
+          id,
+        )
+      } else {
+        const period = (r.repeat === 'daily' ? 1 : 7) * day
+        const elapsed = Math.max(1, Math.floor((Date.now() - saved.cadence) / period) + 1)
+        const next = saved.cadence + period * elapsed
+        run('UPDATE draft_reminders SET due=? WHERE id=?', next, id)
+        run('UPDATE reminder_baskets SET cadence=? WHERE id=?', next, id)
+      }
+      return { ok: true, staged: draft !== undefined }
+    })
+    return { ok: result.ok, draft: 'staged' in result && result.staged ? cart(uid) : undefined }
   })
 }
 type Receipt = {
@@ -603,10 +610,10 @@ export function spending(
     ), combined AS (SELECT * FROM owned UNION ALL SELECT * FROM shared)
     SELECT CAST((created+?)/? AS INTEGER)*?-? AS day,SUM(amount) AS amount FROM combined GROUP BY day ORDER BY day`,
     uid,
-    start - 84 * day,
+    start - 168 * day,
     Math.min(start, now),
     uid,
-    start - 84 * day,
+    start - 168 * day,
     Math.min(start, now),
     india,
     day,
@@ -673,6 +680,13 @@ export function spending(
     previousPersonal,
     personalForecast,
     projection,
+    forecastBacktest: backtestSpending({
+      start,
+      end,
+      today,
+      accountCreated: created,
+      history: historical,
+    }),
     planned: { total: planned, slots: futureSlots.length, unavailable: blockedPlans },
     scenario: {
       extra,
@@ -806,23 +820,36 @@ export function mountPlanning(app: Express) {
   app.post('/api/reminders/:id/read', (req, res) => {
     const id = z.uuid().parse(req.params.id)
     const { due } = z.strictObject({ due: z.int().positive() }).parse(req.body)
-    if (!acknowledgeReminder(res.locals.uid, id, due))
-      fail('NOT_FOUND', 'Reminder notice unavailable.', 404)
-    res.json({ ok: true })
+    const uid = res.locals.uid
+    res.json(
+      tx(() =>
+        mutationReceipt(uid, 'reminder:read', req.get('Idempotency-Key'), { id, due }, () => {
+          if (!acknowledgeReminder(uid, id, due))
+            fail('NOT_FOUND', 'Reminder notice unavailable.', 404)
+          return { ok: true }
+        }),
+      ),
+    )
   })
   app.put('/api/reminders/settings', (req, res) => {
     const input = settingsField.parse(req.body)
-    const settings = { ...preferences(res.locals.uid), ...input }
-    run(
-      'INSERT OR REPLACE INTO reminder_settings VALUES(?,?)',
-      res.locals.uid,
-      JSON.stringify(settings),
+    const uid = res.locals.uid
+    res.json(
+      tx(() => {
+        mutationReceipt(uid, 'reminder:settings', req.get('Idempotency-Key'), input, () => {
+          const settings = { ...preferences(uid), ...input }
+          run('INSERT OR REPLACE INTO reminder_settings VALUES(?,?)', uid, JSON.stringify(settings))
+          return { ok: true }
+        })
+        return preferences(uid)
+      }),
     )
-    res.json(settings)
   })
-  app.post('/api/reminders', (req, res) => res.json(schedule(res.locals.uid, req.body)))
+  app.post('/api/reminders', (req, res) =>
+    res.json(schedule(res.locals.uid, req.body, req.get('Idempotency-Key'))),
+  )
   app.post('/api/reminders/:id', (req, res) =>
-    res.json(actOnReminder(res.locals.uid, req.params.id, req.body)),
+    res.json(actOnReminder(res.locals.uid, req.params.id, req.body, req.get('Idempotency-Key'))),
   )
   app.put('/api/spending/targets', (req, res) => {
     const { period, target } = z
@@ -856,12 +883,14 @@ export function mountPlanning(app: Express) {
   app.post('/api/shared-groups', (req, res) =>
     res.json(createShared(res.locals.uid, req.body, req.get('Idempotency-Key'))),
   )
-  app.post('/api/shared-groups/join', (req, res) => res.json(joinShared(res.locals.uid, req.body)))
+  app.post('/api/shared-groups/join', (req, res) =>
+    res.json(joinShared(res.locals.uid, req.body, req.get('Idempotency-Key'))),
+  )
   app.get('/api/shared-groups/:id', (req, res) =>
     res.json(sharedGroup(res.locals.uid, req.params.id)),
   )
   app.post('/api/shared-groups/:id', (req, res) =>
-    res.json(changeShared(res.locals.uid, req.params.id, req.body)),
+    res.json(changeShared(res.locals.uid, req.params.id, req.body, req.get('Idempotency-Key'))),
   )
   app.post('/api/shared-groups/:id/discard', (req, res) => {
     z.strictObject({ clear_cart: z.literal(true) }).parse(req.body)

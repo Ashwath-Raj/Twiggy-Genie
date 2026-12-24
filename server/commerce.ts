@@ -8,27 +8,32 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { all, db, run, one, user, tx, log, random, hash } from './db.ts'
 import { item, validate } from './catalogue.ts'
-import { edit, fail, type Profile } from './schema.ts'
+import { mutationReceipt, mutationRequestKey } from './mutation-receipts.ts'
+import { edit, fail, profile, type Profile } from './schema.ts'
 const version = (uid: number) =>
   one<{ version: number }>('SELECT version FROM users WHERE id=?', uid)!.version
-export function updateProfile(uid: number, p: Profile) {
+export function updateProfile(uid: number, input: Partial<Profile>, key?: string, partial = false) {
   return tx(() => {
-    run('UPDATE users SET profile=? WHERE id=?', JSON.stringify(p), uid)
-    run('DELETE FROM dialogue WHERE uid=?', uid)
-    changed(uid)
-    // Clear any items invalidated by stricter policy or a new delivery city.
-    const removed: string[] = []
-    for (const d of cart(uid).items) {
-      if (d.city !== p.city || d.blocked) {
-        run('DELETE FROM cart WHERE uid=? AND did=?', uid, d.id)
-        removed.push(d.name)
+    const { removed } = mutationReceipt(uid, 'profile', key, { input, partial }, () => {
+      const p = profile.parse(partial ? { ...user(uid), ...input } : input)
+      run('UPDATE users SET profile=? WHERE id=?', JSON.stringify(p), uid)
+      run('DELETE FROM dialogue WHERE uid=?', uid)
+      changed(uid)
+      // Clear any items invalidated by stricter policy or a new delivery city.
+      const removed: string[] = []
+      for (const d of cart(uid).items) {
+        if (d.city !== p.city || d.blocked) {
+          run('DELETE FROM cart WHERE uid=? AND did=?', uid, d.id)
+          removed.push(d.name)
+        }
       }
-    }
-    if (cart(uid).total > p.budget) {
-      removed.push(...cart(uid).items.map((d) => d.name))
-      run('DELETE FROM cart WHERE uid=?', uid)
-    }
-    return { profile: p, removed }
+      if (cart(uid).total > p.budget) {
+        removed.push(...cart(uid).items.map((d) => d.name))
+        run('DELETE FROM cart WHERE uid=?', uid)
+      }
+      return { removed }
+    })
+    return { profile: user(uid), removed }
   })
 }
 export function cart(uid: number, strict = false) {
@@ -134,7 +139,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS cart_request_expiry ON cart_requests(expires);
 `)
 const requestLifetime = 24 * 60 * 60 * 1000
-export const cartRequestKey = z.string().regex(/^[A-Za-z0-9._-]{8,128}$/)
+export const cartRequestKey = mutationRequestKey
 export function changeOnce(uid: number, input: z.infer<typeof edit>, key: string) {
   const signature = hash(JSON.stringify(input))
   const keyHash = hash(key)

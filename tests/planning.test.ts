@@ -24,10 +24,15 @@ async function request(
   body?: unknown,
   status = 200,
   method = body ? 'POST' : 'GET',
+  key?: string,
 ) {
   const response = await fetch(base + '/api/' + path, {
     method,
-    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    headers: {
+      authorization: 'Bearer ' + token,
+      'content-type': 'application/json',
+      ...(key && { 'Idempotency-Key': key }),
+    },
     body: JSON.stringify(body),
   })
   const json = await response.json()
@@ -545,4 +550,96 @@ test('household restrictions apply to plan generation, substitutions, reuse and 
   assert.equal(receipt.items[0].quantity, 2)
   assert.ok(receipt.items.every(safe))
   assert.equal((await request(host, 'orders'))[0].order_id, receipt.order_id)
+})
+
+test('reminder retries replay the same draft and reject a changed occurrence or action', async () => {
+  const token = await fresh()
+  const { uid } = authenticate('Bearer ' + token)
+  const { dishes } = await request(token, 'restaurants/search', { limit: 1 })
+  const body = {
+    dish_id: dishes[0].id,
+    due: Date.now() + 7200000,
+    label: 'Retry lunch',
+    repeat: 'once',
+  }
+  const key = 'schedule-retry-lunch'
+  const results = await Promise.all(
+    Array.from({ length: 4 }, () => request(token, 'reminders', body, 200, 'POST', key)),
+  )
+  assert.equal(new Set(results.map(({ id }) => id)).size, 1)
+  await request(token, 'reminders', { ...body, label: 'Different' }, 409, 'POST', key)
+  assert.equal((await request(token, 'reminders')).reminders.length, 1)
+  const path = 'reminders/' + results[0].id
+  run(
+    'INSERT INTO reminder_notices(reminder,due,uid,created) VALUES(?,?,?,?)',
+    results[0].id,
+    body.due,
+    uid,
+    Date.now(),
+  )
+  const readKey = 'acknowledge-original'
+  await request(token, path + '/read', { due: body.due }, 200, 'POST', readKey)
+  await request(token, path + '/read', { due: body.due }, 200, 'POST', readKey)
+  await request(token, path + '/read', { due: body.due + 1 }, 409, 'POST', readKey)
+  const pending = { action: 'prepare' }
+  const prepared = await request(token, path, pending, 200, 'POST', 'prepare-original')
+  const replay = await request(token, path, pending, 200, 'POST', 'prepare-original')
+  assert.equal(prepared.draft.items[0].quantity, 1)
+  assert.equal(replay.draft.version, prepared.draft.version)
+  assert.equal(replay.draft.items[0].quantity, 1)
+  await request(token, path, { action: 'cancel' }, 409, 'POST', 'prepare-original')
+  assert.deepEqual(await request(token, 'orders'), [])
+})
+
+test('keyed group renewal and transitions reuse the operation without storing an invitation', async () => {
+  const host = await fresh()
+  const guest = await fresh()
+  const created = await request(host, 'shared-groups', { restaurant_id: 'R001', budget: 1000 })
+  const path = 'shared-groups/' + created.group.id
+  const renew = 'group-invite-renewal'
+  const invitation = await request(host, path, { action: 'renew-invitation' }, 200, 'POST', renew)
+  assert.ok(invitation.key)
+  assert.equal(
+    (await request(host, path, { action: 'renew-invitation' }, 200, 'POST', renew)).key,
+    undefined,
+  )
+  const join = 'group-join-request'
+  const input = { key: invitation.key, budget: 800 }
+  const joined = await request(guest, 'shared-groups/join', input, 200, 'POST', join)
+  assert.equal(joined.id, created.group.id)
+  const { dishes } = await request(host, 'menu', { restaurant_id: 'R001', limit: 1 })
+  await request(host, path, { action: 'line', dish_id: dishes[0].id, quantity: 1 })
+  const lock = 'group-lock-request'
+  assert.equal(
+    (await request(host, path, { action: 'lock' }, 200, 'POST', lock)).group.state,
+    'locked',
+  )
+  assert.equal(
+    (await request(host, path, { action: 'lock' }, 200, 'POST', lock)).group.state,
+    'locked',
+  )
+  await request(host, path, { action: 'stage' }, 409, 'POST', lock)
+  assert.equal(
+    (await request(guest, 'shared-groups/join', input, 200, 'POST', join)).state,
+    'locked',
+  )
+  assert.equal(
+    one('SELECT 1 FROM mutation_receipts WHERE instr(response, ?) > 0', invitation.key),
+    undefined,
+  )
+})
+
+test('keyed profile retries preserve an intervening checkout preview and reject changed preferences', async () => {
+  const token = await fresh()
+  const saved = await request(token, 'profile')
+  const patch = { ...saved, name: 'Profile retry' }
+  const key = 'profile-mutation-key'
+  await request(token, 'profile', patch, 200, 'PUT', key)
+  const { dishes } = await request(token, 'restaurants/search', { limit: 1 })
+  await request(token, 'cart/items', { dish_id: dishes[0].id }, 200)
+  const preview = await request(token, 'orders/preview', {})
+  await request(token, 'profile', patch, 200, 'PUT', key)
+  await request(token, 'profile', { ...patch, name: 'Other' }, 409, 'PUT', key)
+  const receipt = await request(token, 'orders', { confirmation_id: preview.confirmation_id })
+  assert.equal(receipt.items[0].quantity, 1)
 })

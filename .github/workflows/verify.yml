@@ -148,9 +148,11 @@ jobs:
           if-no-files-found: error
       - name: Write verification summary
         run: |
-          jq -r '"### Verified " + .build, "- Official evaluation " + (.metrics.passed|tostring) + "/40", "- Constraint violations " + (.metrics.violations|tostring), "- Duplicate orders " + (.metrics.duplicates|tostring)' verification/official.json >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\n' '- All 21 tools exercised with MCP Inspector' '- Browser, persistence and clean package installation passed' >> "$GITHUB_STEP_SUMMARY"
-          jq -r '"- HIGH and CRITICAL image findings: " + (.releaseFindings|tostring), "- Findings with fixes: " + (.fixableFindings|tostring)' verification/release-security.json >> "$GITHUB_STEP_SUMMARY"
+          {
+            jq -r '"### Verified " + .build, "- Official evaluation " + (.metrics.passed|tostring) + "/40", "- Constraint violations " + (.metrics.violations|tostring), "- Duplicate orders " + (.metrics.duplicates|tostring)' verification/official.json
+            printf '%s\n' '- All 21 tools exercised with MCP Inspector' '- Browser, persistence and clean package installation passed'
+            jq -r '"- HIGH and CRITICAL image findings: " + (.releaseFindings|tostring), "- Findings with fixes: " + (.fixableFindings|tostring)' verification/release-security.json
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload verification evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

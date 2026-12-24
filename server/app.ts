@@ -173,7 +173,7 @@ export function makeApp() {
   })
   app.get('/api/profile', (_, res) => res.json(user(res.locals.uid)))
   app.put('/api/profile', (req, res) =>
-    res.json(updateProfile(res.locals.uid, profile.parse(req.body))),
+    res.json(updateProfile(res.locals.uid, profile.parse(req.body), req.get('Idempotency-Key'))),
   )
   app.post('/api/order-policy/reset', (req, res) => {
     const { version } = z
