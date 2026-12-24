@@ -1,6 +1,6 @@
 # Twiggy Genie product status
 
-**Incomplete.** The local ordering product supports the supplied catalogue, account-scoped commerce, explicit checkout, simulated fulfillment and authenticated MCP. General workflow recovery, historical reproduction, operator diagnosis and experiment promotion still have open requirements. PR #3 targets `main` at `10a0df22510e9825fc5d49733b0e24afd811adb3`. The integration branch is `feature/local-intelligence`. The latest application and test commit in this handoff is `e75c79edc5cb5583ef84f5572fce64c53567eead`. The PR records the documentation-inclusive head and its exact build. [PR and checks](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3) · [Antigravity handoff](ANTIGRAVITY_HANDOFF.md)
+**Incomplete.** The local ordering product supports the supplied catalogue, account-scoped commerce, explicit checkout, simulated fulfillment and authenticated MCP. General workflow recovery, historical reproduction, operator diagnosis and experiment promotion still have open requirements. PR #3 targets `main` at `10a0df22510e9825fc5d49733b0e24afd811adb3`. The integration branch is `feature/local-intelligence`. The latest application and test commit in this handoff is `4aa02e6db61b3e3011498b106fe94dd9e2d2dac6`. The PR records the documentation-inclusive head and its exact build. [PR and checks](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3) · [Antigravity handoff](ANTIGRAVITY_HANDOFF.md)
 
 React calls Express over JSON and SSE. Genie calls the authenticated MCP service over HTTP. SQLite holds carts, policy, immutable receipts, account memory, inventory and journals. PGlite and pgvector provide a rebuildable search projection. Operator-authored Bench runs and Twin scenarios execute against isolated fixture accounts. The package targets a single persistent instance. [Architecture](ARCHITECTURE.md) · [Contracts](API.md)
 
@@ -13,13 +13,13 @@ The columns below count individual requirements. A section can contain verified 
 | Product vision and principle | 1 | 0 | 1 | 0 | 0 | 0 |
 | 1. Product Definition | 5 | 1 | 0 | 0 | 0 | 0 |
 | 2. User-Facing Experience | 25 | 12 | 1 | 0 | 0 | 0 |
-| 3. Core Commerce Platform | 41 | 7 | 1 | 0 | 0 | 0 |
+| 3. Core Commerce Platform | 42 | 7 | 0 | 0 | 0 | 0 |
 | 4. MCP Interoperability | 42 | 2 | 0 | 0 | 0 | 0 |
 | 5. Genie Agentic Intelligence | 37 | 26 | 3 | 0 | 0 | 0 |
 | 6. Genie Guard — Deterministic Safety and Transaction Policy | 29 | 10 | 4 | 0 | 0 | 0 |
 | 7. Retrieval Intelligence | 21 | 14 | 0 | 0 | 0 | 0 |
 | 8. Memory and Personalization | 10 | 15 | 0 | 0 | 0 | 0 |
-| 9. Genie Bench — Evaluation and Regression Platform | 32 | 60 | 10 | 0 | 1 | 0 |
+| 9. Genie Bench — Evaluation and Regression Platform | 44 | 48 | 10 | 0 | 1 | 0 |
 | 10. Simulation and Digital Twin | 21 | 3 | 0 | 0 | 0 | 0 |
 | 11. Recommendations and Meal Intelligence | 8 | 3 | 0 | 0 | 0 | 1 |
 | 12. Advanced Experiences | 35 | 5 | 1 | 0 | 0 | 0 |
@@ -32,7 +32,7 @@ The columns below count individual requirements. A section can contain verified 
 | 19. Product Boundaries and Non-Goals | 5 | 4 | 0 | 0 | 0 | 0 |
 | 20. Definition of a Complete Product | 0 | 1 | 1 | 0 | 0 | 0 |
 | Additional closure criteria | 1 | 0 | 6 | 0 | 3 | 0 |
-| Total | 362 | 199 | 46 | 0 | 5 | 7 |
+| Total | 375 | 187 | 45 | 0 | 5 | 7 |
 
 ## Open acceptance work
 

@@ -78,3 +78,7 @@ Independent adversarial tests cover the actual eight injected descriptions, dire
 Open **Genie Bench** in the footer. Choose a run and baseline, filter by category or result, then search for an intent phrase, city or tool. Expand a case to inspect the original expectation, actual answers, checks, timings and execution trace. Failure groups summarize repeated problems. A transition from pass to fail marks a regression. Compare runs using the same dataset and rubric. The CLI fails on safety violations or unchecked cases. The CI workflow also gates the reference success count, failed placements and duplicates.
 
 [Expanded local evaluation measurements and denominators](FINAL_RELEASE_GATES.md#evaluation-report)
+
+## Packaged metric reconciliation
+
+The release workflow checks every persisted official case against its source ID, text and expected outcome. It independently derives latency quantiles, tool-call counts, usage, costs, failed-case totals and extraction accuracy from individual observations. The packaged suite uses offline inference. Separate arithmetic controls exercise known non-zero and absent token/cost measurements. [Packaged oracle](scripts/ci/official-evidence.mjs) · [Bench integration](tests/bench.test.ts)
