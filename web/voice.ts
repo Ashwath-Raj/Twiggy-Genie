@@ -289,5 +289,73 @@ export function voicePlayer() {
         if (generation === version) failed(e)
       })
   }
-  return { stop, say }
+  const sayStream = (value: string, lang: Language, failed: (e: unknown) => void) => {
+    const text = value.trim()
+    if (!text) return
+    const generation = version
+    chain = chain
+      .then(async () => {
+        if (generation !== version) return
+        const response = await apiRaw('voice/speak/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: text.slice(0, 1500), lang }),
+        })
+        if (!response.body) throw Error('Streaming speech unavailable.')
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        const playWavBase64 = async (audioBase64: string) => {
+          const binary = atob(audioBase64)
+          const bytes = new Uint8Array(binary.length)
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+          const blob = new Blob([bytes], { type: 'audio/wav' })
+          const url = URL.createObjectURL(blob)
+          try {
+            await new Promise<void>((resolve, reject) => {
+              const a = new Audio(url)
+              audio = a
+              finish = resolve
+              a.onended = resolve as () => void
+              a.onerror = () => reject(Error('Audio playback failed.'))
+              a.play().catch(reject)
+            })
+          } finally {
+            URL.revokeObjectURL(url)
+            if (generation === version) {
+              audio = undefined
+              finish = undefined
+            }
+          }
+        }
+        try {
+          while (generation === version) {
+            const { value: chunk, done } = await reader.read()
+            if (done) break
+            buffer += decoder.decode(chunk, { stream: true })
+            const lines = buffer.split('\n')
+            buffer = lines.pop() ?? ''
+            for (const line of lines) {
+              if (!line.trim() || generation !== version) continue
+              const event = JSON.parse(line) as {
+                type: string
+                audioBase64?: string
+                message?: string
+              }
+              if (event.type === 'segment' && event.audioBase64) {
+                await playWavBase64(event.audioBase64)
+              } else if (event.type === 'error') {
+                failed(Error(event.message ?? 'Speech segment unavailable.'))
+              }
+            }
+          }
+        } finally {
+          await reader.cancel().catch(() => {})
+        }
+      })
+      .catch((e) => {
+        if (generation === version) failed(e)
+      })
+  }
+  return { stop, say, sayStream }
 }

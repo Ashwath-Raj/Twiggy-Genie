@@ -1,5 +1,5 @@
 import { mutationJob } from './mutation-jobs.ts'
-import { recentRequestTraces } from './request-traces.ts'
+import { recentRequestTraces, requestTraceById } from './request-traces.ts'
 import type { Express } from 'express'
 import { z } from 'zod'
 import { all, log, one } from './db.ts'
@@ -8,6 +8,7 @@ import {
   activeVariant,
   budgets,
   buildVersion,
+  componentVersions,
   datasetVersion,
   flowSteps,
   instruments,
@@ -40,6 +41,7 @@ function overview() {
     profiles: (Object.keys(instruments) as ProfileKey[]).map((id) => ({
       id,
       ...instruments[id],
+      components: componentVersions(id),
       available: modelSettings(id).available,
       model:
         instruments[id].provider === 'local'
@@ -67,6 +69,12 @@ export function mountControl(app: Express) {
     if (!one('SELECT id FROM control_flows WHERE id=?', id))
       fail('NOT_FOUND', 'Workflow not found.', 404)
     res.json(flowSteps(id))
+  })
+  app.get('/api/control/traces/:id', (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    const trace = requestTraceById(id)
+    if (!trace) fail('NOT_FOUND', 'Trace not found.', 404)
+    res.json(trace)
   })
   app.post('/api/control/storage/rebuild-catalogue', async (req, res) => {
     const input = z.strictObject({ approve: z.literal(true) }).parse(req.body)

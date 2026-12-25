@@ -1,4 +1,5 @@
 import { flowSteps } from './control-runtime.ts'
+import { redactSecretsAndPII } from './redaction.ts'
 import type { interpret } from './intent.ts'
 import type { Policy, Restrictions } from './policy.ts'
 
@@ -43,7 +44,7 @@ export function evaluationEvidence(
       unresolved: Boolean(applied.unresolved),
     },
     usage: { model: plan.model, tokens: plan.tokens, estimatedCostUsd: plan.cost },
-    operations: flowSteps(workflowId),
+    operations: redactSecretsAndPII(flowSteps(workflowId)),
   }
 }
 

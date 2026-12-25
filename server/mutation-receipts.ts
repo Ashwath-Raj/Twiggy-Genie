@@ -58,6 +58,40 @@ export function mutationReceipt<T>(
   return value
 }
 
+export type WriteOutcome = 'NOT_APPLIED' | 'COMMITTED' | 'UNCERTAIN'
+
+export type ReceiptReconciliation<T = unknown> = {
+  outcome: WriteOutcome
+  scope: string
+  bodyConflict: boolean
+  response?: T
+}
+
+/**
+ * Inspect an idempotency receipt without executing or retrying the write.
+ */
+export function reconcileMutationReceipt<T = unknown>(
+  uid: number,
+  scope: string,
+  key: string,
+  input: unknown,
+): ReceiptReconciliation<T> {
+  const keyHash = hash(mutationRequestKey.parse(key))
+  const signature = hash(JSON.stringify(input))
+  pruneMutationReceipts(Date.now())
+  const prior = one<{ body_hash: string; response: string }>(
+    'SELECT body_hash,response FROM mutation_receipts WHERE uid=? AND scope=? AND key_hash=?',
+    uid,
+    scope,
+    keyHash,
+  )
+  if (!prior) return { outcome: 'NOT_APPLIED', scope, bodyConflict: false }
+  if (prior.body_hash !== signature) return { outcome: 'UNCERTAIN', scope, bodyConflict: true }
+  const parsed = JSON.parse(prior.response) as T
+  if (parsed === null) return { outcome: 'UNCERTAIN', scope, bodyConflict: false }
+  return { outcome: 'COMMITTED', scope, bodyConflict: false, response: parsed }
+}
+
 export function mutate<T>(
   uid: number,
   scope: string,

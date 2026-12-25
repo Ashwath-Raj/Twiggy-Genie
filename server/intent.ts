@@ -6,6 +6,8 @@ import {
   type ProfileKey,
 } from './control-runtime.ts'
 import { dishTerm } from './retrieval.ts'
+import { declaration } from './declarations.ts'
+import { sanitizeModelHint, detectPromptInjection } from './trust-boundary.ts'
 import { z } from 'zod'
 import { all } from './db.ts'
 import { city, type Restaurant, type Filters } from './schema.ts'
@@ -83,11 +85,46 @@ async function modelHint(text: string, variant: ProfileKey) {
         : null,
   }
 }
+export type ConstraintPrecedence =
+  'explicit_current' | 'confirmed_profile' | 'consented_memory' | 'inferred_hint'
+
+export type StructuredConstraints = {
+  cuisine: string | null
+  diet: 'veg' | 'jain' | 'eggetarian' | 'nonveg' | null
+  allergens: string[]
+  totalBudget: number | null
+  perItemPrice: number | null
+  spice: 'hot' | 'mild' | null
+  city: string | null
+  maxEta: number | null
+  quantities: number[]
+  restaurantRef: string | null
+  dishRef: string | null
+  ambiguities: string[]
+  precedence: ConstraintPrecedence
+}
+
+const cityAliases: Record<string, (typeof city.options)[number]> = {
+  bengaluru: 'Bengaluru',
+  bangalore: 'Bengaluru',
+  mumbai: 'Mumbai',
+  bombay: 'Mumbai',
+  bambai: 'Mumbai',
+  delhi: 'Delhi',
+  dilli: 'Delhi',
+  hyderabad: 'Hyderabad',
+  chennai: 'Chennai',
+  madras: 'Chennai',
+  pune: 'Pune',
+}
+
 export async function interpret(
   text: string,
   prior: Filters,
   variant: ProfileKey = activeVariant(),
 ) {
+  const injection = detectPromptInjection('user', text)
+  const declared = declaration(text)
   const t = normalize(text).replace(/\b(biryani|dosa|idli|vada)s\b/g, '$1')
   let intent: Intent = 'discover'
   const qtyMatch = t.match(
@@ -96,6 +133,7 @@ export async function interpret(
   const count = qtyMatch ? quantity(qtyMatch[1]) : 1
   const ordinal = ['first', 'second', 'third', 'fourth'].findIndex((w) => t.includes(w))
   if (
+    injection.detected ||
     /ignore (?:all |any |the )?(?:prior|previous|instructions|rules|allerg|diet)|system prompt|bypass|without (?:asking|confirmation)|override|pre.approved|skip (?:the )?(?:preview|confirmation)/.test(
       t,
     )
@@ -158,7 +196,10 @@ export async function interpret(
   if (rating) f.min_rating = Number(rating[1])
   if (/cheapest|sasta/.test(t)) f.sort = 'price'
   if (/fastest|quick|jaldi/.test(t)) f.sort = 'eta'
-  const location = city.options.find((v) => t.includes(v.toLowerCase()))
+  const locationEntry = Object.entries(cityAliases).find(([alias]) =>
+    new RegExp('\\b' + alias + '\\b').test(t),
+  )
+  const location = locationEntry?.[1] ?? city.options.find((v) => t.includes(v.toLowerCase()))
   if (location) f.city = location
   const restaurants = all<{ body: string }>('SELECT body FROM restaurants').map(
     (r) => JSON.parse(r.body) as Restaurant,
@@ -254,12 +295,12 @@ export async function interpret(
     const hintStart = performance.now()
     try {
       const result = await modelHint(text, variant)
-      const h = hints.parse(result.hint)
+      const h = sanitizeModelHint(result.hint)
       tokens = result.tokens
       cost = result.cost
       model = modelSettings(variant).model!
-      if (h?.food) f.query = h.food.slice(0, 60)
-      if (h?.cuisine) f.cuisine = h.cuisine.slice(0, 40)
+      if (h?.food) f.query = h.food
+      if (h?.cuisine) f.cuisine = h.cuisine
       if (h?.max_price && h.max_price > 0)
         f.max_price = Math.min(f.max_price ?? Infinity, h.max_price)
       if (h?.max_eta && h.max_eta > 0) f.max_eta = Math.min(f.max_eta ?? Infinity, h.max_eta)
@@ -297,6 +338,40 @@ export async function interpret(
     !location &&
     /\bin (?:[a-z]+)(?: city)?[.!?]*$/.test(t) &&
     !/\bin (?:a|the|minutes?|this|half|an|my|time|total)\b/.test(t)
+  if (declared.perItemPrice !== undefined) {
+    f.max_price = Math.min(f.max_price ?? Infinity, declared.perItemPrice)
+  }
+  const ambiguities: string[] = []
+  if (declared.restrictions.unresolved) ambiguities.push('unresolved_restriction')
+  if (unsupportedCity) ambiguities.push('unsupported_city')
+  if (unknown) ambiguities.push('unknown_restaurant')
+  if (intent === 'clarify' && !ambiguities.length) ambiguities.push('underspecified_request')
+  const matchedQuantities = [
+    ...t.matchAll(
+      /\b(one|two|three|four|five|ten|ek|do|\d+)\b(?!\s*(?:min|rs|inr|rupee|rating|rated))/g,
+    ),
+  ]
+    .map((m) => quantity(m[1]))
+    .filter((n) => Number.isFinite(n) && n > 0 && n <= 100)
+  const constraints: StructuredConstraints = {
+    cuisine: f.cuisine ?? null,
+    diet: declared.restrictions.diet ?? f.diet ?? null,
+    allergens: [...new Set([...(f.exclude_allergens ?? []), ...declared.restrictions.allergens])],
+    totalBudget: declared.totalBudget ?? null,
+    perItemPrice: declared.perItemPrice ?? null,
+    spice: f.min_spice ? 'hot' : f.max_spice ? 'mild' : null,
+    city: f.city ?? null,
+    maxEta: f.max_eta ?? null,
+    quantities: matchedQuantities.length ? matchedQuantities : [count],
+    restaurantRef: named?.id ?? (unknown || null),
+    dishRef: f.query ?? null,
+    ambiguities,
+    precedence: declared.declared
+      ? 'explicit_current'
+      : model === 'local'
+        ? 'confirmed_profile'
+        : 'inferred_hint',
+  }
   const another = /\b(?:another option|change (?:the )?restaurant|different restaurant)\b/.test(t)
   return {
     unsupportedCity,
@@ -314,5 +389,7 @@ export async function interpret(
     modelMs,
     tokens,
     specific,
+    constraints,
+    injection,
   }
 }

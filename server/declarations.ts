@@ -72,11 +72,26 @@ export function declaration(input: string) {
       : /\beggetarian\b/.test(t)
         ? 'eggetarian'
         : undefined
-  const money =
-    t.match(
-      /(?:under|below|within|budget(?: of)?|up to|less than|at most|no more than|maximum(?: of)?|cap(?: of)?|not over|max|limit(?: of)?|₹)\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b(?!\s*min)/,
-    ) ?? t.match(/(\d+(?:\.\d+)?)\s*(?:ke andar|rupees|rs\b|inr\b)/)
-  const budget = money ? Number(money[1].replaceAll(',', '')) : undefined
+  const moneyPattern =
+    /(?:under|below|within|budget(?: of)?|up to|less than|at most|no more than|maximum(?: of)?|cap(?: of)?|not over|max|limit(?: of)?|₹)\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b(?!\s*min)/
+  const moneySuffixPattern = /(\d+(?:\.\d+)?)\s*(?:ke andar|rupees|rs\b|inr\b)/
+  const money = t.match(moneyPattern) ?? t.match(moneySuffixPattern)
+  const rawAmount = money ? Number(money[1].replaceAll(',', '')) : undefined
+  const perItemMatch = t.match(
+    /(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:per\s+(?:dish|item|plate|meal|person|serving)|each|apiece|har\s+dish|prati\s+dish)\b|(?:per\s+(?:dish|item|plate|meal|person|serving)|each\s+(?:dish|item))\s*(?:under|below|max|up to|within)?\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b/,
+  )
+  const totalMatch = t.match(
+    /(?:total|overall|whole order|entire order|combined|kul|milake)\s*(?:budget|under|below|within|up to|max|limit|cap)?\s*(?:of\s+)?(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b|(?:under|below|within|up to|max|budget(?: of)?)\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:total|overall|in total|kul|milake)\b/,
+  )
+  const perItemPrice = perItemMatch
+    ? Number((perItemMatch[1] ?? perItemMatch[2]).replaceAll(',', ''))
+    : undefined
+  const totalBudget = totalMatch
+    ? Number((totalMatch[1] ?? totalMatch[2]).replaceAll(',', ''))
+    : perItemPrice !== undefined
+      ? undefined
+      : rawAmount
+  const budget = totalBudget ?? (perItemPrice !== undefined ? undefined : rawAmount)
   const restrictions: Restrictions = {
     allergens: [...avoid],
     diet: relax && !dietChange ? undefined : diet,
@@ -85,8 +100,10 @@ export function declaration(input: string) {
   }
   return {
     restrictions,
+    perItemPrice,
+    totalBudget,
     relax,
     dietChange,
-    declared: !!(diet || avoid.size || money || unresolved),
+    declared: !!(diet || avoid.size || money || perItemPrice !== undefined || unresolved),
   }
 }

@@ -4,6 +4,7 @@ import { fail } from './schema.ts'
 import { planningChat, planningDraftInput } from './planning-chat.ts'
 import { correctedPlanningRead, type AgentTask } from './agent-supervisor.ts'
 import { generatePlanInTransaction, planWriteReceipt } from './planning.ts'
+import type { WriteOutcome } from './mutation-receipts.ts'
 import type { Reply } from './agent.ts'
 
 const lifetime = 24 * 60 * 60 * 1000
@@ -401,6 +402,104 @@ export function correctAgentPlanningRead(
       taskId,
     )
     reconcileTasksInTx(uid, id)
+    return agentRequestProgress(uid, session, id)
+  })
+}
+
+export type TaskReconciliation = {
+  id: number
+  specialist: AgentTask['specialist']
+  status: string
+  outcome: WriteOutcome
+  dependency: number | null
+  revision: number
+  safeToEdit: boolean
+}
+
+/**
+ * Classify every task in a durable request workflow as NOT_APPLIED, COMMITTED,
+ * or UNCERTAIN without re-executing any completed or uncertain write.
+ */
+export function reconcileAgentRequest(uid: number, session: string, id: string) {
+  const progress = agentRequestProgress(uid, session, id)
+  const tasks: TaskReconciliation[] = progress.tasks.map((task) => {
+    const isWrite = task.specialist === 'planning-write'
+    let outcome: WriteOutcome = 'NOT_APPLIED'
+    if (task.status === 'results' || task.status === 'recovered') {
+      outcome = 'COMMITTED'
+    } else if (isWrite && task.status === 'running') {
+      const key = agentTaskWriteKey(uid, id, task.id)
+      outcome = key && planWriteReceipt(uid, key) ? 'COMMITTED' : 'UNCERTAIN'
+    } else if (task.status === 'running') {
+      outcome = 'UNCERTAIN'
+    }
+    const safeToEdit =
+      progress.status === 'interrupted' &&
+      !isWrite &&
+      ['pending', 'running', 'skipped'].includes(task.status)
+    return {
+      id: task.id,
+      specialist: task.specialist,
+      status: task.status,
+      outcome,
+      dependency: task.dependency,
+      revision: task.revision,
+      safeToEdit,
+    }
+  })
+  return { id: progress.id, originalInput: progress.input, status: progress.status, tasks }
+}
+
+/**
+ * Generalized workflow correction for unfinished non-write tasks.
+ * Never repeats completed writes or mutates committed task outcomes.
+ */
+export function correctWorkflowTask(
+  uid: number,
+  session: string,
+  id: string,
+  taskId: number,
+  replacementText: string,
+  revision: number,
+) {
+  const trimmed = replacementText.trim().slice(0, 500)
+  if (!trimmed) fail('INVALID_CORRECTION', 'Replacement text cannot be empty.', 400)
+  const existing = agentRequestProgress(uid, session, id).tasks.find((item) => item.id === taskId)
+  if (!existing) fail('NOT_FOUND', 'Task unavailable.', 404)
+  if (existing.specialist === 'planning-read') {
+    return correctAgentPlanningRead(uid, session, id, taskId, trimmed, revision)
+  }
+  return tx(() => {
+    const progress = agentRequestProgress(uid, session, id)
+    const task = progress.tasks.find((item) => item.id === taskId)
+    if (!task) fail('NOT_FOUND', 'Task unavailable.', 404)
+    if (task.specialist === 'planning-write') {
+      fail('WRITE_PROTECTED', 'Write tasks cannot be overwritten or replayed automatically.', 409)
+    }
+    if (
+      progress.status !== 'interrupted' ||
+      !['pending', 'running', 'skipped'].includes(task.status) ||
+      task.revision !== revision
+    ) {
+      fail('STALE_TASK', 'Only an unfinished non-write task can be edited.')
+    }
+    run(
+      'INSERT INTO agent_task_revisions VALUES(?,?,?,?,?,?,?)',
+      uid,
+      id,
+      taskId,
+      revision + 1,
+      task.input,
+      trimmed,
+      Date.now(),
+    )
+    run(
+      "UPDATE agent_request_tasks SET input=?,status='pending',outcome=NULL WHERE uid=? AND request_id=? AND id=?",
+      trimmed,
+      uid,
+      id,
+      taskId,
+    )
     return agentRequestProgress(uid, session, id)
   })
 }

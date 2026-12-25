@@ -12,27 +12,27 @@ The columns below count individual requirements. A section can contain verified 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Product vision and principle | 1 | 0 | 1 | 0 | 0 | 0 |
 | 1. Product Definition | 5 | 1 | 0 | 0 | 0 | 0 |
-| 2. User-Facing Experience | 25 | 12 | 1 | 0 | 0 | 0 |
+| 2. User-Facing Experience | 26 | 12 | 0 | 0 | 0 | 0 |
 | 3. Core Commerce Platform | 42 | 7 | 0 | 0 | 0 | 0 |
 | 4. MCP Interoperability | 42 | 2 | 0 | 0 | 0 | 0 |
-| 5. Genie Agentic Intelligence | 37 | 26 | 3 | 0 | 0 | 0 |
-| 6. Genie Guard — Deterministic Safety and Transaction Policy | 29 | 10 | 4 | 0 | 0 | 0 |
+| 5. Genie Agentic Intelligence | 40 | 26 | 0 | 0 | 0 | 0 |
+| 6. Genie Guard — Deterministic Safety and Transaction Policy | 32 | 11 | 0 | 0 | 0 | 0 |
 | 7. Retrieval Intelligence | 21 | 14 | 0 | 0 | 0 | 0 |
 | 8. Memory and Personalization | 10 | 15 | 0 | 0 | 0 | 0 |
-| 9. Genie Bench — Evaluation and Regression Platform | 44 | 48 | 10 | 0 | 1 | 0 |
+| 9. Genie Bench — Evaluation and Regression Platform | 45 | 48 | 9 | 0 | 1 | 0 |
 | 10. Simulation and Digital Twin | 21 | 3 | 0 | 0 | 0 | 0 |
 | 11. Recommendations and Meal Intelligence | 8 | 3 | 0 | 0 | 0 | 1 |
-| 12. Advanced Experiences | 35 | 5 | 1 | 0 | 0 | 0 |
-| 13. Genie Control Room — Agent Observability | 18 | 10 | 10 | 0 | 0 | 0 |
-| 14. Experimentation and Agent Optimization | 4 | 0 | 4 | 0 | 0 | 1 |
+| 12. Advanced Experiences | 35 | 6 | 0 | 0 | 0 | 0 |
+| 13. Genie Control Room — Agent Observability | 18 | 20 | 0 | 0 | 0 | 0 |
+| 14. Experimentation and Agent Optimization | 4 | 4 | 0 | 0 | 0 | 1 |
 | 15. Restaurant Operations Console | 7 | 2 | 0 | 0 | 0 | 0 |
 | 16. Product Design and Interaction | 8 | 16 | 0 | 0 | 0 | 0 |
-| 17. Security, Privacy, and Reliability | 9 | 3 | 4 | 0 | 0 | 0 |
+| 17. Security, Privacy, and Reliability | 12 | 4 | 0 | 0 | 0 | 0 |
 | 18. Suggested Technical Components | 3 | 5 | 0 | 0 | 1 | 5 |
 | 19. Product Boundaries and Non-Goals | 5 | 4 | 0 | 0 | 0 | 0 |
 | 20. Definition of a Complete Product | 0 | 1 | 1 | 0 | 0 | 0 |
-| Additional closure criteria | 1 | 0 | 6 | 0 | 3 | 0 |
-| Total | 375 | 187 | 45 | 0 | 5 | 7 |
+| Additional closure criteria | 5 | 2 | 0 | 0 | 3 | 0 |
+| Total | 390 | 206 | 11 | 0 | 5 | 7 |
 
 ## Open acceptance work
 

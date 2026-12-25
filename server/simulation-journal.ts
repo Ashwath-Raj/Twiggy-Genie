@@ -36,7 +36,177 @@ db.exec(`
     PRIMARY KEY(job,position),
     FOREIGN KEY(job,position) REFERENCES simulation_arm_journal(job,position) ON DELETE CASCADE
   );
+  CREATE TABLE IF NOT EXISTS simulation_event_effects (
+    job TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    event_id TEXT NOT NULL,
+    tick INTEGER NOT NULL,
+    effect_id TEXT NOT NULL,
+    worker_id TEXT NOT NULL,
+    attempt INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('started','completed','failed')),
+    before_state TEXT NOT NULL,
+    after_state TEXT,
+    failure_reason TEXT,
+    updated INTEGER NOT NULL,
+    PRIMARY KEY(job,position,event_id,effect_id),
+    FOREIGN KEY(job,position) REFERENCES simulation_arm_journal(job,position) ON DELETE CASCADE
+  );
 `)
+
+export type EventEffectRecord = {
+  job: string
+  position: number
+  event_id: string
+  tick: number
+  effect_id: string
+  worker_id: string
+  attempt: number
+  state: 'started' | 'completed' | 'failed'
+  before_state: unknown
+  after_state: unknown | null
+  failure_reason: string | null
+  updated: number
+}
+
+/**
+ * Idempotently record the start of a simulation event effect so crash recovery
+ * never applies the same effect twice.
+ */
+export function beginSimulationEffect(entry: {
+  job: string
+  position: number
+  eventId: string
+  tick: number
+  effectId: string
+  workerId: string
+  attempt: number
+  beforeState: unknown
+}): { alreadyCompleted: boolean; record: EventEffectRecord } {
+  return tx(() => {
+    const existing = one<Record<string, unknown>>(
+      'SELECT * FROM simulation_event_effects WHERE job=? AND position=? AND event_id=? AND effect_id=?',
+      entry.job,
+      entry.position,
+      entry.eventId,
+      entry.effectId,
+    )
+    if (existing) {
+      const parsed: EventEffectRecord = {
+        job: String(existing.job),
+        position: Number(existing.position),
+        event_id: String(existing.event_id),
+        tick: Number(existing.tick),
+        effect_id: String(existing.effect_id),
+        worker_id: String(existing.worker_id),
+        attempt: Number(existing.attempt),
+        state: existing.state as EventEffectRecord['state'],
+        before_state: JSON.parse(String(existing.before_state)),
+        after_state: existing.after_state ? JSON.parse(String(existing.after_state)) : null,
+        failure_reason: existing.failure_reason ? String(existing.failure_reason) : null,
+        updated: Number(existing.updated),
+      }
+      return { alreadyCompleted: parsed.state === 'completed', record: parsed }
+    }
+    const now = Date.now()
+    const beforeJson = JSON.stringify(entry.beforeState)
+    run(
+      `INSERT INTO simulation_event_effects VALUES(?,?,?,?,?,?,?,'started',?,NULL,NULL,?)`,
+      entry.job,
+      entry.position,
+      entry.eventId,
+      entry.tick,
+      entry.effectId,
+      entry.workerId,
+      entry.attempt,
+      beforeJson,
+      now,
+    )
+    return {
+      alreadyCompleted: false,
+      record: {
+        job: entry.job,
+        position: entry.position,
+        event_id: entry.eventId,
+        tick: entry.tick,
+        effect_id: entry.effectId,
+        worker_id: entry.workerId,
+        attempt: entry.attempt,
+        state: 'started',
+        before_state: entry.beforeState,
+        after_state: null,
+        failure_reason: null,
+        updated: now,
+      },
+    }
+  })
+}
+
+export function completeSimulationEffect(
+  job: string,
+  position: number,
+  eventId: string,
+  effectId: string,
+  afterState: unknown,
+) {
+  run(
+    `UPDATE simulation_event_effects SET state='completed',after_state=?,failure_reason=NULL,updated=?
+     WHERE job=? AND position=? AND event_id=? AND effect_id=?`,
+    JSON.stringify(afterState),
+    Date.now(),
+    job,
+    position,
+    eventId,
+    effectId,
+  )
+}
+
+export function failSimulationEffect(
+  job: string,
+  position: number,
+  eventId: string,
+  effectId: string,
+  reason: string,
+) {
+  run(
+    `UPDATE simulation_event_effects SET state='failed',failure_reason=?,updated=?
+     WHERE job=? AND position=? AND event_id=? AND effect_id=? AND state!='completed'`,
+    reason.slice(0, 240),
+    Date.now(),
+    job,
+    position,
+    eventId,
+    effectId,
+  )
+}
+
+export function simulationEventEffects(job: string, position?: number): EventEffectRecord[] {
+  const rows =
+    position === undefined
+      ? all<Record<string, unknown>>(
+          'SELECT * FROM simulation_event_effects WHERE job=? ORDER BY tick,event_id,effect_id',
+          job,
+        )
+      : all<Record<string, unknown>>(
+          'SELECT * FROM simulation_event_effects WHERE job=? AND position=? ORDER BY tick,event_id,effect_id',
+          job,
+          position,
+        )
+  return rows.map((row) => ({
+    job: String(row.job),
+    position: Number(row.position),
+    event_id: String(row.event_id),
+    tick: Number(row.tick),
+    effect_id: String(row.effect_id),
+    worker_id: String(row.worker_id),
+    attempt: Number(row.attempt),
+    state: row.state as EventEffectRecord['state'],
+    before_state: JSON.parse(String(row.before_state)),
+    after_state: row.after_state ? JSON.parse(String(row.after_state)) : null,
+    failure_reason: row.failure_reason ? String(row.failure_reason) : null,
+    updated: Number(row.updated),
+  }))
+}
 
 export function simulationUnits(input: SimulationConfig) {
   const variants = input.candidate ? [input.baseline, input.candidate] : [input.baseline]

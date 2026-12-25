@@ -1,0 +1,78 @@
+/**
+ * Deterministic secret and personal-data redaction for logs, traces,
+ * Bench evidence, and exported diagnostic artifacts.
+ */
+
+const sensitiveKeys = new Set([
+  'authorization',
+  'cookie',
+  'set-cookie',
+  'password',
+  'passwd',
+  'secret',
+  'token',
+  'bearer',
+  'apiKey',
+  'api_key',
+  'apikey',
+  'confirmation_id',
+  'confirmationId',
+  'action_id',
+  'actionId',
+  'recovery_code',
+  'recoveryCode',
+  'invitation',
+  'invite',
+  'email',
+  'phone',
+  'mobile',
+  'address',
+  'street',
+  'lat',
+  'lng',
+  'coordinates',
+])
+
+const patterns: readonly [RegExp, string][] = [
+  [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED:TOKEN]'],
+  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED:JWT]'],
+  [/\bsk-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED:KEY]'],
+  [/\b(?:gho|ghp|ghs|ghu|github_pat)_[A-Za-z0-9_]{12,}\b/g, '[REDACTED:KEY]'],
+  [/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[REDACTED:KEY]'],
+  [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[REDACTED:EMAIL]'],
+  [/(?<!\d)(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g, '[REDACTED:PHONE]'],
+  [
+    /(?<!\w)(?:api[_-]?key|password|secret|token)\s*[:=]\s*["']?[^\s"',;]{6,}/gi,
+    '[REDACTED:SECRET]',
+  ],
+]
+
+export function redactText(input: string): string {
+  let out = input
+  for (const [pattern, replacement] of patterns) {
+    out = out.replace(pattern, replacement)
+  }
+  return out
+}
+
+export function redactSecretsAndPII<T>(value: T, depth = 0): T {
+  if (depth > 8 || value === null || value === undefined) return value
+  if (typeof value === 'string') return redactText(value) as T
+  if (typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map((item) => redactSecretsAndPII(item, depth + 1)) as T
+  const out: Record<string, unknown> = {}
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (sensitiveKeys.has(key) || sensitiveKeys.has(key.toLowerCase())) {
+      out[key] = '[REDACTED:' + key.toUpperCase() + ']'
+      continue
+    }
+    out[key] = redactSecretsAndPII(entry, depth + 1)
+  }
+  return out as T
+}
+
+export function findCanaries(payload: unknown, canaries: readonly string[]): string[] {
+  const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload)
+  if (!serialized) return []
+  return canaries.filter((canary) => canary.length > 0 && serialized.includes(canary))
+}

@@ -1,5 +1,10 @@
 import { db, hash, one, run, tx } from './db.ts'
-import { mutationReceipt, mutationRequestKey } from './mutation-receipts.ts'
+import {
+  mutationReceipt,
+  mutationRequestKey,
+  reconcileMutationReceipt,
+  type WriteOutcome,
+} from './mutation-receipts.ts'
 import { fail } from './schema.ts'
 
 const active = new Map<string, Promise<unknown>>()
@@ -64,4 +69,25 @@ export async function mutationJob<Reference, Result>(
   )
   if (!stored || stored.response === 'null') throw Error('Mutation result missing')
   return result
+}
+
+/**
+ * Reconcile an asynchronous job key without starting or repeating work.
+ */
+export function reconcileMutationJob<Reference = unknown>(
+  uid: number,
+  operation: string,
+  key: string,
+  input: unknown,
+): { outcome: WriteOutcome; bodyConflict: boolean; reference?: Reference } {
+  const check = reconcileMutationReceipt<{ reference: Reference }>(
+    uid,
+    'job:' + operation,
+    key,
+    input,
+  )
+  if (check.outcome !== 'COMMITTED') {
+    return { outcome: check.outcome, bodyConflict: check.bodyConflict }
+  }
+  return { outcome: 'COMMITTED', bodyConflict: false, reference: check.response?.reference }
 }
