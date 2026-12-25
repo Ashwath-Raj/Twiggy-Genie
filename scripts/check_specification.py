@@ -4,8 +4,8 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / 'features.md').read_text().splitlines()
-ledger = (ROOT / 'SPECIFICATION_LEDGER.md').read_text().splitlines()
+source = (ROOT / 'docs/product/FEATURES.md').read_text().splitlines()
+ledger = (ROOT / 'docs/quality/SPECIFICATION_LEDGER.md').read_text().splitlines()
 statuses = ('COMPLETE — VERIFIED', 'IMPLEMENTED — VERIFICATION GAP', 'PARTIAL — IMPLEMENTATION GAP',
             'MISSING', 'EXTERNAL QUALIFICATION REQUIRED', 'OUT OF SCOPE')
 ids = set()
@@ -28,7 +28,7 @@ for line in ledger:
     if not key.startswith('C-'):
         number = int(key.split('-')[1])
         expected = re.sub(r'^(?:- |\d+\. |> )', '', source[number - 1].strip())
-        assert original == f'[{key}](features.md#L{number}) {expected}', key
+        assert original == f'[{key}](../product/FEATURES.md#L{number}) {expected}', key
         references.add(number)
     assert implementation and evidence, key
     label = status.split('.')[0]
@@ -40,7 +40,7 @@ for number, line in enumerate(source, 1):
     if line.strip() and not line.startswith(('#', '**')) and line != '>':
         assert number in references or number in introductions, (number, line)
 for number in introductions:
-    assert any(f'[{number}](features.md#L{number})' in line for line in ledger), number
+    assert any(f'[{number}](../product/FEATURES.md#L{number})' in line for line in ledger), number
 assert sum(name[:1].isdigit() for name in sections) == 20
 assert {key for key in ids if key.startswith('C-')} == {f'C-{i:02}' for i in range(1, 11)}
 assert all(f'| {status} | {counts[status]} |' in ledger for status in statuses)

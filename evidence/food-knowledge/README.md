@@ -20,6 +20,6 @@ BASE_URL=http://127.0.0.1:3000 node tests/independent-ranking.mjs
 BASE_URL=http://127.0.0.1:3000 MCP_INSPECTOR=/path/to/mcp-inspector python3 tests/inspector_contract.py
 ```
 
-Use a fresh listening instance for the holdout and Inspector. For importer counts, enable synthetic evidence and follow the operator workflow in [Food knowledge and review](../../FOOD_KNOWLEDGE.md) with the checked-in fixture. The pending batch changed the version and marked its recipe source as a user submission. The invalid probe duplicated an ingredient, referenced an absent ingredient and assigned an invalid energy unit.
+Use a fresh listening instance for the holdout and Inspector. For importer counts, enable synthetic evidence and follow the operator workflow in [Food knowledge and review](../../docs/modules/FOOD_KNOWLEDGE.md) with the checked-in fixture. The pending batch changed the version and marked its recipe source as a user submission. The invalid probe duplicated an ingredient, referenced an absent ingredient and assigned an invalid energy unit.
 
 [Default simulation benchmark](official-default.txt) · [Strict mode benchmark](official-strict.txt) · [Inspector output](inspector.txt).
