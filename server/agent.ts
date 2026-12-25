@@ -236,6 +236,18 @@ export async function chat(req: Request, res: Response) {
                   }
                 : {}),
             }
+        const safeArgs = Object.fromEntries(
+          Object.entries(redactSecretsAndPII(args)).filter(
+            ([key]) =>
+              ![
+                'confirmation_id',
+                'renew_confirmation_id',
+                'action_id',
+                'token',
+                'password',
+              ].includes(key),
+          ),
+        )
         const trace: Trace = {
           tool,
           summary,
@@ -245,7 +257,7 @@ export async function chat(req: Request, res: Response) {
           ids: (body?.dishes ?? body?.items)?.slice(0, 8).map((d) => d.id),
           total: body?.total,
           workflowId: workflow.id,
-          args: redactSecretsAndPII(args),
+          args: safeArgs,
           result: redactSecretsAndPII(boundedResult),
         }
         workflow.step(workerFor[tool] ?? 'tool', tool, trace.ms, {
