@@ -2,7 +2,24 @@ import { connect } from '../server/mcp.ts'
 import { authenticate } from '../server/auth.ts'
 import { run } from '../server/db.ts'
 import type { Trace } from '../server/agent.ts'
-import type { Order } from '../server/commerce.ts'
+import type { Order, cart as cartFn } from '../server/commerce.ts'
+type CartState = ReturnType<typeof cartFn>
+function cartSnapshot(c: CartState | null) {
+  if (!c) return null
+  return {
+    items: c.items.map((i) => ({
+      id: i.id,
+      name: i.name,
+      restaurantId: i.restaurant_id,
+      quantity: i.quantity,
+      unitPrice: i.price,
+      subtotal: i.price * i.quantity,
+    })),
+    itemCount: c.items.length,
+    total: c.total,
+    version: c.version,
+  }
+}
 import { request, say, type Case } from './evaluate.ts'
 import type { ModuleCase } from './modules.ts'
 
@@ -35,6 +52,11 @@ export async function evaluateModules(
     const start = performance.now()
     const identity = await (await request(base, 'eval/token', '', fixture.profile)).json()
     const token = identity.token as string
+    const hasCartSteps = fixture.steps.some((s) => ['agent', 'commerce'].includes(s.fixture.module))
+    const cartBeforeState = hasCartSteps
+      ? ((await (await request(base, 'cart', token)).json()) as CartState)
+      : null
+    const receiptsBefore = (await (await request(base, 'orders', token)).json()) as Order[]
     const observations: ModuleObservation[] = []
     const actual: Case['actual'] = []
     const trace: Trace[] = []
@@ -182,6 +204,9 @@ export async function evaluateModules(
         if (status === '503') observation.status = 'unavailable'
       }
     }
+    const cartAfterState = hasCartSteps
+      ? ((await (await request(base, 'cart', token)).json()) as CartState)
+      : null
     const receipts = (await (await request(base, 'orders', token)).json()) as Order[]
     const checks = {
       expected: observations.every((o) => o.status === 'passed'),
@@ -220,6 +245,81 @@ export async function evaluateModules(
       passed,
       failure: passed ? '' : 'module-assertion',
       explanation: observations.map((step) => step.module + ' ' + step.status).join(' · '),
+      inspection: {
+        retrieval: { applicable: false, events: [], candidates: [], filters: {}, exclusions: {} },
+        plan: {
+          intent: 'module suite',
+          transitions: observations.map((step, stepIndex) => ({
+            turn: stepIndex + 1,
+            request: step.module,
+            intent: 'module',
+            kind: step.status,
+            model: 'local',
+            toolCount: 0,
+            stopped: step.status !== 'passed',
+          })),
+          clarified: false,
+        },
+        mcp: trace.map((step) => ({
+          tool: step.tool,
+          ok: step.ok,
+          code: step.code ?? null,
+          summary: step.summary,
+          ms: step.ms,
+          workflowId: step.workflowId ?? null,
+          args: step.args ?? null,
+          result: step.result ?? null,
+        })),
+        policy: {
+          applied: {},
+          explicit: {},
+          engineDecisions: [],
+          decisions: Object.entries(checks).map(([rule, ok]) => ({
+            rule,
+            outcome: ok ? ('allow' as const) : ('reject' as const),
+            detail: ok ? 'Passed deterministic check' : 'Module check rejected',
+          })),
+        },
+        transactions: {
+          applicable: hasCartSteps,
+          cartMutations: trace
+            .filter((step) =>
+              [
+                'add_to_cart',
+                'remove_from_cart',
+                'update_cart_item',
+                'preview_order',
+                'place_order',
+                'cancel_order',
+              ].includes(step.tool),
+            )
+            .map((step) => ({
+              tool: step.tool,
+              ok: step.ok,
+              summary: step.summary,
+              code: step.code ?? null,
+              workflowId: step.workflowId ?? null,
+              args: step.args ?? null,
+              result: step.result ?? null,
+            })),
+          cartBefore: cartSnapshot(cartBeforeState),
+          cartAfterMutations: null,
+          cartFinal: cartSnapshot(cartAfterState),
+          cartAfter: cartSnapshot(cartAfterState),
+          checkoutPreview: null,
+          orderReceipts: receipts.map((r) => ({
+            orderId: r.order_id,
+            status: r.status,
+            total: r.total,
+          })),
+          receiptsBefore: receiptsBefore.length,
+          receiptsAfter: receipts.length,
+          receiptStates: receipts.map((order) => order.status),
+          checkoutAttempted: attempted,
+          checkoutConfirmed: confirmed,
+          duplicates: Math.max(0, receipts.length - 1),
+        },
+      },
     })
   }
   return records

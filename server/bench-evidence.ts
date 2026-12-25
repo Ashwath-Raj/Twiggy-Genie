@@ -1,4 +1,4 @@
-import { flowSteps } from './control-runtime.ts'
+import { flowSteps, policyEventsForWorkflows } from './control-runtime.ts'
 import { redactSecretsAndPII } from './redaction.ts'
 import type { interpret } from './intent.ts'
 import type { Policy, Restrictions } from './policy.ts'
@@ -12,6 +12,7 @@ export function evaluationEvidence(
 ) {
   const f = plan.f
   return {
+    workflowId,
     plan: {
       intent: plan.intent,
       ordinal: plan.ordinal,
@@ -45,6 +46,8 @@ export function evaluationEvidence(
     },
     usage: { model: plan.model, tokens: plan.tokens, estimatedCostUsd: plan.cost },
     operations: redactSecretsAndPII(flowSteps(workflowId)),
+    policyDecisions: redactSecretsAndPII(policyEventsForWorkflows([workflowId], 'policy_decision')),
+    toolOutcomes: redactSecretsAndPII(policyEventsForWorkflows([workflowId], 'tool_outcome')),
   }
 }
 

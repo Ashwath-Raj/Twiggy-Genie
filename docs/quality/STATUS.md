@@ -1,6 +1,6 @@
 # Twiggy Genie product status
 
-**Incomplete.** The local ordering product supports the supplied catalogue, account-scoped commerce, explicit checkout, simulated fulfillment and authenticated MCP. General workflow recovery, historical reproduction, operator diagnosis and experiment promotion still have open requirements. PRs [#1](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/1), [#2](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/2), and [#3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3) are merged into `main` (PR #3 merge commit `0fe7ff862f7675fedb89f0017de931290b494699`, integrating `feature/local-intelligence` head `5b3f7daf842a6d2d2f5042ba26256b44380809dd` and application commit `4aa02e6db61b3e3011498b106fe94dd9e2d2dac6`). Integration on `main` does not constitute independent full-product approval. [Merged PR #3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3) · [Engineering handoff](ENGINEERING_HANDOFF.md)
+**Incomplete.** The local ordering product supports the supplied catalogue, account-scoped commerce, explicit checkout, simulated fulfillment, authenticated MCP, durable Digital Twin effect journaling, HTTP/MCP replay matrices, and full Bench run evidence inspection. PRs [#1](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/1), [#2](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/2), [#3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3), [#4](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/4), and [#5](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/5) are merged into `main` (PR #5 merge commit `3e44ba68ccc44b8247769191fd360df9dc090067`, exact candidate `4d4e77411fc19206c2ecc5ab15128a099e59fcb5`, exact CI run [`51762258422`](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51762258422)). Integration on `main` does not constitute independent full-product approval. [Merged PR #5](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/5) · [Engineering handoff](ENGINEERING_HANDOFF.md)
 
 React calls Express over JSON and SSE. Genie calls the authenticated MCP service over HTTP. SQLite holds carts, policy, immutable receipts, account memory, inventory and journals. PGlite and pgvector provide a rebuildable search projection. Operator-authored Bench runs and Twin scenarios execute against isolated fixture accounts. The package targets a single persistent instance. [Architecture](../architecture/ARCHITECTURE.md) · [Contracts](../api/API.md)
 
@@ -19,7 +19,7 @@ The columns below count individual requirements. A section can contain verified 
 | 6. Genie Guard — Deterministic Safety and Transaction Policy | 32 | 11 | 0 | 0 | 0 | 0 |
 | 7. Retrieval Intelligence | 21 | 14 | 0 | 0 | 0 | 0 |
 | 8. Memory and Personalization | 10 | 15 | 0 | 0 | 0 | 0 |
-| 9. Genie Bench — Evaluation and Regression Platform | 45 | 48 | 9 | 0 | 1 | 0 |
+| 9. Genie Bench — Evaluation and Regression Platform | 54 | 48 | 0 | 0 | 1 | 0 |
 | 10. Simulation and Digital Twin | 21 | 3 | 0 | 0 | 0 | 0 |
 | 11. Recommendations and Meal Intelligence | 8 | 3 | 0 | 0 | 0 | 1 |
 | 12. Advanced Experiences | 35 | 6 | 0 | 0 | 0 | 0 |
@@ -31,8 +31,8 @@ The columns below count individual requirements. A section can contain verified 
 | 18. Suggested Technical Components | 3 | 5 | 0 | 0 | 1 | 5 |
 | 19. Product Boundaries and Non-Goals | 5 | 4 | 0 | 0 | 0 | 0 |
 | 20. Definition of a Complete Product | 0 | 1 | 1 | 0 | 0 | 0 |
-| Additional closure criteria | 5 | 2 | 0 | 0 | 3 | 0 |
-| Total | 390 | 206 | 11 | 0 | 5 | 7 |
+| Additional closure criteria | 4 | 3 | 0 | 0 | 3 | 0 |
+| Total | 398 | 207 | 2 | 0 | 5 | 7 |
 
 ## Open acceptance work
 
@@ -45,7 +45,9 @@ The columns below count individual requirements. A section can contain verified 
 
 ## Verification and reproduction
 
-The last packaged run before this handoff passed 155 source tests, eight Chromium workflow scripts and all 21 Inspector tools. The official offline run achieved 34/40, 5/5 approved checkouts, zero observed constraint violations and zero duplicates. Four missing dish matches, one restaurant mismatch and one budget/availability conflict account for the six failures. Multilingual retrieval NDCG@5 was 0.8782. The 24- and 12-case synthetic recommendation cohorts scored 0.6441 and 0.5544. That exact image had zero HIGH or CRITICAL findings. These records identify commit `c8afd75c514feda32aa9dc2480cfaaa40975a5ab`. [Prior exact CI](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51605983997)
+The last merged exact-candidate CI run on `main` (PR #5 candidate `4d4e77411fc19206c2ecc5ab15128a099e59fcb5`, merged as `3e44ba68ccc44b8247769191fd360df9dc090067`) passed **163/163** source and integration tests inside Docker, all eight Chromium workflow scripts, all 21 MCP Inspector tools, and had zero HIGH or CRITICAL container image findings (`sha256:81c5c3208a21bf3a4fd5a48f0ca15ff0511a6ac76dc6b953cfc88f0d8f6ccead`). The official offline evaluation achieved **34/40** (`85%`), **5/5** approved checkouts, **39/39** extraction accuracy, **0** observed constraint violations and **0** duplicates (`1` budget/availability, `1` restaurant mismatch, `4` no matching dish). [`integrity`, `Application and package`, `verify` — Run 51762258422](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51762258422)
+
+On the **open, unmerged PR #6 branch** (`feature/specification-closure-wave-2`), prior exact candidate `2ad74ba2a1c9583c1919600ed219daf72473c987` passed **169/169** tests, **34/40** official Bench, all 21 MCP Inspector tools, packaged Chromium, and zero HIGH/CRITICAL container findings in [Run 51792747585](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51792747585). Wave 2.3 separates `policy_decision` from `tool_outcome` events (with rollback-safe rejection persistence), captures all retrieval tool calls including zero-result searches, and records `cartAfterMutations`/`cartFinal` snapshots on that branch; PR #6 remains open pending independent review.
 
 Use the head-specific run and artifact commands in the [handoff](ENGINEERING_HANDOFF.md) for subsequent candidates. Run `python3 scripts/check_specification.py` from the repository root to validate coverage and reproduce this table. The [release guide](../operations/RELEASE.md) covers package checksums, fresh installation, backup and restore. The [documentation map](DOCUMENTATION_MAP.md) distinguishes module references from historical audits.
 

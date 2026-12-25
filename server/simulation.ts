@@ -18,6 +18,10 @@ import {
 } from './simulation-contract.ts'
 
 import {
+  beginSimulationEffect,
+  completeSimulationEffect,
+  failSimulationEffect,
+  simulationEventEffects,
   checkpointSimulationArm,
   checkpointSimulationEvent,
   simulationEventCheckpoint,
@@ -57,11 +61,21 @@ async function execute(
   signal: AbortSignal,
   job: string,
   position: number,
+  attempt: number,
 ) {
   signal.throwIfAborted()
   // Only isolated synthetic state enters the worker. Production rows and credentials stay in the parent.
+  const workerId = `${job}:${position}:${attempt}`
   const worker = new Worker(new URL('./simulation-worker.ts', import.meta.url), {
-    workerData: { inputs, ...unit, resume: simulationEventCheckpoint(job, position) },
+    workerData: {
+      inputs,
+      ...unit,
+      resume: simulationEventCheckpoint(job, position),
+      jobId: job,
+      position,
+      attempt,
+      workerId,
+    },
     env: {
       DB_PATH: ':memory:',
       STEP_MS: '30000',
@@ -81,9 +95,67 @@ async function execute(
         (message: {
           result?: SimulationArm
           event?: SimulationEventCheckpoint
+          effect?: {
+            seq: number
+            phase: 'begin' | 'complete' | 'fail'
+            eventId: string
+            tick: number
+            effectId: string
+            beforeState?: unknown
+            afterState?: unknown
+            reason?: string
+          }
           error?: 'NO_FIXTURE' | 'FAILED'
         }) => {
-          if (message.event) {
+          if (message.effect) {
+            try {
+              const eff = message.effect
+              if (eff.phase === 'begin') {
+                const begun = beginSimulationEffect({
+                  job,
+                  position,
+                  eventId: eff.eventId,
+                  tick: eff.tick,
+                  effectId: eff.effectId,
+                  workerId,
+                  attempt,
+                  beforeState: eff.beforeState ?? {},
+                })
+                worker.postMessage({
+                  effectAck: eff.seq,
+                  alreadyCompleted: begun.alreadyCompleted,
+                  state: begun.record.state,
+                  afterState: begun.record.after_state,
+                })
+              } else if (eff.phase === 'complete') {
+                completeSimulationEffect(
+                  job,
+                  position,
+                  eff.eventId,
+                  eff.effectId,
+                  eff.afterState ?? {},
+                )
+                // Deterministic test-only failpoint (disabled unless env var is explicitly set).
+                if (process.env.TWIGGY_TEST_SIM_EXIT_AFTER_EFFECT === eff.effectId) {
+                  process.stderr.write(`TWIGGY_EFFECT_COMMITTED:${job}:${eff.effectId}\n`)
+                  setTimeout(() => process.exit(137), 5000).unref()
+                  return
+                }
+                worker.postMessage({ effectAck: eff.seq, alreadyCompleted: false })
+              } else {
+                failSimulationEffect(
+                  job,
+                  position,
+                  eff.eventId,
+                  eff.effectId,
+                  eff.reason ?? 'Simulated effect failure',
+                )
+                worker.postMessage({ effectAck: eff.seq, alreadyCompleted: false })
+              }
+            } catch (error) {
+              reject(error)
+            }
+          } else if (message.event) {
             try {
               checkpointSimulationEvent(job, position, message.event)
               worker.postMessage(message.event.tick)
@@ -128,7 +200,14 @@ async function runJob(job: Job) {
           break
         }
         try {
-          const result = await execute(context.inputs, unit, controller.signal, job.id, position)
+          const result = await execute(
+            context.inputs,
+            unit,
+            controller.signal,
+            job.id,
+            position,
+            checkpoint.attempts,
+          )
           checkpointSimulationArm(job.id, position, result)
           results.push(result)
           break
@@ -190,6 +269,12 @@ export async function recoverUnfinishedSimulation() {
 export function mountSimulation(app: Express) {
   app.use('/api/simulation', requireOperator)
   app.get('/api/simulation/jobs', (_req, res) => res.json(listSimulationJobs(res.locals.uid)))
+  app.get('/api/simulation/jobs/:id/effects', (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    if (!one('SELECT 1 FROM simulation_jobs WHERE id=? AND uid=?', id, res.locals.uid))
+      fail('NOT_FOUND', 'Simulation job unavailable.', 404)
+    res.json(simulationEventEffects(id))
+  })
   app.get('/api/simulation/runs', (_req, res) => {
     const rows = all<{ report: string }>(
       'SELECT report FROM simulation_runs WHERE uid=? ORDER BY started DESC,rowid DESC LIMIT 12',

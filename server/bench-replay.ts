@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { authoredDataset, type BenchFixture } from '../bench/authored.ts'
 import { moduleDataset, type ModuleCase } from '../bench/modules.ts'
 import { indexReport } from '../bench/evaluate.ts'
+import { redactSecretsAndPII } from './redaction.ts'
 import { datasetVersion, buildVersion, instruments, budgets } from './control-runtime.ts'
 import { samples } from './seed.ts'
 import { all, db, hash, one, run } from './db.ts'
@@ -228,6 +229,103 @@ export function mountBenchReplay(app: Express) {
     const id = z.uuid().parse(req.params.id)
     if (!one('SELECT 1 FROM runs WHERE id=?', id)) fail('NOT_FOUND', 'Run unavailable.', 404)
     res.json(contextFor(id) ?? null)
+  })
+  app.get('/api/bench/runs/:id/evidence', requireOperator, (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    const runRow = one<{
+      id: string
+      started: number
+      build: string
+      dataset: string
+      metrics: string
+    }>('SELECT * FROM runs WHERE id=?', id)
+    if (!runRow) fail('NOT_FOUND', 'Run unavailable.', 404)
+    const ctx = contextFor(id)
+    const rows = all<{
+      id: number
+      category: string
+      passed: number
+      failure: string
+      record: string
+    }>('SELECT id,category,passed,failure,record FROM cases WHERE run=? ORDER BY id', id)
+    const replayOf = ctx?.replayOf
+    const originalRows = replayOf
+      ? new Map(
+          all<{ id: number; passed: number; record: string }>(
+            'SELECT id,passed,record FROM cases WHERE run=?',
+            replayOf,
+          ).map((r) => [r.id, r]),
+        )
+      : undefined
+    const cases = rows.map((row) => {
+      const record = JSON.parse(row.record) as Record<string, unknown> & {
+        input?: string
+        latency?: number
+        trace?: unknown[]
+        checks?: Record<string, boolean>
+        inspection?: Record<string, unknown>
+      }
+      const origRow = originalRows?.get(row.id)
+      const origRecord = origRow
+        ? (JSON.parse(origRow.record) as { latency?: number; trace?: unknown[] })
+        : undefined
+      return redactSecretsAndPII({
+        id: row.id,
+        category: row.category,
+        passed: Boolean(row.passed),
+        failure: row.failure,
+        input: record.input ?? '',
+        latency: record.latency ?? 0,
+        inspection: record.inspection ?? {
+          retrieval: { candidates: [], filters: {}, exclusions: {} },
+          plan: { intent: 'legacy', transitions: [], clarified: false },
+          mcp: record.trace ?? [],
+          policy: {
+            applied: {},
+            explicit: {},
+            decisions: Object.entries(record.checks ?? {}).map(([rule, ok]) => ({
+              rule,
+              outcome: ok ? 'allow' : 'reject',
+              detail: ok ? 'Passed' : 'Failed',
+            })),
+          },
+          transactions: {
+            cartMutations: [],
+            cartBefore: { items: 0, total: 0 },
+            cartAfter: { items: 0, total: 0 },
+            receiptsBefore: 0,
+            receiptsAfter: 0,
+            receiptStates: [],
+            checkoutAttempted: false,
+            checkoutConfirmed: false,
+            duplicates: 0,
+          },
+        },
+        comparison: origRow
+          ? {
+              originalRunId: replayOf,
+              originalPassed: Boolean(origRow.passed),
+              replayPassed: Boolean(row.passed),
+              changed: Boolean(origRow.passed) !== Boolean(row.passed),
+              originalLatency: origRecord?.latency ?? null,
+              replayLatency: record.latency ?? null,
+            }
+          : null,
+      })
+    })
+    res.json(
+      redactSecretsAndPII({
+        id: runRow.id,
+        started: runRow.started,
+        build: runRow.build,
+        dataset: runRow.dataset,
+        replayOf: replayOf ?? null,
+        metrics: JSON.parse(runRow.metrics),
+        components: ctx?.components ?? null,
+        environment: ctx?.environment ?? null,
+        cases,
+      }),
+    )
   })
   app.post('/api/bench/suites/run', requireOperator, async (req, res) => {
     const config = selection

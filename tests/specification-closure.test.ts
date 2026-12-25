@@ -268,6 +268,8 @@ test('Workstream E: Digital Twin event-effect journal prevents duplicate effect 
   assert.equal(effects.length, 7)
   assert.equal(effects.at(-1)?.state, 'failed')
   assert.equal(effects.at(-1)?.failure_reason, 'Simulated dependency outage')
+  // Release the single-worker slot so subsequent test suites sharing DB_PATH can run Digital Twin jobs.
+  run("UPDATE simulation_jobs SET status='complete' WHERE id=?", job.id)
 })
 
 test('Workstream F, G, H, I: trace correlation, component versions, suite registry, streaming TTS split, and redaction', async () => {

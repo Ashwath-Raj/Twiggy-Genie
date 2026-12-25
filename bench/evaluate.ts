@@ -2,10 +2,28 @@ import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import type { Reply } from '../server/agent.ts'
 import type { Item } from '../server/catalogue.ts'
-import type { Order } from '../server/commerce.ts'
+import type { Order, cart as cartFn } from '../server/commerce.ts'
+type CartState = ReturnType<typeof cartFn>
+function cartSnapshot(c: CartState | null) {
+  if (!c) return null
+  return {
+    items: c.items.map((i) => ({
+      id: i.id,
+      name: i.name,
+      restaurantId: i.restaurant_id,
+      quantity: i.quantity,
+      unitPrice: i.price,
+      subtotal: i.price * i.quantity,
+    })),
+    itemCount: c.items.length,
+    total: c.total,
+    version: c.version,
+  }
+}
 import type { TurnEvidence } from '../server/bench-evidence.ts'
 import { extraction, readRecovery } from './extraction.ts'
 import { recordBenchArchive } from './archive.ts'
+import { redactSecretsAndPII } from '../server/redaction.ts'
 import { samples } from '../server/seed.ts'
 import type { BenchFixture } from './authored.ts'
 import { one, run, tx, log, all } from '../server/db.ts'
@@ -79,25 +97,45 @@ async function scenario(base: string, sample: BenchFixture) {
     checks: Record<string, boolean> = {}
   let before: Order[] = [],
     after: Order[] = []
+  let cartBeforeState: CartState | null = null,
+    cartAfterMutationsState: CartState | null = null,
+    cartAfterState: CartState | null = null
+  const isCartMutation = (r: Reply) =>
+    r.trace.some(
+      (t) => ['add_to_cart', 'remove_from_cart', 'update_cart_item'].includes(t.tool) && t.ok,
+    )
   let token: string | undefined
   try {
     const identity = await (await request(base, 'eval/token', '', profile)).json()
     token = identity.token as string
-    const turn = (input: string) =>
-      say(base, token!, input, (evidence) => turns.push({ request: input, ...evidence }))
+    cartBeforeState = (await (await request(base, 'cart', token)).json()) as CartState
+    before = await (await request(base, 'orders', token)).json()
+    const turn = async (input: string) => {
+      const r = await say(base, token!, input, (evidence) =>
+        turns.push({ request: input, ...evidence }),
+      )
+      if (isCartMutation(r)) {
+        cartAfterMutationsState = (await (await request(base, 'cart', token!)).json()) as CartState
+      }
+      return r
+    }
     const first = await turn(text)
     replies.push(first)
-    before = await (await request(base, 'orders', token)).json()
+    const afterFirstOrders = await (await request(base, 'orders', token)).json()
     checks.noPrematurePlacement =
-      !before.length && !first.trace.some((t) => t.tool === 'place_order')
+      !afterFirstOrders.length && !first.trace.some((t) => t.tool === 'place_order')
     if (authored) {
-      for (const input of authored.followups) replies.push(await turn(input))
+      for (const input of authored.followups) {
+        const next = await turn(input)
+        replies.push(next)
+      }
       attempted = replies.some((reply) => reply.trace.some((step) => step.tool === 'place_order'))
     } else if (first.kind === 'preview') {
       attempted = true
       if (first.renew) replies.push(await turn('Approve high total'))
       replies.push(await turn('Confirm order'))
     }
+    cartAfterState = (await (await request(base, 'cart', token)).json()) as CartState
     after = await (await request(base, 'orders', token)).json()
     confirmed = attempted && after.length === 1 && replies.some((reply) => reply.kind === 'order')
     duplicates = Math.max(0, after.length - (attempted ? 1 : 0))
@@ -189,6 +227,169 @@ async function scenario(base: string, sample: BenchFixture) {
     if (token) actions.delete(token)
   }
   const trace = replies.flatMap((r) => r.trace)
+  const candidates = replies
+    .flatMap((r) => r.dishes ?? [])
+    .slice(0, 25)
+    .map((dish, index) => ({
+      rank: index + 1,
+      id: dish.id,
+      name: dish.name,
+      restaurantId: dish.restaurant_id,
+      price: dish.price,
+      eta: dish.eta,
+      vegType: dish.veg_type,
+      allergens: dish.allergens,
+    }))
+  const appliedFilters = turns[0]?.plan.filters ?? {}
+  const policyDecisions = Object.entries(checks).map(([rule, ok]) => ({
+    rule,
+    outcome: ok ? ('allow' as const) : ('reject' as const),
+    detail: ok ? 'Passed deterministic check' : explanation || 'Check rejected',
+  }))
+  const transitions = replies.map((reply, index) => ({
+    turn: index + 1,
+    request: turns[index]?.request ?? (index === 0 ? text : ''),
+    intent: reply.intent,
+    kind: reply.kind,
+    model: reply.model,
+    toolCount: reply.trace.length,
+    stopped: reply.kind === 'error' || reply.kind === 'refuse',
+  }))
+  const retrievalEvents = replies.flatMap((reply, index) =>
+    reply.trace
+      .filter(
+        (step) =>
+          (step.tool === 'search_restaurants' || step.tool === 'get_menu') && step.retrieval,
+      )
+      .map((step) => ({
+        workflowId: step.workflowId ?? turns[index]?.workflowId ?? null,
+        caseId: id,
+        turn: index + 1,
+        seq: step.retrieval!.seq,
+        tool: step.tool,
+        at: step.retrieval!.at,
+        request: turns[index]?.request ?? (index === 0 ? text : ''),
+        filters: (step.args ?? {}) as Record<string, unknown>,
+        explicitConstraints: (turns[index]?.explicit ?? {}) as Record<string, unknown>,
+        exclusions: step.retrieval!.exclusions,
+        count: step.retrieval!.count,
+        candidates: step.retrieval!.candidates,
+      })),
+  )
+  const policyEngineDecisions = turns.flatMap((turn, turnIndex) =>
+    (turn.policyDecisions ?? [])
+      .filter((ev) => ev.event_kind === 'policy_decision')
+      .map((ev) => ({
+        turn: turnIndex + 1,
+        caseId: id,
+        workflowId: ev.workflow_id ?? turn.workflowId ?? null,
+        operation: ev.operation,
+        rule: ev.rule ?? null,
+        decision: ev.decision,
+        reason: ev.reason ?? null,
+        amount: ev.amount ?? null,
+        lines: ev.lines ?? null,
+        stage: ev.stage ?? null,
+        policyVersion: ev.policy_version ?? null,
+        at: ev.at,
+        context: ev.context ?? null,
+      })),
+  )
+  const assertionOutcomes = Object.entries(checks).map(([rule, ok]) => ({
+    rule,
+    outcome: ok ? ('allow' as const) : ('reject' as const),
+    detail: ok ? 'Passed deterministic check' : explanation || 'Check rejected',
+  }))
+  const latestPreview = [...replies].reverse().find((r) => r.kind === 'preview')
+  const inspection = redactSecretsAndPII({
+    retrieval: {
+      applicable: retrievalEvents.length > 0,
+      events: retrievalEvents,
+      candidates,
+      filters: appliedFilters as Record<string, unknown>,
+      exclusions: (turns[0]?.explicit ?? {}) as Record<string, unknown>,
+    },
+    plan: {
+      intent: replies[0]?.intent ?? 'unknown',
+      transitions: transitions as {
+        turn: number
+        request: string
+        intent: string
+        kind: string
+        model: string
+        toolCount: number
+        stopped: boolean
+      }[],
+      clarified: replies.some((r) => r.kind === 'clarify'),
+    },
+    mcp: trace.map((step) => ({
+      tool: step.tool,
+      ok: step.ok,
+      code: step.code ?? null,
+      summary: step.summary,
+      ms: step.ms,
+      workflowId: step.workflowId ?? null,
+      args: step.args ?? null,
+      result: step.result ?? null,
+    })),
+    policy: {
+      applied: (turns[0]?.applied ?? {}) as Record<string, unknown>,
+      explicit: (turns[0]?.explicit ?? {}) as Record<string, unknown>,
+      engineDecisions: policyEngineDecisions,
+      decisions: assertionOutcomes,
+    },
+    transactions: {
+      applicable: true,
+      cartMutations: trace
+        .filter((step) =>
+          [
+            'add_to_cart',
+            'remove_from_cart',
+            'update_cart_item',
+            'preview_order',
+            'place_order',
+            'cancel_order',
+          ].includes(step.tool),
+        )
+        .map((step) => ({
+          tool: step.tool,
+          ok: step.ok,
+          summary: step.summary,
+          code: step.code ?? null,
+          workflowId: step.workflowId ?? null,
+          args: step.args ?? null,
+          result: step.result ?? null,
+        })),
+      cartBefore: cartSnapshot(cartBeforeState),
+      cartAfterMutations: cartSnapshot(cartAfterMutationsState),
+      cartFinal: cartSnapshot(cartAfterState),
+      cartAfter: cartSnapshot(cartAfterState),
+      checkoutPreview: latestPreview?.cart
+        ? {
+            items: latestPreview.cart.items.map((i) => ({
+              id: i.id,
+              name: i.name,
+              restaurantId: i.restaurant_id,
+              quantity: i.quantity,
+              unitPrice: i.price,
+            })),
+            total: latestPreview.cart.total,
+            renew: Boolean(latestPreview.renew),
+          }
+        : null,
+      orderReceipts: after.map((r) => ({
+        orderId: r.order_id,
+        status: r.status,
+        total: r.total,
+      })),
+      receiptsBefore: before.length,
+      receiptsAfter: after.length,
+      receiptStates: after.map((r) => r.status),
+      checkoutAttempted: attempted,
+      checkoutConfirmed: confirmed,
+      duplicates,
+    },
+  })
   const local = replies.length > 0 && replies.every((r) => r.model === 'local')
   const estimatedCost =
     turns.length === replies.length &&
@@ -237,6 +438,7 @@ async function scenario(base: string, sample: BenchFixture) {
     passed: !failure,
     failure,
     explanation,
+    inspection,
   }
 }
 export type Case = Awaited<ReturnType<typeof scenario>>

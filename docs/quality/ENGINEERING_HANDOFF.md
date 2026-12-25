@@ -2,13 +2,15 @@
 
 ## Identity and first check
 
-On 25 December 2026 UTC, [PR #3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3) (`feature/local-intelligence` at `5b3f7daf842a6d2d2f5042ba26256b44380809dd`) was merged into `main` at merge commit `0fe7ff862f7675fedb89f0017de931290b494699` (joining PR #1 and PR #2). The latest application and test commit integrated by PR #3 is `4aa02e6db61b3e3011498b106fe94dd9e2d2dac6`. Subsequent repository-presentation commits on `main` reorganize documentation under `docs/` and update path references without altering application behavior. Resolve the exact SHA from your checkout before applying results. [Repository](https://github.com/Ashwath-Raj/Twiggy-Genie) · [Merged PR #3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3)
+On 25 December 2026 UTC, [PR #5](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/5) (exact candidate `4d4e77411fc19206c2ecc5ab15128a099e59fcb5`, exact CI run [`51762258422`](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51762258422)) was merged into `main` at merge commit `3e44ba68ccc44b8247769191fd360df9dc090067` (following PRs #1–#4). That merged `main` run passed **163/163** source and integration tests, all eight Chromium workflow scripts, all 21 MCP Inspector tools, **34/40** official benchmark cases (`0` violations, `0` duplicates, `5/5` approved checkouts, `39/39` extraction accuracy), and had zero HIGH or CRITICAL container image findings.
+
+**Current unmerged Wave 2 candidate:** [PR #6](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/6) (`feature/specification-closure-wave-2`) is **open and NOT merged**, awaiting independent review. Previous exact-candidate CI run [`51792747585`](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51792747585) passed all three jobs on `2ad74ba2a1c9583c1919600ed219daf72473c987` (169/169 tests, 34/40 official Bench, 0 HIGH/CRITICAL container findings). Wave 2.3 separates `policy_decision` from `tool_outcome`/`security_event` in `control_policy_events` (persisting rolled-back `validate()` rejections via `onTxRollback`), captures every retrieval tool call including zero-result searches, and adds `cartAfterMutations`/`cartFinal` snapshots. Do not treat PR #6 as merged functionality. [Repository](https://github.com/Ashwath-Raj/Twiggy-Genie) · [Merged PR #5](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/5) · [Open PR #6](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/6)
 
 ```sh
 git status --short --branch
 git rev-parse HEAD
 git log -4 --oneline
-gh api repos/Ashwath-Raj/Twiggy-Genie/pulls/3 --jq '[.state,.head.sha,.base.sha,.merged]'
+gh api repos/Ashwath-Raj/Twiggy-Genie/pulls/6 --jq '[.state,.head.sha,.base.sha,.merged]'
 python3 scripts/check_specification.py
 ```
 

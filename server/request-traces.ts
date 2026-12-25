@@ -36,9 +36,14 @@ try {
 export const captureRequestTrace: RequestHandler = (req, res, next) => {
   const incoming = req.get('X-Request-Id')
   const validIncoming = incoming && /^[A-Za-z0-9._-]{8,64}$/.test(incoming) ? incoming : undefined
+  const incomingWorkflow = req.get('X-Genie-Workflow-Id')
+  const validWorkflow =
+    incomingWorkflow && /^[A-Za-z0-9._-]{8,64}$/.test(incomingWorkflow)
+      ? incomingWorkflow
+      : undefined
   const trace = {
     id: validIncoming ?? randomUUID(),
-    workflow: undefined as string | undefined,
+    workflow: validWorkflow as string | undefined,
     spans: [] as TraceSpan[],
   }
   const operations = { reads: 0, writes: 0, transactions: 0, rollbacks: 0 }
@@ -79,6 +84,10 @@ export const captureRequestTrace: RequestHandler = (req, res, next) => {
 
 export function currentTraceId(): string | undefined {
   return traces.getStore()?.id
+}
+
+export function currentWorkflowId(): string | undefined {
+  return traces.getStore()?.workflow
 }
 
 export function correlateWorkflow(workflow: string) {
