@@ -638,7 +638,7 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
       receiptCount(uid) === 1
   } else if (cfg === 'rejection' && order) {
     const before = one<{ units: number }>('SELECT units FROM inventory WHERE did=?', id)?.units
-    await runJournaledEffect(
+    const outcome = await runJournaledEffect(
       'rejection',
       2,
       'kitchen-reject-restore',
@@ -654,7 +654,11 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
     )
     finalState = track(uid, order.order_id).status
     const after = one<{ units: number }>('SELECT units FROM inventory WHERE did=?', id)?.units
-    note('Kitchen event', finalState, 'Stock restored from ' + before + ' to ' + after + ' units.')
+    note(
+      'Kitchen event',
+      outcome.mode === 'rehydrated' ? 'rehydrated-' + finalState : finalState,
+      'Stock restored from ' + before + ' to ' + after + ' units.',
+    )
     passed = finalState === 'REJECTED' && after === config.units && receiptCount(uid) === 1
   } else if (cfg === 'duplicate' && order) {
     const retry = await chat('Confirm order', preview.action_id)

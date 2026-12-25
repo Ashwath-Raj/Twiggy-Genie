@@ -243,3 +243,185 @@ test('C-04: restarted server process rehydrates already-completed non-composed e
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('C-04: natural SIGKILL after real SQLite effect commit recovers repricing, closure, depletion, and rejection without duplicating effects', async () => {
+  const cases = [
+    {
+      scenario: 'repricing',
+      effectId: 'price-change',
+      expectedDecision: 'rehydrated-repriced',
+      expectedReceipts: 0,
+    },
+    {
+      scenario: 'closure',
+      effectId: 'restaurant-close',
+      expectedDecision: 'rehydrated-closed',
+      expectedReceipts: 0,
+    },
+    {
+      scenario: 'depletion',
+      effectId: 'stock-zero',
+      expectedDecision: 'rehydrated-depleted',
+      expectedReceipts: 0,
+    },
+    {
+      scenario: 'rejection',
+      effectId: 'kitchen-reject-restore',
+      expectedDecision: 'rehydrated-REJECTED',
+      expectedReceipts: 1,
+    },
+  ] as const
+
+  for (const [index, spec] of cases.entries()) {
+    const dir = mkdtempSync(join(tmpdir(), `twiggy-twin-nat-${spec.scenario}-`))
+    const dbPath = join(dir, 'twin.sqlite')
+    const port = 4650 + index * 10 + Math.floor(Math.random() * 8)
+
+    const spawnProc = async (exitAfterEffect?: string) => {
+      let stderrBuf = ''
+      const child = spawn(process.execPath, ['server/main.ts'], {
+        env: {
+          ...process.env,
+          DB_PATH: dbPath,
+          PORT: String(port),
+          HOST: '127.0.0.1',
+          QUIET: '1',
+          OPENAI_API_KEY: '',
+          ...(exitAfterEffect ? { TWIGGY_TEST_SIM_EXIT_AFTER_EFFECT: exitAfterEffect } : {}),
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      child.stderr?.on('data', (chunk) => {
+        stderrBuf += chunk.toString()
+      })
+      const base = `http://127.0.0.1:${port}`
+      const deadline = Date.now() + 20_000
+      while (Date.now() < deadline) {
+        try {
+          const res = await fetch(`${base}/health`)
+          if (res.ok) return { child, base, getStderr: () => stderrBuf }
+        } catch {
+          await new Promise((r) => setTimeout(r, 150))
+        }
+      }
+      child.kill('SIGKILL')
+      throw Error(`Twin natural crash server failed to start for ${spec.scenario}`)
+    }
+    const killProc = async (child: ReturnType<typeof spawn>) => {
+      if (child.exitCode !== null) return
+      await new Promise<void>((resolve) => {
+        child.once('exit', () => resolve())
+        child.kill('SIGKILL')
+      })
+    }
+
+    let proc = await spawnProc(spec.effectId)
+    try {
+      const tokRes = await fetch(`${proc.base}/api/eval/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }),
+      })
+      const { token } = (await tokRes.json()) as { token: string }
+      const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+
+      // Grant operator role directly on persistent SQLite DB
+      const raw = new DatabaseSync(dbPath)
+      const uidRow = raw.prepare('SELECT id FROM users ORDER BY id DESC LIMIT 1').get() as {
+        id: number
+      }
+      raw.prepare('INSERT OR IGNORE INTO platform_operators VALUES(?)').run(uidRow.id)
+      raw.close()
+
+      // Start the REAL simulation job through the HTTP API (no manual journal insertion!)
+      const pendingRun = fetch(`${proc.base}/api/simulation/runs`, {
+        method: 'POST',
+        headers: { ...headers, 'Idempotency-Key': `nat-crash-${spec.scenario}-0001` },
+        body: JSON.stringify({
+          scenario: spec.scenario,
+          baseline: 'catalogue',
+          shopper: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 },
+          seed: 1,
+          units: 3,
+        }),
+      }).catch(() => null)
+
+      // Wait for real SQLite effect commit signal, then send SIGKILL
+      const markerPrefix = `TWIGGY_EFFECT_COMMITTED:`
+      const waitDeadline = Date.now() + 25_000
+      let committedJobId = ''
+      while (Date.now() < waitDeadline) {
+        const stderr = proc.getStderr()
+        const match = stderr.match(new RegExp(`${markerPrefix}([0-9a-f-]+):${spec.effectId}`))
+        if (match) {
+          committedJobId = match[1]
+          break
+        }
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      assert.ok(committedJobId, `Expected real commit failpoint marker for ${spec.scenario}`)
+      await killProc(proc.child)
+      await pendingRun
+
+      // Restart brand-new server process against the exact same persistent SQLite DB
+      proc = await spawnProc()
+
+      const recoveryDeadline = Date.now() + 25_000
+      let completed = false
+      while (Date.now() < recoveryDeadline) {
+        const jobs = (await (
+          await fetch(`${proc.base}/api/simulation/jobs`, { headers })
+        ).json()) as { id: string; status: string }[]
+        const match = jobs.find((j) => j.id === committedJobId)
+        if (match?.status === 'complete') {
+          completed = true
+          break
+        }
+        await new Promise((r) => setTimeout(r, 250))
+      }
+      assert.equal(completed, true, `Recovered job must finish for ${spec.scenario}`)
+
+      const effects = (await (
+        await fetch(`${proc.base}/api/simulation/jobs/${committedJobId}/effects`, { headers })
+      ).json()) as {
+        effect_id: string
+        state: string
+        before_state: unknown
+        after_state: unknown
+      }[]
+      const matching = effects.filter((e) => e.effect_id === spec.effectId)
+      assert.equal(matching.length, 1, `Exactly one effect row for ${spec.scenario}`)
+      assert.equal(matching[0].state, 'completed')
+
+      const runs = (await (
+        await fetch(`${proc.base}/api/simulation/runs`, { headers })
+      ).json()) as {
+        id: string
+        results: {
+          passed: boolean
+          receipts: number
+          finalState: string | null
+          trace: { decision: string }[]
+        }[]
+      }[]
+      const recovered = runs.find((r) => r.id === committedJobId)
+      assert.ok(recovered, `Published report exists for ${spec.scenario}`)
+      assert.equal(recovered.results[0].passed, true, `Recovered ${spec.scenario} passed`)
+      assert.equal(
+        recovered.results[0].receipts,
+        spec.expectedReceipts,
+        `Exact receipt count for ${spec.scenario}`,
+      )
+      assert.ok(
+        recovered.results[0].trace.some((t) => t.decision === spec.expectedDecision),
+        `Expected trace decision ${spec.expectedDecision} for ${spec.scenario}`,
+      )
+      if (spec.scenario === 'rejection') {
+        assert.equal(recovered.results[0].finalState, 'REJECTED')
+      }
+    } finally {
+      await killProc(proc.child)
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+})

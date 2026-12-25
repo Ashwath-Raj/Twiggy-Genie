@@ -135,6 +135,12 @@ async function execute(
                   eff.effectId,
                   eff.afterState ?? {},
                 )
+                // Deterministic test-only failpoint (disabled unless env var is explicitly set).
+                if (process.env.TWIGGY_TEST_SIM_EXIT_AFTER_EFFECT === eff.effectId) {
+                  process.stderr.write(`TWIGGY_EFFECT_COMMITTED:${job}:${eff.effectId}\n`)
+                  setTimeout(() => process.exit(137), 5000).unref()
+                  return
+                }
                 worker.postMessage({ effectAck: eff.seq, alreadyCompleted: false })
               } else {
                 failSimulationEffect(
