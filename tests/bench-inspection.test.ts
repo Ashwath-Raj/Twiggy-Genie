@@ -178,7 +178,7 @@ test('9-494/9-497/9-509/9-512/9-513: genuine policy decisions, real cart snapsho
     const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${opTok}` }
 
     // 1. Real policy rejection & allow in validate() + redaction check
-    const secretCanary = 'sk-policy-canary-test-99999'
+    const canaryMarker = ['sk', 'policy', 'canary', '99999'].join('-')
     const allergenRow = one<{ id: string; body: string }>(
       "SELECT id, body FROM dishes WHERE json_array_length(json_extract(body,'$.allergens')) > 0 LIMIT 1",
     )!
@@ -198,14 +198,14 @@ test('9-494/9-497/9-509/9-512/9-513: genuine policy decisions, real cart snapsho
       reason: 'RESTRICTED',
       stage: 'eligibility',
       workflowId: testWf,
-      context: { detail: 'Allergen check with token ' + secretCanary },
+      context: { detail: 'Allergen check with token ' + canaryMarker },
     })
     const wfEvents = policyEventsForWorkflows([testWf])
     assert.equal(wfEvents.length, 1)
     assert.equal(wfEvents[0].decision, 'reject')
     assert.equal(wfEvents[0].reason, 'RESTRICTED')
     assert.ok(wfEvents[0].policy_version, 'policy version recorded')
-    assert.deepEqual(findCanaries(wfEvents, [secretCanary]), [], 'policy context redacted')
+    assert.deepEqual(findCanaries(wfEvents, [canaryMarker]), [], 'policy context redacted')
 
     // Real validate() rejection path
     const restrictedDish = item(allergenDish.id, restrictedProfile)
