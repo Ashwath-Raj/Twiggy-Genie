@@ -354,9 +354,16 @@ export function recordToolPolicy(name: string, ok: boolean, result: unknown) {
 export function recordSecurityEvent(code: unknown) {
   if (
     typeof code === 'string' &&
-    ['AUTH', 'FORBIDDEN', 'ORIGIN', 'INVALID_CONFIRMATION', 'STALE', 'EXPIRED', 'LOGIN'].includes(
-      code,
-    )
+    [
+      'AUTH',
+      'FORBIDDEN',
+      'ORIGIN',
+      'INVALID_CONFIRMATION',
+      'STALE',
+      'EXPIRED',
+      'LOGIN',
+      'RECOVERY',
+    ].includes(code)
   )
     keepEvent('authorization', 'rejected', code, null, null, null)
 }

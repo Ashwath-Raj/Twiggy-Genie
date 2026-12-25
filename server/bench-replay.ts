@@ -1,29 +1,300 @@
+import { mutationJob } from './mutation-jobs.ts'
+import { captureCatalogue, catalogueSnapshotBody } from './catalogue-snapshot.ts'
+import { createReadStream, readFileSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { Express } from 'express'
 import { z } from 'zod'
+import { authoredDataset, type BenchFixture } from '../bench/authored.ts'
+import { moduleDataset, type ModuleCase } from '../bench/modules.ts'
 import { indexReport } from '../bench/evaluate.ts'
 import { datasetVersion, buildVersion } from './control-runtime.ts'
 import { samples } from './seed.ts'
-import { one } from './db.ts'
+import { all, db, hash, one, run } from './db.ts'
 import { fail } from './schema.ts'
-import { requireOperator } from './roles.ts'
+import { isPlatformOperator, requireOperator } from './roles.ts'
 import { archiveStatus, similarFailures } from '../bench/archive.ts'
 import { compareRunMetrics } from '../bench/comparison.ts'
 
 const execute = promisify(execFile)
 type Report = Parameters<typeof indexReport>[0]
+const runnerRevision = () =>
+  hash(
+    [
+      '../bench/evaluate.ts',
+      '../bench/replay-worker.ts',
+      '../bench/authored.ts',
+      '../bench/module-runner.ts',
+      '../bench/modules.ts',
+    ]
+      .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
+      .join('\0'),
+  )
+async function replayComponents() {
+  const root = new URL('./', import.meta.url)
+  const source = (name: string) => readFileSync(new URL(name, root), 'utf8')
+  const files: { path: string }[] = JSON.parse(source('../data/discovery/models.json'))
+  const model = createHash('sha256')
+  for (const { path } of files.filter((file) => file.path.startsWith('text/'))) {
+    const asset = createHash('sha256')
+    try {
+      for await (const chunk of createReadStream(
+        resolve(process.env.DISCOVERY_MODELS || 'var/discovery-model', path),
+      )) {
+        asset.update(chunk)
+      }
+      model.update(path + ':' + asset.digest('hex') + '\n')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      model.update(path + ':missing\n')
+    }
+  }
+  const sources = readdirSync(root)
+    .filter((name) => name.endsWith('.ts'))
+    .sort()
+  return {
+    application: hash(sources.map((name) => name + '\0' + source(name)).join('\0')),
+    dependencies: hash(source('../package-lock.json')),
+    textEncoder: model.digest('hex'),
+  }
+}
+const profiles = z.enum(['classic', 'catalogue'])
+const selection = z.strictObject({
+  name: z.string().trim().min(1).max(72),
+  cases: z
+    .array(z.int().positive())
+    .min(1)
+    .max(40)
+    .refine((ids) => new Set(ids).size === ids.length)
+    .optional(),
+  authored: authoredDataset.optional(),
+  moduleCases: moduleDataset.optional(),
+  catalogueVersion: z
+    .strictObject({ id: z.uuid(), action: z.enum(['publish', 'rollback']) })
+    .optional(),
+  profile: profiles,
+  minimumPassPercent: z.int().min(1).max(100),
+})
+export type BenchContext = {
+  name: string
+  fixtures: BenchFixture[]
+  moduleCases?: ModuleCase[]
+  moduleCaseIds?: number[]
+  moduleVersion?: 1
+  authoredDataset?: string
+  profile: z.infer<typeof profiles>
+  minimumPassPercent: number
+  build: string
+  dataset: string
+  catalogue?: { id: string; captured: number }
+  components?: Awaited<ReturnType<typeof replayComponents>>
+  environment: { node: string; runner: string; provider: 'offline'; assertions: 'deterministic' }
+  replayOf?: string
+  comparedTo?: string
+  passed: boolean
+}
+db.exec(`
+  CREATE TABLE IF NOT EXISTS bench_context(
+    run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE, context TEXT NOT NULL
+  );
+`)
+function contextFor(runId: string) {
+  const row = one<{ context: string }>('SELECT context FROM bench_context WHERE run_id=?', runId)
+  return row ? (JSON.parse(row.context) as BenchContext) : undefined
+}
+export function listBenchRuns(uid: number) {
+  return all<{ metrics: string }>(
+    `SELECT r.* FROM runs r LEFT JOIN bench_context c ON c.run_id=r.id
+     WHERE ? OR json_extract(c.context,'$.authoredDataset') IS NULL
+     ORDER BY r.started DESC LIMIT 100`,
+    Number(isPlatformOperator(uid)),
+  ).map((row) => ({ ...row, metrics: JSON.parse(row.metrics) }))
+}
+export function requireBenchVisibility(uid: number, id: string) {
+  if (contextFor(id)?.authoredDataset && !isPlatformOperator(uid))
+    fail('NOT_FOUND', 'Run unavailable.', 404)
+}
+export function sameBenchDataset(a: string, b: string) {
+  const first = contextFor(a),
+    second = contextFor(b)
+  return (
+    first?.authoredDataset === second?.authoredDataset &&
+    first?.catalogue?.id === second?.catalogue?.id &&
+    first?.catalogue?.captured === second?.catalogue?.captured
+  )
+}
 let busy = false
+async function capturedRun(config: Omit<BenchContext, 'passed'>, complete?: (id: string) => void) {
+  if (busy) fail('BUSY', 'Another evaluation is running.')
+  busy = true
+  try {
+    const worker = execute(process.execPath, ['bench/replay-worker.ts', '--captured'], {
+      env: {
+        QUIET: '1',
+        DB_PATH: ':memory:',
+        BUILD_REVISION: config.build,
+        ...(process.env.DISCOVERY_MODELS && { DISCOVERY_MODELS: process.env.DISCOVERY_MODELS }),
+      },
+      timeout: 120_000,
+      maxBuffer: 8 * 1024 * 1024,
+    })
+    worker.child.stdin?.on('error', () => {
+      // The child process callback reports early exit, including a closed stdin.
+    })
+    worker.child.stdin?.end(
+      JSON.stringify({
+        fixtures: config.fixtures,
+        profile: config.profile,
+        moduleCases: config.moduleCases,
+        moduleCaseIds: config.moduleCaseIds,
+        catalogue: config.catalogue && {
+          ...config.catalogue,
+          body: catalogueSnapshotBody(config.catalogue.id),
+        },
+      }),
+    )
+    const report = JSON.parse((await worker).stdout) as Report
+    if (
+      report.build !== config.build ||
+      report.dataset !== config.dataset ||
+      report.records.length !== (config.moduleCases?.length ?? config.fixtures.length)
+    )
+      fail('REPLAY_CONTEXT', 'The worker ran against a different build or catalogue.')
+    const passed =
+      report.records.filter((record) => record.passed).length * 100 >=
+        report.records.length * config.minimumPassPercent &&
+      report.records.every(
+        (record) =>
+          !record.failedOrders &&
+          !record.duplicates &&
+          ['diet', 'allergens', 'budget', 'location', 'noPrematurePlacement', 'unique'].every(
+            (key) => record.checks[key] !== false,
+          ),
+      )
+    const stored = { ...config, passed }
+    indexReport(report, (id) => {
+      run('INSERT INTO bench_context VALUES(?,?)', id, JSON.stringify(stored))
+      complete?.(id)
+    })
+    return { id: report.id, context: stored }
+  } finally {
+    busy = false
+  }
+}
+function capturedResult(id: string) {
+  const context = contextFor(id)
+  if (!context) fail('NOT_FOUND', 'Captured evaluation unavailable.', 404)
+  return { id, context }
+}
+
 export function mountBenchReplay(app: Express) {
+  app.get('/api/bench/fixtures', requireOperator, (_req, res) => {
+    res.json(samples.map(({ id, text }) => ({ id, text })))
+  })
+  app.get('/api/bench/context/:id', requireOperator, (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    if (!one('SELECT 1 FROM runs WHERE id=?', id)) fail('NOT_FOUND', 'Run unavailable.', 404)
+    res.json(contextFor(id) ?? null)
+  })
+  app.post('/api/bench/suites/run', requireOperator, async (req, res) => {
+    const config = selection
+      .extend({ baseline: profiles.optional() })
+      .refine((value) => value.baseline !== value.profile, 'Compare two different configurations.')
+      .refine(
+        (value) => [value.cases, value.authored, value.moduleCases].filter(Boolean).length === 1,
+        'Choose official fixtures, an authored dialogue dataset, or a module suite.',
+      )
+      .parse(req.body)
+    const result = await mutationJob(
+      res.locals.uid,
+      'bench:suite',
+      req.get('Idempotency-Key'),
+      config,
+      async (complete) => {
+        const fixtures: BenchFixture[] = config.authored
+          ? config.authored.map(({ text, profile, followups, assert }, index) => ({
+              id: 1001 + index,
+              text,
+              profile,
+              expect: {},
+              authored: { followups, assert },
+            }))
+          : samples.filter((fixture) => config.cases?.includes(fixture.id))
+        if (config.cases && fixtures.length !== config.cases.length)
+          fail('SCENARIO', 'Choose valid fixture IDs.', 400)
+        const catalogue = config.catalogueVersion
+          ? one<{ id: string; captured: number }>(
+              'SELECT snapshot id,captured FROM catalogue_version_snapshots WHERE version=? AND action=?',
+              config.catalogueVersion.id,
+              config.catalogueVersion.action,
+            )
+          : { id: captureCatalogue(), captured: Date.now() }
+        if (!catalogue)
+          fail('REPLAY_CONTEXT', 'This catalogue version has no recorded snapshot.', 404)
+        const inputs = {
+          catalogue,
+          authoredDataset:
+            (config.authored || config.moduleCases) &&
+            hash(JSON.stringify(config.authored ?? config.moduleCases)),
+          moduleCases: config.moduleCases,
+          moduleCaseIds: config.moduleCases?.map((_, index) => 2001 + index),
+          moduleVersion: config.moduleCases ? (1 as const) : undefined,
+          name: config.name,
+          fixtures,
+          profile: config.profile,
+          minimumPassPercent: config.minimumPassPercent,
+          build: buildVersion(),
+          dataset: datasetVersion(),
+          components: await replayComponents(),
+          environment: {
+            node: process.versions.node,
+            runner: runnerRevision(),
+            provider: 'offline' as const,
+            assertions: 'deterministic' as const,
+          },
+        }
+        const baseline =
+          config.baseline &&
+          (await capturedRun({
+            ...inputs,
+            name: inputs.name + ' (baseline)',
+            profile: config.baseline,
+          }))
+        const baselineId = baseline ? baseline.id : undefined
+        const result = await capturedRun({ ...inputs, comparedTo: baselineId }, (id) =>
+          complete({ id, baseline: baselineId }),
+        )
+        return { ...result, baseline: baselineId }
+      },
+      ({ id, baseline }: { id: string; baseline?: string }) => ({
+        ...capturedResult(id),
+        baseline,
+      }),
+    )
+    res.status(201).json(result)
+  })
   app.get('/api/bench/archive/:run', async (req, res) => {
     const runId = z.uuid().parse(req.params.run)
     if (!one('SELECT 1 FROM runs WHERE id=?', runId))
       fail('SCENARIO', 'Unknown evaluation run.', 404)
+    requireBenchVisibility(res.locals.uid, runId)
     res.json(await archiveStatus(runId))
   })
   app.get('/api/bench/comparison/:run', (req, res) => {
     const runId = z.uuid().parse(req.params.run)
     const { baseline } = z.strictObject({ baseline: z.uuid() }).parse(req.query)
+    requireBenchVisibility(res.locals.uid, runId)
+    requireBenchVisibility(res.locals.uid, baseline)
+    if (!sameBenchDataset(runId, baseline)) {
+      res.json({
+        paired: 0,
+        reason: 'Choose runs with the same captured authored dataset.',
+        deltas: [],
+      })
+      return
+    }
     res.json(compareRunMetrics(runId, baseline))
   })
   app.post('/api/bench/similar', requireOperator, async (req, res) => {
@@ -36,41 +307,101 @@ export function mountBenchReplay(app: Express) {
   })
   app.post('/api/bench/replay', requireOperator, async (req, res) => {
     const { id, runId } = z
-      .strictObject({ id: z.int().positive(), runId: z.uuid() })
+      .strictObject({ id: z.int().positive().optional(), runId: z.uuid() })
       .parse(req.body)
-    const source = one<{ dataset: string }>('SELECT dataset FROM runs WHERE id=?', runId)
-    if (
-      source?.dataset !== datasetVersion() ||
-      !samples.some((s) => s.id === id) ||
-      !one('SELECT 1 FROM cases WHERE run=? AND id=?', runId, id)
+    const result = await mutationJob(
+      res.locals.uid,
+      'bench:replay',
+      req.get('Idempotency-Key'),
+      { id, runId },
+      async (complete) => {
+        const captured = contextFor(runId)
+        if (captured) {
+          const components = await replayComponents()
+          if (
+            !captured.components ||
+            captured.components.application !== components.application ||
+            captured.components.dependencies !== components.dependencies ||
+            captured.components.textEncoder !== components.textEncoder ||
+            captured.build !== buildVersion() ||
+            captured.dataset !== datasetVersion() ||
+            captured.environment.node !== process.versions.node ||
+            captured.environment.runner !== runnerRevision()
+          )
+            fail(
+              'REPLAY_CONTEXT',
+              'An exact replay requires the original application, dependencies, text encoder, Node version and catalogue.',
+            )
+          const fixtures =
+            id === undefined
+              ? captured.fixtures
+              : captured.fixtures.filter((entry) => entry.id === id)
+          const moduleCases =
+            captured.moduleCases &&
+            (id === undefined
+              ? captured.moduleCases
+              : captured.moduleCases.filter(
+                  (_entry, index) => (captured.moduleCaseIds?.[index] ?? 2001 + index) === id,
+                ))
+          if (!fixtures.length && !moduleCases?.length)
+            fail('SCENARIO', 'Case unavailable in the captured suite.', 404)
+          return {
+            ...(await capturedRun(
+              {
+                ...captured,
+                fixtures,
+                moduleCases,
+                moduleCaseIds: moduleCases && (id === undefined ? captured.moduleCaseIds : [id]),
+                replayOf: runId,
+              },
+              (id) => complete({ id, mode: 'captured' }),
+            )),
+            mode: 'captured',
+          }
+        }
+        const source = one<{ dataset: string }>('SELECT dataset FROM runs WHERE id=?', runId)
+        if (
+          id === undefined ||
+          source?.dataset !== datasetVersion() ||
+          !samples.some((s) => s.id === id) ||
+          !one('SELECT 1 FROM cases WHERE run=? AND id=?', runId, id)
+        )
+          fail('SCENARIO', 'Choose an official case from the active catalogue version.', 404)
+        if (busy) fail('BUSY', 'Another replay is running.')
+        busy = true
+        try {
+          const { stdout } = await execute(
+            process.execPath,
+            ['bench/replay-worker.ts', String(id)],
+            {
+              env: {
+                ...process.env,
+                DB_PATH: ':memory:',
+                QUIET: '1',
+                OPENAI_API_KEY: '',
+                GENIE_SECONDARY_API_KEY: '',
+                BUILD_REVISION: buildVersion(),
+              },
+              timeout: 45000,
+              maxBuffer: 2 * 1024 * 1024,
+            },
+          )
+          const report: Report = JSON.parse(stdout)
+          indexReport(report, (id) => complete({ id, mode: 'current-fixture' }))
+          return { id: report.id, mode: 'current-fixture' }
+        } catch {
+          fail(
+            'REPLAY',
+            'The isolated replay could not complete. The original run is still available.',
+            503,
+          )
+        } finally {
+          busy = false
+        }
+      },
+      ({ id, mode }: { id: string; mode: string }) =>
+        mode === 'captured' ? { ...capturedResult(id), mode } : { id, mode },
     )
-      fail('SCENARIO', 'Choose an official case from the active catalogue version.', 404)
-    if (busy) fail('BUSY', 'Another replay is running.')
-    busy = true
-    try {
-      const { stdout } = await execute(process.execPath, ['bench/replay-worker.ts', String(id)], {
-        env: {
-          ...process.env,
-          DB_PATH: ':memory:',
-          QUIET: '1',
-          OPENAI_API_KEY: '',
-          GENIE_SECONDARY_API_KEY: '',
-          BUILD_REVISION: buildVersion(),
-        },
-        timeout: 45000,
-        maxBuffer: 2 * 1024 * 1024,
-      })
-      const report: Report = JSON.parse(stdout)
-      indexReport(report)
-      res.json({ id: report.id })
-    } catch {
-      fail(
-        'REPLAY',
-        'The isolated replay could not complete. The original run is still available.',
-        503,
-      )
-    } finally {
-      busy = false
-    }
+    res.json(result)
   })
 }

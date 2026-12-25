@@ -2,47 +2,212 @@ name: Verify ordering
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'evidence/*.txt', 'evidence/*.png']
+    tags: ['v*']
   pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
   workflow_dispatch:
+    inputs:
+      release:
+        description: Generate a downloadable local release after verification
+        type: boolean
+        default: false
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+  integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Build, type check and run integration tests
-        run: docker build --build-arg BUILD_REVISION="$GITHUB_SHA" --progress=plain -t twiggy:test .
-      - name: Start with persistent storage
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.21.0
+          cache: npm
+      - name: Check lockfile, formatting and types
         run: |
-          docker run -d --name twiggy -p 127.0.0.1:3000:3000 -v orders:/data twiggy:test
-          curl --fail --retry 20 --retry-delay 1 --retry-all-errors --max-time 3 http://127.0.0.1:3000/health
-      - name: Exercise browser workflows
+          npm ci --no-fund --no-audit
+          npm run lint
+          npm run check
+          git diff --exit-code -- package.json package-lock.json
+      - name: Check workflow, source and dependency integrity
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE: ${{ github.event.before }}
         run: |
-          python3 -m venv /tmp/browser
-          /tmp/browser/bin/pip install playwright==1.66.1
-          /tmp/browser/bin/playwright install --with-deps chromium --only-shell
-          /tmp/browser/bin/python tests/browser.py
-          /tmp/browser/bin/python tests/discovery_browser.py
-          /tmp/browser/bin/python tests/product_integration_browser.py
-          /tmp/browser/bin/python tests/planning_browser.py
-          /tmp/browser/bin/python tests/voice_browser.py
-          /tmp/browser/bin/python tests/voice_hinglish.py
-          /tmp/browser/bin/python tests/local_coverage_browser.py
-          node tests/independent-ranking.mjs
-      - name: Check restart and rerun official cases
+          mkdir -p verification
+          bash scripts/ci/install-tools.sh "$RUNNER_TEMP/twiggy-tools" integrity
+          "$RUNNER_TEMP/twiggy-tools/actionlint"
+          git diff --check "$(git rev-parse HEAD^)" HEAD
+          base="${PR_BASE:-${PUSH_BASE:-$(git rev-parse HEAD^)}}"
+          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then base="$(git rev-parse HEAD^)"; fi
+          git diff --check "$base" HEAD
+          "$RUNNER_TEMP/twiggy-tools/gitleaks" git --redact --log-opts="$base..HEAD" > verification/secrets.log 2>&1
+          npm audit --audit-level=high --json > verification/npm-audit.json
+          npm sbom --omit=dev --sbom-format=cyclonedx > verification/npm-sbom.cdx.json
+      - name: Upload integrity evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: integrity-evidence
+          path: verification/
+          if-no-files-found: warn
+  qualification:
+    name: Application and package
+    needs: integrity
+    outputs:
+      release_findings: ${{ steps.image_scan.outputs.release_findings }}
+      fixable_findings: ${{ steps.image_scan.outputs.fixable_findings }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      BASE_URL: http://127.0.0.1:3000
+      BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.21.0
+      - name: Build and execute the unit and integration suites
         run: |
-          docker restart twiggy
-          curl --fail --retry 20 --retry-delay 1 --retry-all-errors --max-time 3 http://127.0.0.1:3000/health
-          docker exec -e BUILD_REVISION="$GITHUB_SHA" twiggy npm run bench
-          docker exec twiggy node --input-type=module -e "
-            import {one} from './server/db.ts'
-            const m=JSON.parse(one('SELECT metrics FROM runs ORDER BY started DESC LIMIT 1').metrics)
-            if (m.n!==40 || m.passed<34 || m.violations || m.failedOrders || m.duplicates) process.exit(1)"
-      - name: Show container logs on failure
+          mkdir -p verification
+          docker build --build-arg BUILD_REVISION="$BUILD_SHA" --progress=plain -t "twiggy:$BUILD_SHA" . 2>&1 | tee verification/container-build.log
+          grep -E 'ℹ pass [1-9][0-9]+' verification/container-build.log
+      - name: Gate product recovery, replay, and promotion regressions
+        run: |
+          evidence=verification/container-build.log
+          {
+            grep -F '✔ an interrupted Hinglish workflow recovers an explicitly resumed pending draft exactly once after read correction (' "$evidence"
+            grep -F '✔ a captured cross-module case shares synthetic profile state and replays in the existing journal (' "$evidence"
+            grep -F '✔ a restarted process retains committed restaurant results and event progress for composed (' "$evidence"
+            grep -F '✔ every live HTTP write-capable route and MCP tool has an explicit retry classification (' "$evidence"
+            grep -F '✔ structured catalogue review publishes atomically and rollback preserves receipts and revokes previews (' "$evidence"
+            grep -F '✔ backtest scores closed periods using only earlier observations and abstains for sparse history (' "$evidence"
+            grep -F '✔ planned spending compares the saved item estimate with the actual re-priced receipt (' "$evidence"
+            grep -F '✔ recovery inspects a committed keyed plan, allows an authorized pending read correction and never replays the unknown write (' "$evidence"
+            grep -F '✔ operator experiment executes paired read plans and supports gated promotion and rollback (' "$evidence"
+          } | tee verification/product-acceptance.log
+      - name: Scan and record the exact production image
+        id: image_scan
+        run: |
+          image="twiggy:$BUILD_SHA"
+          bash scripts/ci/install-tools.sh "$RUNNER_TEMP/twiggy-tools" image
+          scanner="$RUNNER_TEMP/twiggy-tools/trivy"
+          cache="$RUNNER_TEMP/twiggy-trivy-cache"
+          "$scanner" image --cache-dir "$cache" --image-src docker --format json --scanners vuln --list-all-pkgs --output verification/container-vulnerabilities.json "$image"
+          "$scanner" version --cache-dir "$cache" --format json > verification/scanner.json
+          jq -e '.Version and .VulnerabilityDB.UpdatedAt' verification/scanner.json >/dev/null
+          "$scanner" convert --format cyclonedx --output verification/container.cdx.json verification/container-vulnerabilities.json
+          jq -e '.metadata.component and (.components|length > 0)' verification/container.cdx.json >/dev/null
+          image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+          jq -e --arg id "$image_id"             '.Metadata.ImageID == $id and (.Results | type == "array" and length > 0)'             verification/container-vulnerabilities.json >/dev/null
+          jq '{imageId:.Metadata.ImageID, releaseFindings:([.Results[].Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length), fixableFindings:([.Results[].Vulnerabilities[]? | select((.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") | length > 0))] | length)}'             verification/container-vulnerabilities.json > verification/release-security.json
+          jq -r '"release_findings=\(.releaseFindings)", "fixable_findings=\(.fixableFindings)"' verification/release-security.json >> "$GITHUB_OUTPUT"
+      - name: Start image with persistent storage
+        run: bash scripts/ci/container.sh "twiggy:$BUILD_SHA" start | tee verification/startup.log
+      - name: Run Chromium and keyboard accessibility workflows
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser"
+          "$RUNNER_TEMP/browser/bin/pip" install playwright==1.66.1
+          "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium --only-shell
+          npm install --prefix "$RUNNER_TEMP/qa" --no-audit --no-fund axe-core@4.14.1 @modelcontextprotocol/inspector@2.20.0
+          export AXE="$RUNNER_TEMP/qa/node_modules/axe-core/axe.min.js"
+          for script in browser discovery_browser product_integration_browser planning_browser voice_browser voice_hinglish local_coverage_browser; do
+            "$RUNNER_TEMP/browser/bin/python" "tests/$script.py" | tee "verification/$script.log"
+          done
+      - name: Verify Bench capture and Twin in the packaged browser
+        run: |
+          operator="$(docker exec -i twiggy-ci node --input-type=module <<'JS'
+          import { evaluation, authenticate } from './server/auth.ts'
+          import { run } from './server/db.ts'
+          const { token } = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 })
+          run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + token).uid)
+          process.stdout.write(token)
+          JS
+          )"
+          echo "::add-mask::$operator"
+          OPERATOR_TOKEN="$operator" "$RUNNER_TEMP/browser/bin/python" tests/operator_packaged_browser.py | tee verification/operator_packaged_browser.log
+      - name: Exercise the authenticated MCP registry with Inspector
+        run: |
+          MCP_INSPECTOR="$RUNNER_TEMP/qa/node_modules/.bin/mcp-inspector" python3 tests/inspector_contract.py | tee verification/inspector.log
+          grep -F 'PASS all 21 tools and persisted receipt isolation' verification/inspector.log
+      - name: Verify graceful stops, restart and replacement with the same data
+        run: bash scripts/ci/container.sh "twiggy:$BUILD_SHA" restart | tee verification/restart.log
+      - name: Record and verify real ordering and ranking evaluations
+        run: |
+          node tests/independent-ranking.mjs | tee verification/retrieval.log
+          RANKING_OUTPUT=verification/product-ranking.json node tests/product-ranking.mjs | tee verification/product-ranking.log
+          test -s verification/product-ranking.json
+          COHORT_OUTPUT=verification/recommendation-cohorts.json node tests/recommendation-cohorts.mjs | tee verification/recommendation-cohorts.log
+          test -s verification/recommendation-cohorts.json
+          docker exec -e DB_PATH=/tmp/official-check.sqlite twiggy-ci node bench/run.ts | tee verification/official.log
+          docker exec -i twiggy-ci node --input-type=module < scripts/ci/official-evidence.mjs > verification/official.json
+          docker cp twiggy-ci:/tmp/official-check.sqlite "$RUNNER_TEMP/official-check.sqlite"
+          python3 tests/check_bench.py "$RUNNER_TEMP/official-check.sqlite" > verification/receipt-check.json
+      - name: Build and reload the local package
+        run: bash scripts/ci/release.sh "twiggy:$BUILD_SHA" "$BUILD_SHA" | tee verification/release-smoke.log
+      - name: Upload the verified clean-install candidate
+        if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.release) }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: twiggy-local-candidate-${{ env.BUILD_SHA }}
+          path: release/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+      - name: Write the exact-candidate handoff and ledger
+        run: python3 scripts/ci/handoff.py verification
+      - name: Write verification summary
+        run: |
+          {
+            jq -r '"### Verified " + .build, "- Official evaluation " + (.metrics.passed|tostring) + "/40", "- Constraint violations " + (.metrics.violations|tostring), "- Duplicate orders " + (.metrics.duplicates|tostring)' verification/official.json
+            printf '%s\n' '- All 21 tools exercised with MCP Inspector' '- Browser, persistence and clean package installation passed'
+            jq -r '"- HIGH and CRITICAL image findings: " + (.releaseFindings|tostring), "- Findings with fixes: " + (.fixableFindings|tostring)' verification/release-security.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verification-evidence
+          path: verification/
+          if-no-files-found: error
+      - name: Show recent container logs on failure
         if: failure()
-        run: docker logs twiggy 2>&1 | tail -80
+        run: |
+          if docker container inspect twiggy-ci >/dev/null 2>&1; then
+            docker logs --tail 80 twiggy-ci
+          fi
+  verify:
+    name: verify
+    needs: [integrity, qualification]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Enforce application, package and release security policy
+        env:
+          INTEGRITY: ${{ needs.integrity.result }}
+          QUALIFICATION: ${{ needs.qualification.result }}
+          RELEASE_FINDINGS: ${{ needs.qualification.outputs.release_findings }}
+          FIXABLE_FINDINGS: ${{ needs.qualification.outputs.fixable_findings }}
+        run: |
+          if [[ "$INTEGRITY" != success || "$QUALIFICATION" != success ]]; then
+            echo '::error::Source, application or package qualification did not pass.'
+            exit 1
+          fi
+          if [[ "$RELEASE_FINDINGS" != 0 || "$FIXABLE_FINDINGS" != 0 ]]; then
+            echo "::error::Release requires zero HIGH or CRITICAL image findings. See the current image scan and SBOM."
+            exit 1
+          fi

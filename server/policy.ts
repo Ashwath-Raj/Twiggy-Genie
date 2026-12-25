@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { all, db, one, run, tx, user } from './db.ts'
 import { evidence, type FoodEvidence } from './food-knowledge.ts'
+import { mutationReceipt } from './mutation-receipts.ts'
 import { allergens, diet, fail, type Profile, type Dish, type Filters } from './schema.ts'
 
 const schema = z.strictObject({
@@ -36,31 +37,34 @@ export function effective(uid: number): Policy {
   const p = user(uid)
   return { ...p, ...combine(p, restrictions(uid)) }
 }
-// Commit even if the requested cart edit fails. A failed edit must never roll back a declaration.
-export function tighten(uid: number, extra: Restrictions) {
-  return tx(() => {
-    const prior = restrictions(uid)
-    const next = combine(prior, extra)
-    if (JSON.stringify(prior) !== JSON.stringify(next)) {
-      run('INSERT OR REPLACE INTO order_policy(uid,body) VALUES(?,?)', uid, JSON.stringify(next))
-      changed(uid)
-    }
-    return next
-  })
-}
-export function endOrder(uid: number, version: number) {
-  return tx(() => {
-    if (!one('SELECT 1 FROM users WHERE id=? AND version=?', uid, version))
-      fail('STALE', 'Your cart changed. Refresh it first.')
-    if (one('SELECT 1 FROM cart WHERE uid=?', uid))
-      fail('NOT_EMPTY', 'Empty the cart before ending this order.')
-    run('DELETE FROM order_policy WHERE uid=?', uid)
-    run('DELETE FROM dialogue WHERE uid=?', uid)
-    run('DELETE FROM invitations WHERE uid=?', uid)
-    run('DELETE FROM proposals WHERE uid=?', uid)
+export function tightenInTx(uid: number, extra: Restrictions) {
+  const prior = restrictions(uid)
+  const next = combine(prior, extra)
+  if (JSON.stringify(prior) !== JSON.stringify(next)) {
+    run('INSERT OR REPLACE INTO order_policy(uid,body) VALUES(?,?)', uid, JSON.stringify(next))
     changed(uid)
-    return { ok: true }
-  })
+  }
+  return next
+}
+// Commit explicit chat declarations even if a subsequent cart edit fails.
+export function tighten(uid: number, extra: Restrictions) {
+  return tx(() => tightenInTx(uid, extra))
+}
+export function endOrder(uid: number, version: number, key?: string) {
+  return tx(() =>
+    mutationReceipt(uid, 'order-policy:reset', key, { version }, () => {
+      if (!one('SELECT 1 FROM users WHERE id=? AND version=?', uid, version))
+        fail('STALE', 'Your cart changed. Refresh it first.')
+      if (one('SELECT 1 FROM cart WHERE uid=?', uid))
+        fail('NOT_EMPTY', 'Empty the cart before ending this order.')
+      run('DELETE FROM order_policy WHERE uid=?', uid)
+      run('DELETE FROM dialogue WHERE uid=?', uid)
+      run('DELETE FROM invitations WHERE uid=?', uid)
+      run('DELETE FROM proposals WHERE uid=?', uid)
+      changed(uid)
+      return { ok: true }
+    }),
+  )
 }
 
 export function dietary(d: Dish, diet: Profile['diet']) {

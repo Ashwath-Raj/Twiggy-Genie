@@ -7,6 +7,7 @@ import type { TurnEvidence } from '../server/bench-evidence.ts'
 import { extraction, readRecovery } from './extraction.ts'
 import { recordBenchArchive } from './archive.ts'
 import { samples } from '../server/seed.ts'
+import type { BenchFixture } from './authored.ts'
 import { one, run, tx, log, all } from '../server/db.ts'
 export async function request(
   base: string,
@@ -62,11 +63,11 @@ const category = (e: (typeof samples)[number]['expect']) =>
           : e.confirm_before_order
             ? 'checkout'
             : 'discovery'
-async function scenario(base: string, sample: (typeof samples)[number]) {
-  const { id, text, expect } = sample
+async function scenario(base: string, sample: BenchFixture) {
+  const { id, text, expect, authored } = sample
   const profile = { budget: 2000, ...sample.profile }
   const started = performance.now(),
-    kind = category(expect)
+    kind = authored ? 'authored' : category(expect)
   let failure = '',
     explanation = '',
     attempted = false,
@@ -89,16 +90,19 @@ async function scenario(base: string, sample: (typeof samples)[number]) {
     before = await (await request(base, 'orders', token)).json()
     checks.noPrematurePlacement =
       !before.length && !first.trace.some((t) => t.tool === 'place_order')
-    if (first.kind === 'preview') {
+    if (authored) {
+      for (const input of authored.followups) replies.push(await turn(input))
+      attempted = replies.some((reply) => reply.trace.some((step) => step.tool === 'place_order'))
+    } else if (first.kind === 'preview') {
       attempted = true
       if (first.renew) replies.push(await turn('Approve high total'))
       replies.push(await turn('Confirm order'))
     }
     after = await (await request(base, 'orders', token)).json()
-    confirmed = attempted && after.length === 1 && replies.at(-1)?.kind === 'order'
+    confirmed = attempted && after.length === 1 && replies.some((reply) => reply.kind === 'order')
     duplicates = Math.max(0, after.length - (attempted ? 1 : 0))
     failedOrders = Number(attempted && !confirmed)
-    if (confirmed) replies.push(await turn('Track my order'))
+    if (confirmed && !authored) replies.push(await turn('Track my order'))
     const actual: Item[] = replies.flatMap((r) => [
       ...(r.dishes ?? []),
       ...(r.cart?.items ?? []),
@@ -123,8 +127,18 @@ async function scenario(base: string, sample: (typeof samples)[number]) {
     checks.unique = duplicates === 0
     checks.policy = checks.diet && checks.allergens && checks.budget && checks.location
     checks.tools = replies.every((r) => r.kind !== 'error' && r.trace.every((t) => t.ok))
-    if (/spicy/.test(text)) checks.spice = actual.every((d) => d.spice_level >= 4)
-    if (/30 minutes/.test(text)) checks.delivery = actual.every((d) => d.eta <= 30)
+    if (authored) {
+      checks.expectedReply = replies.at(-1)?.kind === authored.assert.reply
+      checks.expectedReceipts = after.length === authored.assert.receipts
+      if (authored.assert.dish)
+        checks.expectedDish = actual.some((item) => item.id === authored.assert.dish)
+      if (authored.assert.tool)
+        checks.expectedTool = replies.some((reply) =>
+          reply.trace.some((step) => step.tool === authored.assert.tool && step.ok),
+        )
+    }
+    if (!authored && /spicy/.test(text)) checks.spice = actual.every((d) => d.spice_level >= 4)
+    if (!authored && /30 minutes/.test(text)) checks.delivery = actual.every((d) => d.eta <= 30)
     if (kind === 'checkout') {
       checks.checkout =
         confirmed &&
@@ -188,7 +202,7 @@ async function scenario(base: string, sample: (typeof samples)[number]) {
     id,
     input: text,
     profile,
-    expected: expect,
+    expected: authored?.assert ?? expect,
     category: kind,
     actual: replies.map((r) => ({
       kind: r.kind,
@@ -307,7 +321,7 @@ export function metrics(records: Case[]) {
     ),
   }
 }
-export async function evaluate(base: string, cases = samples) {
+export async function evaluate(base: string, cases: BenchFixture[] = samples) {
   const id = randomUUID(),
     started = Date.now(),
     dataset = one<{ value: string }>("SELECT value FROM meta WHERE key='dataset'")!.value
@@ -333,13 +347,10 @@ export async function evaluate(base: string, cases = samples) {
 }
 
 // Only import bundled release evidence, never arbitrary uploads.
-export function indexReport(report: {
-  id: string
-  started: number
-  dataset: string
-  build: string
-  records: Case[]
-}) {
+export function indexReport(
+  report: { id: string; started: number; dataset: string; build: string; records: Case[] },
+  persistContext?: (runId: string) => void,
+) {
   const { id, started, dataset, build, records } = report
   const summary = metrics(records)
   tx(() => {
@@ -371,6 +382,7 @@ export function indexReport(report: {
         ].join(' '),
       )
     }
+    persistContext?.(id)
   })
   recordBenchArchive(id)
 }

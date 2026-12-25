@@ -68,3 +68,36 @@ test('an unusable catalogue projection falls back to an isolated in-memory index
     await rm(workspace, { recursive: true, force: true })
   }
 })
+
+test('the operator rebuild replaces a corrupt projection and preserves the last usable directory on failure', async () => {
+  const workspace = await mkdtemp(join(tmpdir(), 'twiggy-index-rebuild-'))
+  const path = join(workspace, 'index')
+  await writeFile(path, 'corrupt projection')
+  const encode = async (texts: string[]) => {
+    if (texts.includes('invalid')) throw Error('failed embedding')
+    return texts.map(() => Array.from({ length: 384 }, (_, i) => Number(i === 1)))
+  }
+  const index = catalogueIndex(path, encode)
+  try {
+    await index.ready([document('dosa')])
+    assert.equal(index.status().mode, 'fallback')
+    await index.rebuild([document('idli')])
+    assert.equal(index.status().mode, 'disk')
+    assert.equal(index.status().failure, null)
+    await assert.rejects(index.rebuild([document('invalid')]), /failed embedding/)
+    assert.equal(index.status().failure, 'REBUILD')
+    const pg = await index.ready()
+    assert.deepEqual((await pg.query('SELECT family FROM food_terms')).rows, [{ family: 'idli' }])
+    await index.close()
+    const reopened = catalogueIndex(path, encode)
+    try {
+      await reopened.ready([document('idli')])
+      assert.equal(reopened.status().mode, 'disk')
+    } finally {
+      await reopened.close()
+    }
+  } finally {
+    await index.close()
+    await rm(workspace, { recursive: true, force: true })
+  }
+})

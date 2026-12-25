@@ -14,7 +14,7 @@ const { evaluation, authenticate } = await import('../server/auth.ts')
 const { deliverDueReminders } = await import('../server/reminder-inbox.ts')
 const { parseMenu } = await import('../server/menu-drafts.ts')
 const { seed } = await import('../server/seed.ts')
-const { one } = await import('../server/db.ts')
+const { one, run } = await import('../server/db.ts')
 seed()
 const server = makeApp().listen(0, '127.0.0.1')
 await once(server, 'listening')
@@ -169,13 +169,40 @@ test('OCR menu rows preserve printed currency and original text; private correct
   assert.equal(parsed.unmatched[0].text, 'Ask about dairy')
   const token = account(),
     other = account()
-  const response = await fetch(base + 'discovery/image/menu?language=eng&save=1', {
-    method: 'POST',
-    headers: { authorization: 'Bearer ' + token, 'content-type': 'image/png' },
-    body: new Uint8Array(await readFile('data/discovery/sample-menu.png')),
-  })
+  const bytes = new Uint8Array(await readFile('data/discovery/sample-menu.png'))
+  const imagePath = 'discovery/image/menu?language=eng&save=1'
+  const scanImage = (languagePath = imagePath) =>
+    fetch(base + languagePath, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'image/png',
+        'Idempotency-Key': 'menu-image-retry',
+      },
+      body: bytes,
+    })
+  const [response, concurrent] = await Promise.all([scanImage(), scanImage()])
   assert.equal(response.status, 200)
   const scan = await response.json()
+  assert.equal((await concurrent.json()).draftId, scan.draftId)
+  assert.equal((await (await scanImage()).json()).draftId, scan.draftId)
+  assert.equal((await scanImage(imagePath.replace('eng', 'hin'))).status, 409)
+  const document = () => {
+    const form = new FormData()
+    form.append('page', new Blob([bytes], { type: 'image/png' }), 'menu.png')
+    return fetch(base + 'discovery/menu/document?language=eng&save=1', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'Idempotency-Key': 'menu-document-retry' },
+      body: form,
+    })
+  }
+  const firstDocument = await document()
+  assert.equal(firstDocument.status, 200)
+  const savedDocument = await firstDocument.json()
+  const repeatedDocument = await document()
+  assert.equal(repeatedDocument.status, 200)
+  assert.equal((await repeatedDocument.json()).draftId, savedDocument.draftId)
+  assert.equal((await api(token, 'discovery/menu-drafts')).length, 2)
   assert.match(scan.menu.source.checksum, /^[a-f0-9]{64}$/u)
   const path = 'discovery/menu-drafts/' + scan.draftId
   const saved = await api(token, path)
@@ -192,6 +219,27 @@ test('OCR menu rows preserve printed currency and original text; private correct
   assert.equal(updated.original.text, scan.text)
   await api(token, path, review, 409, 'PUT')
   assert.equal((await api(token, 'dishes/D0001')).price, before.price)
+  const publish = {
+    restaurant: 'R001',
+    revision: updated.revision,
+    approve: true,
+    rows: [{ index: 0, dish: 'D0001' }],
+  }
+  await api(token, path + '/publish-prices', publish, 403)
+  run('INSERT INTO restaurant_operators VALUES(?,?)', authenticate('Bearer ' + token).uid, 'R001')
+  await api(other, path + '/publish-prices', publish, 403)
+  await api(token, path + '/publish-prices', { ...publish, revision: 2 }, 409)
+  await api(
+    token,
+    path + '/publish-prices',
+    { ...publish, rows: [{ index: 0, dish: 'D0002' }] },
+    400,
+  )
+  await api(token, path + '/publish-prices', publish)
+  assert.equal((await api(token, 'dishes/D0001')).price, 1)
+  await api(token, path + '/publish-prices', publish, 409)
+  run('DELETE FROM dish_overrides WHERE did=?', 'D0001')
+  run("UPDATE dishes SET body=json_set(body,'$.price',?) WHERE id=?", before.price, 'D0001')
   await api(token, path, undefined, 200, 'DELETE')
   await api(token, path, undefined, 404)
 })

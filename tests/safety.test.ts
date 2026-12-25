@@ -426,7 +426,10 @@ test('C10 · selecting again and changing restaurants keep the original limits',
 })
 
 test('Compound declarations protect persisted orders and later MCP operations', async () => {
-  assert.deepEqual(declaration('allergic to dairy plus peanuts').restrictions.allergens, ['dairy','peanut'])
+  assert.deepEqual(declaration('allergic to dairy plus peanuts').restrictions.allergens, [
+    'dairy',
+    'peanut',
+  ])
   for (const join of ['and to', 'as well as']) {
     const t = await guest()
     await chat(t, 'I am allergic to dairy ' + join + ' peanuts.')

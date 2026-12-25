@@ -1,6 +1,9 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 
 process.env.DB_PATH = ':memory:'
@@ -25,10 +28,14 @@ const profile = { diet: 'veg', city: 'Bengaluru', allergens: [], budget: 500 }
 const operator = evaluation(profile).token
 const user = evaluation(profile).token
 run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + operator).uid)
-async function request(path: string, token: string, body?: object) {
+async function request(path: string, token: string, body?: object, key?: string) {
   const r = await fetch(base + path, {
     method: body ? 'POST' : 'GET',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + token,
+      ...(key && { 'Idempotency-Key': key }),
+    },
     body: body ? JSON.stringify(body) : undefined,
   })
   return { status: r.status, value: await r.json() }
@@ -69,12 +76,34 @@ test('operator experiment executes paired read plans and supports gated promotio
   const before = one<{ n: number }>('select count(*) n from users')!.n
   const baseline = { variant: 'catalogue', workflow: 'single', reads: 'sequential' }
   const candidate = { variant: 'classic', workflow: 'specialists', reads: 'parallel' }
-  const run1 = await request('control/experiments', operator, { baseline, candidate })
+  const start = () =>
+    request('control/experiments', operator, { baseline, candidate }, 'experiment-retry')
+  const [run1, duplicate] = await Promise.all([start(), start()])
+  assert.deepEqual(run1, duplicate)
+  assert.deepEqual(run1, await start())
+  assert.equal(
+    (
+      await request(
+        'control/experiments',
+        operator,
+        { baseline, candidate, allowHosted: true },
+        'experiment-retry',
+      )
+    ).status,
+    409,
+  )
   assert.equal(run1.status, 200, JSON.stringify(run1.value))
   const report = run1.value
   assert.equal(report.baseline.calls, 12)
   assert.equal(report.candidate.calls, 12)
   assert.equal(report.candidate.samples.length, 6)
+  assert.deepEqual(
+    report.suites.map(({ name, cases }: { name: string; cases: number }) => [name, cases]),
+    [
+      ['discovery', 4],
+      ['constraints', 2],
+    ],
+  )
   assert.equal(report.baseline.violations, 0)
   assert.equal(report.candidate.cost, 0)
   assert.equal(before, one<{ n: number }>('select count(*) n from users')!.n)
@@ -87,11 +116,24 @@ test('operator experiment executes paired read plans and supports gated promotio
     })
   ).value
   if (paired.eligible) {
-    assert.equal((await request('control/promote', operator, { id: paired.id })).status, 200)
+    const promote = () => request('control/promote', operator, { id: paired.id }, 'promote-retry')
+    assert.equal((await promote()).status, 200)
+    assert.equal((await promote()).status, 200)
     assert.equal(activeVariant(), 'classic')
     const id = one<{ id: number }>('select max(id) id from control_versions')!.id
-    assert.equal((await request('control/rollback', operator, { version: id })).status, 200)
+    const rollback = () => request('control/rollback', operator, { version: id }, 'rollback-retry')
+    assert.equal((await rollback()).status, 200)
+    assert.equal((await rollback()).status, 200)
+    assert.equal((await promote()).status, 200)
     assert.equal(activeVariant(), 'catalogue')
+    const stored = one<{ result: string }>(
+      'SELECT result FROM control_experiments WHERE id=?',
+      paired.id,
+    )!
+    const broken = JSON.parse(stored.result)
+    broken.candidate.samples.find((sample: { id: string }) => sample.id === 'budget').violations = 1
+    run('UPDATE control_experiments SET result=? WHERE id=?', JSON.stringify(broken), paired.id)
+    assert.equal((await request('control/promote', operator, { id: paired.id })).status, 409)
   } else assert.equal((await request('control/promote', operator, { id: paired.id })).status, 409)
   assert.equal((await request('control/experiments', user, { baseline, candidate })).status, 403)
   assert.equal(
@@ -140,4 +182,26 @@ test('live conversational meal-pair specialist returns a validated same-kitchen 
   const steps = (await request('control/workflows/' + flow.id, operator)).value
   assert.ok(steps.some((s: { operation: string }) => s.operation === 'compare-meal-combinations'))
   assert.ok(overview.policies.some((e: { operation: string }) => e.operation === 'view_cart'))
+})
+
+test('catalogue rebuild returns the saved status on a keyed HTTP retry', async () => {
+  const index = await import('../server/retrieval-index.ts')
+  const sandbox = await mkdtemp(join(tmpdir(), 'twiggy-keyed-rebuild-'))
+  index.configureCatalogueIndex(join(sandbox, 'test.db'))
+  try {
+    const path = 'control/storage/rebuild-catalogue'
+    const rebuild = () => request(path, operator, { approve: true }, 'catalogue-rebuild-retry')
+    const [first, concurrent] = await Promise.all([rebuild(), rebuild()])
+    assert.equal(first.status, 200)
+    assert.equal(first.value.rebuilding, false)
+    assert.deepEqual(first, concurrent)
+    assert.deepEqual(first, await rebuild())
+    assert.equal(
+      (await request(path, user, { approve: true }, 'catalogue-rebuild-retry')).status,
+      403,
+    )
+  } finally {
+    await index.foodIndex.close()
+    await rm(sandbox, { recursive: true, force: true })
+  }
 })

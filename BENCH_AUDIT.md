@@ -1,5 +1,7 @@
 # Genie Bench and observability audit
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 Genie Bench keeps versioned official cases and isolated replays. Case identity, expected outcomes and pass or fail come from the fixture and deterministic assertions. Semantic similarity helps an operator locate a failure for review.
 
 | Spec | Verified locally | Remaining scope |

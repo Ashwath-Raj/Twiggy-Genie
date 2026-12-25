@@ -37,6 +37,27 @@ def multilingual_menu(d):
     dialog.get_by_text("Recognized menu text", exact=True).click()
     expect(dialog.locator("pre")).to_contain_text("எலுமிச்சை சாதம்")
     d.step("Read scripts and find live menu items", "Matched names are checked against current dish availability and preferences.")
+    source = d.context.new_page()
+    source.set_content("""
+        <style>body{font:26px Arial;margin:44px} article:first-of-type{break-after:page}
+        .columns{display:grid;grid-template-columns:1fr 1fr;gap:70px}</style>
+        <article><div class="columns"><section><h3>Breakfast:</h3>
+        <p>Masala Dosa INR 120</p><p>Idli Sambar INR 90</p></section>
+        <section><h3>Bowls:</h3><p>Quinoa Salad USD 9.50</p>
+        <p>Paneer Tikka Salad INR 230</p></section></div></article>
+        <article><h3>Dinner:</h3><p>Dal Makhani INR 220</p><p>Veg Thali INR 260</p></article>
+    """)
+    path = d.destination / "two-page-menu.pdf"
+    source.pdf(path=str(path),format="A4")
+    source.close()
+    dialog.get_by_label("Menu text language").select_option("eng")
+    dialog.get_by_label("Save transcription for review").check()
+    dialog.locator('input[type="file"]').set_input_files(str(path))
+    dialog.get_by_role("button",name="Find dishes").click()
+    expect(dialog.get_by_role("button",name="Save transcription review")).to_be_visible(timeout=45000)
+    scans = dialog.get_by_role("region",name="Saved menu scans")
+    expect(scans.get_by_text("Page 2 · Column 1",exact=False).first).to_be_visible()
+    d.step("Review a two-page PDF with separate columns", "Each extracted price keeps its page and column evidence.")
 
 
 def independent_photo(d):

@@ -11,7 +11,7 @@ import { rankFamilies } from './retrieval-hybrid.ts'
 import { cityConditions, weatherSelection } from './recommendation-weather.ts'
 import { cityMeal, contextMatch, meals, occasions } from './recommendation-context.ts'
 import {
-  clearRecommendationFeedback,
+  deleteRecommendationFeedback,
   feedbackFor,
   feedbackHistory,
   setFeedback,
@@ -80,6 +80,7 @@ type RankedPick = {
   quantity: number
   total: number
   score: number
+  explicit: boolean
   feedback: 'helpful' | 'not_for_me' | null
 }
 
@@ -165,7 +166,9 @@ export async function recommend(uid: number, body: unknown) {
   const organizerLimit = selectedGroup
     ? effective(selectedGroup.organizer).budget - selectedGroup.total
     : Infinity
-  const budget = Math.max(0, Math.min(fullBudget, organizerLimit))
+  const member = selectedGroup?.participants.find((participant) => participant.id === uid)
+  const memberLimit = member ? Math.min(member.budget, p.budget) - member.total : Infinity
+  const budget = Math.max(0, Math.min(fullBudget, organizerLimit, memberLimit))
   const reserved = new Map<string, number>()
   for (const line of selectedGroup?.lines ?? [])
     reserved.set(line.dish_id, (reserved.get(line.dish_id) ?? 0) + line.quantity)
@@ -255,14 +258,15 @@ export async function recommend(uid: number, body: unknown) {
       score += 0.8 + Math.min(2, sharedIngredients.length) * 0.2
       reasons.unshift('Reviewed recipes share ' + sharedIngredients.slice(0, 3).join(', ') + '.')
     }
-    const preference =
-      learned.enabled &&
-      learned.facts.find(
-        (f) =>
-          (f.kind === 'dish' && f.value === d.name) ||
-          (f.kind === 'cuisine' && f.value === d.cuisine) ||
-          (f.kind === 'restaurant' && f.value === d.restaurant),
-      )
+    const preferences = learned.enabled
+      ? learned.facts.filter(
+          (fact) =>
+            (fact.kind === 'dish' && fact.value === d.name) ||
+            (fact.kind === 'cuisine' && fact.value === d.cuisine) ||
+            (fact.kind === 'restaurant' && fact.value === d.restaurant),
+        )
+      : []
+    const preference = preferences.find((fact) => fact.source === 'user') ?? preferences[0]
     if (preference) {
       score += preference.source === 'user' ? 1.2 : 0.55 * preference.confidence
       reasons.push(
@@ -299,12 +303,14 @@ export async function recommend(uid: number, body: unknown) {
       quantity,
       total: d.price * quantity,
       score,
+      explicit: preference?.source === 'user',
       feedback: feedback.get(d.id) ?? null,
     })
   }
   ranked.sort(
     (a, b) =>
       Number(graph.has(b.dish.id)) - Number(graph.has(a.dish.id)) ||
+      Number(b.explicit) - Number(a.explicit) ||
       b.score - a.score ||
       a.total - b.total ||
       a.dish.id.localeCompare(b.dish.id),
@@ -323,7 +329,7 @@ export async function recommend(uid: number, body: unknown) {
       return true
     })
     .slice(0, request.limit)
-    .map(({ score: _, ...x }) => x)
+    .map(({ score: _, explicit: _explicit, ...pick }) => pick)
   return {
     picks,
     pairs: request.reorder ? [] : pairings(ranked, budget, portions, reserved),
@@ -372,10 +378,15 @@ export function mountRecommendations(app: Express) {
     })
   })
   app.put('/api/recommendations/feedback', (req, res) =>
-    res.json(setFeedback(res.locals.uid, req.body)),
+    res.json(setFeedback(res.locals.uid, req.body, req.get('Idempotency-Key'))),
   )
   app.delete('/api/recommendations/feedback/:id', (req, res) => {
-    clearRecommendationFeedback(res.locals.uid, did.parse(req.params.id))
-    res.json({ ok: true })
+    res.json(
+      deleteRecommendationFeedback(
+        res.locals.uid,
+        did.parse(req.params.id),
+        req.get('Idempotency-Key'),
+      ),
+    )
   })
 }

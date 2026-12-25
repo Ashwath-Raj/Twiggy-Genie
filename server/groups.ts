@@ -1,10 +1,11 @@
+import { mutate, mutationReceipt } from './mutation-receipts.ts'
 import { checkStock } from './inventory.ts'
 import { effective, changed } from './policy.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { one, run, all, hash, random, tx, db, user } from './db.ts'
 import { fail, line, ticket, edit, rid, did } from './schema.ts'
-import { changeInTx, cart, type Cart } from './commerce.ts'
+import { changeInTx, cart, cartRequestKey, type Cart } from './commerce.ts'
 import { validate, item, getRestaurant } from './catalogue.ts'
 function requirePersonalCart(uid: number) {
   if (one("SELECT 1 FROM shared_groups WHERE host=? AND state='staged'", uid))
@@ -29,25 +30,27 @@ function resolve(key: string) {
   return r
 }
 export const group = (key: string) => getRestaurant(resolve(key).rid)
-export function propose(guest: number, body: unknown) {
+export function propose(guest: number, body: unknown, requestKey?: string) {
   const { key, ...data } = line.extend({ key: ticket }).parse(body)
-  const { uid, rid } = resolve(key)
-  if (guest === uid) fail('HOST', 'You are the host. Add to your cart directly.')
-  const p = effective(guest),
-    d = item(data.dish_id, p)
-  validate(d, p)
-  if (d.price * data.quantity > p.budget)
-    fail('PARTICIPANT_BUDGET', 'This suggestion exceeds your current order limit.')
-  if (d.restaurant_id !== rid) fail('MIXED', 'Select a dish from the group restaurant.')
-  run(
-    'INSERT INTO proposals VALUES(?,?,?,?,?)',
-    randomUUID(),
-    uid,
-    guest,
-    JSON.stringify(data),
-    Date.now() + 3600000,
-  )
-  return { sent: true }
+  return mutate(guest, 'group:propose', requestKey, { invitation: hash(key), data }, () => {
+    const { uid, rid } = resolve(key)
+    if (guest === uid) fail('HOST', 'You are the host. Add to your cart directly.')
+    const p = effective(guest),
+      d = item(data.dish_id, p)
+    validate(d, p)
+    if (d.price * data.quantity > p.budget)
+      fail('PARTICIPANT_BUDGET', 'This suggestion exceeds your current order limit.')
+    if (d.restaurant_id !== rid) fail('MIXED', 'Select a dish from the group restaurant.')
+    run(
+      'INSERT INTO proposals VALUES(?,?,?,?,?)',
+      randomUUID(),
+      uid,
+      guest,
+      JSON.stringify(data),
+      Date.now() + 3600000,
+    )
+    return { sent: true }
+  })
 }
 export function inbox(uid: number) {
   return all<{ id: string; body: string }>(
@@ -59,9 +62,9 @@ export function inbox(uid: number) {
     return { id: r.id, dish: item(data.dish_id, effective(uid)), quantity: data.quantity }
   })
 }
-export function decide(uid: number, body: unknown) {
+export function decide(uid: number, body: unknown, requestKey?: string) {
   const { id, accept } = z.strictObject({ id: z.uuid(), accept: z.boolean() }).parse(body)
-  return tx(() => {
+  mutate(uid, 'group:decide', requestKey, { id, accept }, () => {
     const row = one<{ body: string; guest: number }>(
       'DELETE FROM proposals WHERE uid=? AND id=? AND expires>? RETURNING body,guest',
       uid,
@@ -69,7 +72,7 @@ export function decide(uid: number, body: unknown) {
       Date.now(),
     )
     if (!row) fail('EXPIRED', 'Suggestion expired.', 404)
-    if (!accept) return cart(uid)
+    if (!accept) return { ok: true }
     const data = edit.parse(JSON.parse(row.body)),
       guest = effective(row.guest)
     requirePersonalCart(uid)
@@ -83,8 +86,9 @@ export function decide(uid: number, body: unknown) {
       data.quantity,
     )
     verifySuggestions(uid, next)
-    return next
+    return { ok: true }
   })
+  return cart(uid)
 }
 
 // Shared baskets stay separate from personal carts until the organizer locks and stages one.
@@ -99,6 +103,13 @@ db.exec(`
     state TEXT NOT NULL CHECK(state IN ('open','locked','staged','ordered')), created INTEGER NOT NULL,
     order_id TEXT REFERENCES orders
   );
+  CREATE TABLE IF NOT EXISTS group_creation_requests (
+    uid INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    digest TEXT NOT NULL, input TEXT NOT NULL,
+    gid TEXT NOT NULL REFERENCES shared_groups ON DELETE CASCADE,
+    expires INTEGER NOT NULL, PRIMARY KEY(uid,digest)
+  );
+  CREATE INDEX IF NOT EXISTS group_creation_expiry ON group_creation_requests(expires);
   CREATE UNIQUE INDEX IF NOT EXISTS one_staged_group ON shared_groups(host) WHERE state='staged';
   CREATE TABLE IF NOT EXISTS group_members (
     gid TEXT NOT NULL REFERENCES shared_groups ON DELETE CASCADE,
@@ -234,47 +245,77 @@ export function sharedGroup(uid: number, id: string): GroupDetail {
     total: lines.reduce((sum, l) => sum + l.subtotal, 0),
   }
 }
-export function createShared(uid: number, body: unknown) {
-  const input = createGroupInput.parse(body),
-    key = random(),
-    id = randomUUID(),
-    r = getRestaurant(input.restaurant_id)
-  if (r.city !== effective(uid).city || !r.is_open)
-    fail('RESTAURANT', 'Select an open restaurant in your delivery city.')
+export function createShared(uid: number, body: unknown, idempotencyKey?: string) {
+  const input = createGroupInput.parse(body)
+  const digest =
+    idempotencyKey === undefined ? undefined : hash(cartRequestKey.parse(idempotencyKey))
   return tx(() => {
+    const now = Date.now()
+    const expires = now + 86400000
+    const signature = hash(JSON.stringify(input))
+    if (digest) {
+      run('DELETE FROM group_creation_requests WHERE expires<=?', now)
+      const prior = one<{ input: string; gid: string }>(
+        'SELECT input,gid FROM group_creation_requests WHERE uid=? AND digest=?',
+        uid,
+        digest,
+      )
+      if (prior) {
+        if (prior.input !== signature)
+          fail('IDEMPOTENCY_CONFLICT', 'Use a new key for a different group request.')
+        return { group: sharedGroup(uid, prior.gid), replayed: true }
+      }
+    }
+    const restaurant = getRestaurant(input.restaurant_id)
+    if (restaurant.city !== effective(uid).city || !restaurant.is_open)
+      fail('RESTAURANT', 'Select an open restaurant in your delivery city.')
+    const key = random()
+    const id = randomUUID()
     run(
       "INSERT INTO shared_groups(id,host,rid,invitation,expires,state,created) VALUES(?,?,?,?,?,'open',?)",
       id,
       uid,
-      r.id,
+      restaurant.id,
       hash(key),
-      Date.now() + 86400000,
-      Date.now(),
+      expires,
+      now,
     )
     run('INSERT INTO group_members(gid,uid,budget) VALUES(?,?,?)', id, uid, input.budget)
+    if (digest)
+      run(
+        'INSERT INTO group_creation_requests VALUES(?,?,?,?,?)',
+        uid,
+        digest,
+        signature,
+        id,
+        expires,
+      )
     return { group: sharedGroup(uid, id), key }
   })
 }
-export function joinShared(uid: number, body: unknown) {
+export function joinShared(uid: number, body: unknown, requestKey?: string) {
   const { key, budget } = joinGroupInput.parse(body)
   return tx(() => {
-    const g = one<SharedGroup>(
-      'SELECT * FROM shared_groups WHERE invitation=? AND expires>?',
-      hash(key),
-      Date.now(),
-    )
-    if (!g) fail('EXPIRED', 'This invitation has expired or is invalid.', 404)
-    requireOpen(g)
-    if (getRestaurant(g.rid).city !== effective(uid).city)
-      fail('CITY', 'This group orders from another city.')
-    const prior = one<{ removed: number }>(
-      'SELECT removed FROM group_members WHERE gid=? AND uid=?',
-      g.id,
-      uid,
-    )
-    if (prior?.removed) fail('REMOVED', 'The organizer has removed this participant.', 403)
-    if (!prior) run('INSERT INTO group_members(gid,uid,budget) VALUES(?,?,?)', g.id, uid, budget)
-    return sharedGroup(uid, g.id)
+    const { group } = mutationReceipt(uid, 'group:join', requestKey, { key, budget }, () => {
+      const g = one<SharedGroup>(
+        'SELECT * FROM shared_groups WHERE invitation=? AND expires>?',
+        hash(key),
+        Date.now(),
+      )
+      if (!g) fail('EXPIRED', 'This invitation has expired or is invalid.', 404)
+      requireOpen(g)
+      if (getRestaurant(g.rid).city !== effective(uid).city)
+        fail('CITY', 'This group orders from another city.')
+      const prior = one<{ removed: number }>(
+        'SELECT removed FROM group_members WHERE gid=? AND uid=?',
+        g.id,
+        uid,
+      )
+      if (prior?.removed) fail('REMOVED', 'The organizer has removed this participant.', 403)
+      if (!prior) run('INSERT INTO group_members(gid,uid,budget) VALUES(?,?,?)', g.id, uid, budget)
+      return { group: g.id }
+    })
+    return sharedGroup(uid, group)
   })
 }
 export function sharedGroups(uid: number) {
@@ -289,72 +330,75 @@ const actionInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('remove'), participant: z.int().positive() }),
   z.strictObject({ action: z.enum(['lock', 'unlock', 'stage', 'renew-invitation']) }),
 ])
-export function changeShared(uid: number, id: string, body: unknown) {
+export function changeShared(uid: number, id: string, body: unknown, requestKey?: string) {
   const a = actionInput.parse(body)
   return tx(() => {
     const g = access(uid, id, a.action !== 'line' && a.action !== 'budget')
-    if (a.action === 'unlock') {
-      if (g.state !== 'locked' && g.state !== 'staged')
-        fail('STATE', 'Only a locked group can be unlocked.')
-      if (g.state === 'staged') {
-        // Stage starts with an empty cart. Undo only this group's lines; reject if personal edits changed them.
-        verifyGroupBasket(g, cart(uid))
-        run('DELETE FROM cart WHERE uid=?', uid)
-        changed(uid)
-      }
-      run("UPDATE shared_groups SET state='open' WHERE id=?", id)
-    } else if (a.action === 'stage') {
-      if (g.state !== 'locked') fail('STATE', 'Lock this group before preparing checkout.')
-      if (
-        cart(uid).items.length ||
-        one("SELECT 1 FROM shared_groups WHERE state='staged' AND host=?", uid)
-      )
-        fail('CART_BUSY', 'Finish or empty your personal cart before preparing group checkout.')
-      for (const [dish_id, quantity] of checkedLines(g))
-        changeInTx(uid, { dish_id, quantity, mode: 'add' })
-      run("UPDATE shared_groups SET state='staged' WHERE id=?", id)
-    } else {
-      requireOpen(g)
-      if (a.action === 'lock') {
-        if (!checkedLines(g).size) fail('EMPTY', 'Add a contribution before locking.')
-        run("UPDATE shared_groups SET state='locked' WHERE id=?", id)
-      } else if (a.action === 'remove') {
-        if (a.participant === g.host) fail('HOST', 'The organizer must stay in the group.')
+    let invitation: string | undefined
+    mutationReceipt(uid, 'group:change', requestKey, { id, ...a }, () => {
+      if (a.action === 'unlock') {
+        if (g.state !== 'locked' && g.state !== 'staged')
+          fail('STATE', 'Only a locked group can be unlocked.')
+        if (g.state === 'staged') {
+          // Stage starts with an empty cart. Undo only this group's lines; reject if personal edits changed them.
+          verifyGroupBasket(g, cart(uid))
+          run('DELETE FROM cart WHERE uid=?', uid)
+          changed(uid)
+        }
+        run("UPDATE shared_groups SET state='open' WHERE id=?", id)
+      } else if (a.action === 'stage') {
+        if (g.state !== 'locked') fail('STATE', 'Lock this group before preparing checkout.')
         if (
-          !run(
-            'UPDATE group_members SET removed=1 WHERE gid=? AND uid=? AND removed=0',
-            id,
-            a.participant,
-          ).changes
+          cart(uid).items.length ||
+          one("SELECT 1 FROM shared_groups WHERE state='staged' AND host=?", uid)
         )
-          fail('NOT_FOUND', 'Participant unavailable.', 404)
-        run('DELETE FROM group_lines WHERE gid=? AND uid=?', id, a.participant)
-      } else if (a.action === 'budget') {
-        run('UPDATE group_members SET budget=? WHERE gid=? AND uid=?', a.budget, id, uid)
-        checkedLines(g)
-      } else if (a.action === 'line') {
-        if (a.quantity) {
-          run(
-            'INSERT INTO group_lines VALUES(?,?,?,?) ON CONFLICT(gid,uid,did) DO UPDATE SET qty=excluded.qty',
-            id,
-            uid,
-            a.dish_id,
-            a.quantity,
+          fail('CART_BUSY', 'Finish or empty your personal cart before preparing group checkout.')
+        for (const [dish_id, quantity] of checkedLines(g))
+          changeInTx(uid, { dish_id, quantity, mode: 'add' })
+        run("UPDATE shared_groups SET state='staged' WHERE id=?", id)
+      } else {
+        requireOpen(g)
+        if (a.action === 'lock') {
+          if (!checkedLines(g).size) fail('EMPTY', 'Add a contribution before locking.')
+          run("UPDATE shared_groups SET state='locked' WHERE id=?", id)
+        } else if (a.action === 'remove') {
+          if (a.participant === g.host) fail('HOST', 'The organizer must stay in the group.')
+          if (
+            !run(
+              'UPDATE group_members SET removed=1 WHERE gid=? AND uid=? AND removed=0',
+              id,
+              a.participant,
+            ).changes
           )
+            fail('NOT_FOUND', 'Participant unavailable.', 404)
+          run('DELETE FROM group_lines WHERE gid=? AND uid=?', id, a.participant)
+        } else if (a.action === 'budget') {
+          run('UPDATE group_members SET budget=? WHERE gid=? AND uid=?', a.budget, id, uid)
           checkedLines(g)
-        } else run('DELETE FROM group_lines WHERE gid=? AND uid=? AND did=?', id, uid, a.dish_id)
-      } else if (a.action === 'renew-invitation') {
-        const key = random()
-        run(
-          'UPDATE shared_groups SET invitation=?, expires=? WHERE id=?',
-          hash(key),
-          Date.now() + 86400000,
-          id,
-        )
-        return { group: sharedGroup(uid, id), key }
+        } else if (a.action === 'line') {
+          if (a.quantity) {
+            run(
+              'INSERT INTO group_lines VALUES(?,?,?,?) ON CONFLICT(gid,uid,did) DO UPDATE SET qty=excluded.qty',
+              id,
+              uid,
+              a.dish_id,
+              a.quantity,
+            )
+            checkedLines(g)
+          } else run('DELETE FROM group_lines WHERE gid=? AND uid=? AND did=?', id, uid, a.dish_id)
+        } else if (a.action === 'renew-invitation') {
+          invitation = random()
+          run(
+            'UPDATE shared_groups SET invitation=?, expires=? WHERE id=?',
+            hash(invitation),
+            Date.now() + 86400000,
+            id,
+          )
+        }
       }
-    }
-    return { group: sharedGroup(uid, id) }
+      return { ok: true }
+    })
+    return { group: sharedGroup(uid, id), key: invitation }
   })
 }
 function verifyGroupBasket(g: SharedGroup, c: Cart) {
@@ -416,13 +460,16 @@ export function verifyGroupCheckout(uid: number, c: Cart) {
   }
 }
 // Discarding explicitly clears the staged personal cart. This also recovers from profile-driven reconciliation.
-export function discardStaged(uid: number, id: string) {
+export function discardStaged(uid: number, id: string, key?: string) {
   return tx(() => {
     const g = access(uid, id, true)
-    if (g.state !== 'staged') fail('STATE', 'This group has no staged cart.')
-    run('DELETE FROM cart WHERE uid=?', uid)
-    changed(uid)
-    run("UPDATE shared_groups SET state='open' WHERE id=?", id)
+    mutationReceipt(uid, 'group:discard', key, { id }, () => {
+      if (g.state !== 'staged') fail('STATE', 'This group has no staged cart.')
+      run('DELETE FROM cart WHERE uid=?', uid)
+      changed(uid)
+      run("UPDATE shared_groups SET state='open' WHERE id=?", id)
+      return { id }
+    })
     return sharedGroup(uid, id)
   })
 }

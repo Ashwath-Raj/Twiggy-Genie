@@ -136,7 +136,7 @@ def retry_safe_cart(d):
 
     initial, marker = submit()
     assert marker == "false"
-    d.button("Cart, 1 items").click()
+    d.button("Cart 1").click()
     cart = d.page.get_by_role("dialog", name="Your cart")
     expect(cart).to_contain_text(dish["name"])
     d.step("Add one portion with a retry key", "This real API request updates the visible cart.")

@@ -23,7 +23,7 @@ flowchart LR
   A -->|Indexed case lookup| DB
 ```
 
-One Node 24 process runs the compiled React UI, REST API, SDK transport and simulator. `server/app.ts` owns HTTP authentication, origins, limits, error translation and route composition. `server/mcp.ts` defines eight typed operations. The agent calls them through a real Streamable HTTP client. REST handlers call the same definitions directly. The order history and user memory lookups help resolve references before calling the relevant tools. See [the API contract](API.md).
+One Node 24 process runs the compiled React UI, REST API, SDK transport and simulator. `server/app.ts` owns HTTP authentication, origins, limits, error translation and route composition. `server/mcp.ts` registers eight mandatory typed operations and supports thirteen opt-in extensions. The agent calls them through a real Streamable HTTP client. REST handlers call the same definitions directly. The order history and user memory lookups help resolve references before calling the relevant tools. See [the API contract](API.md).
 
 SQLite is authoritative for users, menu availability, inventory, order receipts, group allocations, memory and permissions. The application builds an embedded PostgreSQL index with pgvector from eligible catalogue families. PostgreSQL text search and vector similarity supply candidates for fusion and reranking. An eligibility check against SQLite runs again after inference. The application targets one persistent instance. Horizontal scaling would require coordinated writes, shared rate limits and model scheduling.
 

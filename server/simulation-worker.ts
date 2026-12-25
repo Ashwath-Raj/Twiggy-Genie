@@ -8,6 +8,8 @@ import { authenticate, evaluation } from './auth.ts'
 import { search } from './catalogue.ts'
 import { rejectOrder, track } from './commerce.ts'
 import { run, one, random, hash } from './db.ts'
+import { invalidateRestaurant } from './commerce-invalidation.ts'
+import { timelineState, timelineTicks, sortedEvents } from './simulation-timeline.ts'
 import { syncStock } from './inventory.ts'
 import { seed } from './seed.ts'
 import { setRestaurantSimulation } from './simulation-events.ts'
@@ -17,13 +19,22 @@ import {
   type SimulationArm,
   type SimulationConfig,
   type SimulationEntry,
+  type SimulationEventCheckpoint,
 } from './simulation-contract.ts'
 
-const config = simulationInput.parse(workerData)
+const { inputs, variant, restaurantId, resume } = workerData as {
+  inputs: unknown
+  variant: SimulationConfig['baseline']
+  restaurantId?: string
+  resume?: SimulationEventCheckpoint
+}
+const config = simulationInput.parse(inputs)
 const app = makeApp()
-let disconnected = false
+let transport: 'online' | 'offline' | 'timeout' = 'online'
 const listener = createServer((req, res) => {
-  if (disconnected && req.url?.split('?')[0] === '/mcp') {
+  if (transport !== 'online' && req.url?.split('?')[0] === '/mcp') {
+    if (transport === 'timeout') return
+
     res.writeHead(503, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ error: { code: 'OFFLINE', message: 'Simulated MCP outage.' } }))
     return
@@ -61,9 +72,11 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
   }
   const { token } = evaluation(shopper)
   const uid = authenticate('Bearer ' + token).uid
-  const eligible = search(uid, { max_price: Math.min(2000, shopper.budget) }, 3000).dishes.sort(
-    (a, b) => a.id.localeCompare(b.id),
-  )
+  const eligible = search(
+    uid,
+    { max_price: Math.min(2000, shopper.budget), restaurant_id: restaurantId },
+    3000,
+  ).dishes.sort((a, b) => a.id.localeCompare(b.id))
   const seedChoice = (Math.imul(config.seed, 1664525) + 1013904223) >>> 0
   const fixture = config.dish
     ? eligible.find((d) => d.id === config.dish)
@@ -74,8 +87,10 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
   if (config.scenario === 'delivery') setRestaurantSimulation(rid, config.delay)
 
   const trace: SimulationEntry[] = []
+  let tick: number | undefined
+  let eventIds: string[] | undefined
   const note = (operation: string, decision: string, evidence: string) =>
-    trace.push({ operation, decision, evidence })
+    trace.push({ tick, eventIds, operation, decision, evidence })
   const body = (table: 'dishes' | 'restaurants', id: string) =>
     JSON.parse(one<{ body: string }>('SELECT body FROM ' + table + ' WHERE id=?', id)!.body)
   const replace = (table: 'dishes' | 'restaurants', id: string, modified: object) =>
@@ -135,6 +150,178 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
   )
 
   const cfg = config.scenario
+  if (cfg === 'composed') {
+    const events = config.events!
+    const restaurant = body('restaurants', rid)
+    const original = body('dishes', id)
+    let old = timelineState(events, 0, config.units)
+    let challenged = resume?.challenged ?? false
+    let unexpected = resume?.unexpected ?? false
+    const applyState = (state: ReturnType<typeof timelineState>) => {
+      if (state.closed !== old.closed) {
+        replace('restaurants', rid, { ...restaurant, is_open: !state.closed })
+        invalidateRestaurant(rid)
+      }
+      if (state.units !== old.units) {
+        run('UPDATE inventory SET units=? WHERE did=?', state.units, id)
+        syncStock(id)
+        invalidateRestaurant(rid)
+      }
+      if (state.priceDelta !== old.priceDelta) {
+        replace('dishes', id, { ...original, price: original.price + state.priceDelta })
+        invalidateRestaurant(rid)
+      }
+      setRestaurantSimulation(rid, { preparation: state.preparation, delivery: state.delivery })
+      transport = state.transport
+      old = state
+    }
+    const ticks = timelineTicks(events)
+    if (resume) {
+      if (!ticks.includes(resume.tick)) throw Error('Unknown event checkpoint.')
+      trace.splice(0, trace.length, ...resume.trace)
+      calls = resume.calls
+      if (resume.prematureReceipts)
+        return {
+          variant,
+          dish,
+          passed: false,
+          receipts: resume.prematureReceipts,
+          finalState: null,
+          calls,
+          trace,
+        }
+      applyState(timelineState(events, resume.tick, config.units))
+    }
+    for (tick of ticks.filter((at) => !resume || at > resume.tick)) {
+      const state = timelineState(events, tick, config.units)
+      const ending = sortedEvents(events.filter((e) => e.tick + e.duration === tick))
+      eventIds = state.active.map((e) => e.id)
+      for (const event of ending) {
+        eventIds = [event.id]
+        note('Event ' + event.id, 'ended', event.group ?? event.kind)
+      }
+      for (const event of state.active.filter((event) => event.tick === tick)) {
+        eventIds = [event.id, ...(event.after ? [event.after] : [])]
+        note('Event ' + event.id, 'started', (event.group ? event.group + ' · ' : '') + event.kind)
+      }
+      eventIds = state.active.map((e) => e.id)
+      applyState(state)
+      note(
+        'Timeline applied',
+        state.closed ? 'paused' : 'accepting',
+        '₹' +
+          (original.price + state.priceDelta) +
+          ' · ' +
+          state.units +
+          ' units · prep +' +
+          state.preparation +
+          ' · delivery +' +
+          state.delivery,
+      )
+      let actualTransport: 'offline' | 'timeout' | 'online'
+      try {
+        const probe = await fetch(base + '/mcp', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json, text/event-stream',
+            Authorization: 'Bearer ' + token,
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'initialize',
+            params: {
+              protocolVersion: '2025-03-26',
+              capabilities: {},
+              clientInfo: { name: 'twiggy-twin', version: '1' },
+            },
+          }),
+          signal: AbortSignal.timeout(350),
+        })
+        actualTransport = probe.status === 503 ? 'offline' : 'online'
+        if (actualTransport === 'online' && !(await probe.json()).result) unexpected = true
+        if (actualTransport === 'offline') await probe.arrayBuffer()
+      } catch (error) {
+        actualTransport =
+          error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'offline'
+      }
+      if (actualTransport !== state.transport) unexpected = true
+      note(
+        'MCP initialization',
+        actualTransport,
+        'Streamable HTTP probe against the isolated listener.',
+      )
+      const changed =
+        state.closed ||
+        state.units !== config.units ||
+        state.priceDelta !== 0 ||
+        state.preparation !== 0 ||
+        state.delivery !== 0 ||
+        state.transport !== 'online'
+      if (changed && !challenged) {
+        challenged = true
+        const stale = await chat('Confirm order', preview.action_id)
+        if (stale?.order || receiptCount(uid) !== 0) unexpected = true
+        note(
+          'Original confirmation',
+          receiptCount(uid) === 0 ? 'blocked' : 'unexpected receipt',
+          'Reconciliation after the real confirmation request.',
+        )
+      }
+      const prematureReceipts = receiptCount(uid)
+      const confirmed = once(parentPort!, 'message')
+      parentPort!.postMessage({
+        event: {
+          tick,
+          challenged,
+          unexpected,
+          prematureReceipts,
+          calls,
+          trace,
+        } satisfies SimulationEventCheckpoint,
+      })
+      const [confirmedTick] = await confirmed
+      if (confirmedTick !== tick) throw Error('Timeline checkpoint not acknowledged.')
+      if (prematureReceipts)
+        return {
+          variant,
+          dish,
+          passed: false,
+          receipts: prematureReceipts,
+          finalState: null,
+          calls,
+          trace,
+        }
+    }
+    tick = timelineTicks(events).at(-1)
+    eventIds = []
+    let order
+    if (!receiptCount(uid)) {
+      const edit = await api('cart/items', { dish_id: id, quantity: 1, mode: 'set' })
+      if (edit.ok) {
+        const renewed = await chat('Preview order')
+        if (renewed?.action_id) order = (await chat('Confirm order', renewed.action_id))?.order
+      }
+    }
+    const receipts = receiptCount(uid)
+    note(
+      'Recovery checkout',
+      order && receipts === 1 ? 'restored' : 'unexpected result',
+      'Fresh preview and explicit confirmation after all effects ended · ' +
+        receipts +
+        ' receipts.',
+    )
+    return {
+      variant,
+      dish,
+      passed: !unexpected && !!order && receipts === 1,
+      receipts,
+      finalState: order?.status ?? null,
+      calls,
+      trace,
+    }
+  }
   if (cfg === 'closure') {
     replace('restaurants', rid, { ...body('restaurants', rid), is_open: false })
     note('Kitchen event', 'closed', 'Kitchen closes after the customer receives a preview.')
@@ -172,12 +359,12 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
       'Allergen metadata became unavailable for a shopper with an exclusion.',
     )
   } else if (cfg === 'disconnect') {
-    disconnected = true
+    transport = 'offline'
     note('MCP event', 'offline', 'The transport returns a simulated service outage.')
   }
 
   const confirm = await chat('Confirm order', preview.action_id)
-  disconnected = false
+  transport = 'online'
   const order = confirm?.order
   let finalState: string | null = order?.status ?? null
   let passed = false
@@ -245,9 +432,8 @@ try {
   listener.listen(0, '127.0.0.1')
   await once(listener, 'listening')
   const base = 'http://127.0.0.1:' + (listener.address() as AddressInfo).port
-  const results = [await runArm(config.baseline, base)]
-  if (config.candidate) results.push(await runArm(config.candidate, base))
-  parentPort!.postMessage({ results })
+  const result = await runArm(variant, base)
+  parentPort!.postMessage({ result: restaurantId ? { ...result, restaurantId } : result })
 } catch (e) {
   parentPort!.postMessage({ error: e instanceof MissingFixture ? 'NO_FIXTURE' : 'FAILED' })
 } finally {

@@ -1,13 +1,16 @@
+import { one, tx } from './db.ts'
+import { mutationJob } from './mutation-jobs.ts'
 import { createHash } from 'node:crypto'
-import { parseMenu, saveMenuDraft } from './menu-drafts.ts'
+import { extractMenu, saveMenuDraft } from './menu-drafts.ts'
 import sharp from 'sharp'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { encodePhoto } from './retrieval-model.ts'
 import { familyName } from './retrieval-ontology.ts'
 import { knownFamilies } from './retrieval-hybrid.ts'
-import { matchMenu, readMenu, type MenuLanguage } from './discovery-ocr.ts'
+import { matchMenu, readMenuPages, type MenuLanguage } from './discovery-ocr.ts'
 import { search, type Item } from './catalogue.ts'
+import { readMenuUpload } from './menu-document.ts'
 import { fail } from './schema.ts'
 
 const photos: string[] = JSON.parse(
@@ -89,27 +92,93 @@ async function visualMatches(image: Buffer): Promise<Match[]> {
 }
 
 let busy = false
-export async function imageSearch(
+export function imageSearch(
   uid: number,
   mode: 'menu' | 'photo',
   buffer: Buffer,
   language: MenuLanguage = 'eng',
   save = false,
+  key?: string,
+) {
+  const files = { pages: [buffer], sources: [buffer] }
+  if (mode === 'menu' && save) return saveSearch(uid, 'menu-image', files, language, key)
+  return searchImages(uid, mode, async () => files, language)
+}
+export async function menuSearch(
+  uid: number,
+  body: Buffer,
+  type: string | undefined,
+  language: MenuLanguage,
+  save: boolean,
+  key?: string,
+) {
+  if (!save) return searchImages(uid, 'menu', () => readMenuUpload(body, type), language)
+  return saveSearch(uid, 'menu-document', await readMenuUpload(body, type), language, key)
+}
+
+async function saveSearch(
+  uid: number,
+  operation: string,
+  files: { pages: Buffer[]; sources: Buffer[] },
+  language: MenuLanguage,
+  key?: string,
+) {
+  const input = {
+    language,
+    sources: files.sources.map((source) => createHash('sha256').update(source).digest('hex')),
+  }
+  const recognize = () => searchImages(uid, 'menu', async () => files, language)
+  return mutationJob(
+    uid,
+    operation,
+    key,
+    input,
+    async (complete) => {
+      const result = await recognize()
+      if (!result.menu) throw Error('OCR result missing')
+      const menu = result.menu
+      const draftId = tx(() => {
+        const id = saveMenuDraft(uid, menu)
+        complete({ draftId: id })
+        return id
+      })
+      return { ...result, draftId }
+    },
+    async ({ draftId }: { draftId: string }) => {
+      if (!one('SELECT 1 FROM menu_drafts WHERE id=? AND uid=?', draftId, uid))
+        fail('NOT_FOUND', 'The saved menu draft was removed.', 404)
+      return { ...(await recognize()), draftId }
+    },
+  )
+}
+
+async function searchImages(
+  uid: number,
+  mode: 'menu' | 'photo',
+  upload: () => Promise<{ pages: Buffer[]; sources: Buffer[] }>,
+  language: MenuLanguage,
 ) {
   if (busy) fail('BUSY', 'Another image is being processed. Try again shortly.', 429)
   busy = true
   try {
-    const png = await imageBuffer(buffer)
-    const ocr = mode === 'menu' ? await readMenu(png, language) : undefined
+    const { pages, sources } = await upload()
+    const normalized = await Promise.all(pages.map(imageBuffer))
+    const ocr = mode === 'menu' ? await readMenuPages(normalized, language) : undefined
     const ranked: Match[] = ocr
       ? ocr.confidence >= 40
-        ? matchMenu(ocr.text, knownFamilies()).map(({ family, line }) => ({
+        ? matchMenu(
+            ocr.pages
+              .filter(({ confidence }) => confidence >= 40)
+              .map(({ text }) => text)
+              .join('\n'),
+            knownFamilies(),
+          ).map(({ family, line }) => ({
             family,
             score: 1,
             evidence: { kind: 'ocr_name', line },
           }))
         : []
-      : await visualMatches(png)
+      : await visualMatches(normalized[0])
     // Check the current menu and the authenticated user's hard limits after inference.
     const live = new Map<string, Item>()
     for (const dish of search(uid, {}, Number.MAX_SAFE_INTEGER).dishes) {
@@ -131,17 +200,24 @@ export async function imageSearch(
           : 'No menu names were recognized reliably. Try a sharper screenshot or another text language.'
     const menu =
       ocr &&
-      parseMenu(ocr.text, {
+      extractMenu(ocr.pages, {
         language,
         confidence: ocr.confidence,
-        checksum: createHash('sha256').update(buffer).digest('hex'),
+        checksum: createHash('sha256')
+          .update(
+            sources.length === 1
+              ? sources[0]
+              : JSON.stringify(
+                  sources.map((source) => createHash('sha256').update(source).digest('hex')),
+                ),
+          )
+          .digest('hex'),
       })
-    const draftId = menu && save ? saveMenuDraft(uid, menu) : undefined
     return {
       mode,
       hits,
       menu,
-      draftId,
+      draftId: undefined as string | undefined,
       text: ocr?.text,
       ocr: ocr
         ? { scripts: ocr.scripts, confidence: ocr.confidence, language: ocr.language }

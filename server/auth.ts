@@ -1,5 +1,6 @@
+import { z } from 'zod'
 import { scrypt, timingSafeEqual } from 'node:crypto'
-import { random, run, one, hash, tx } from './db.ts'
+import { db, random, run, one, hash, tx, log } from './db.ts'
 import { fail, login, profile, registration, evalProfile, type Profile } from './schema.ts'
 function derive(password: string, salt: string) {
   return new Promise<Buffer>((resolve, reject) =>
@@ -7,6 +8,23 @@ function derive(password: string, salt: string) {
       err ? reject(err) : resolve(key),
     ),
   )
+}
+db.exec(`
+  CREATE TABLE IF NOT EXISTS account_recovery (
+    uid INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
+    digest TEXT NOT NULL UNIQUE, created INTEGER NOT NULL
+  );
+`)
+type Account = { id: number; password: string | null }
+async function matchesPassword(password: string, account?: Account) {
+  const [salt, expected] = account?.password?.split('.') ?? [random(), '']
+  const value = await derive(password, salt)
+  const digest = Buffer.from(expected, 'hex')
+  return value.length === digest.length && timingSafeEqual(value, digest)
+}
+async function encodePassword(password: string) {
+  const salt = random()
+  return salt + '.' + (await derive(password, salt)).toString('hex')
 }
 function session(uid: number, ttl = 7 * 86400000) {
   const token = random()
@@ -29,25 +47,78 @@ function create(p: Profile, email: string | null = null, password: string | null
 }
 export const evaluation = (input: unknown) => create(profile.parse(evalProfile.parse(input)))
 export async function register(input: unknown) {
-  const data = registration.parse(input),
-    salt = random()
-  return create(
-    data.profile,
-    data.email,
-    salt + '.' + (await derive(data.password, salt)).toString('hex'),
-  )
+  const data = registration.parse(input)
+  return create(data.profile, data.email, await encodePassword(data.password))
 }
 export async function signIn(input: unknown) {
   const data = login.parse(input)
-  const row = one<{ id: number; password: string }>(
-    'SELECT id,password FROM users WHERE email=?',
-    data.email,
+  const row = one<Account>('SELECT id,password FROM users WHERE email=?', data.email)
+  if (
+    !(await matchesPassword(data.password, row)) ||
+    !row ||
+    !one('SELECT 1 FROM users WHERE id=? AND password=?', row.id, row.password)
   )
-  const [salt, expected] = row?.password.split('.') ?? [random(), '']
-  const value = await derive(data.password, salt)
-  if (!row || !timingSafeEqual(value, Buffer.from(expected, 'hex')))
     fail('LOGIN', 'Check your email and password.', 401)
   return session(row.id)
+}
+const recoveryDigest = (value: string) => hash('twiggy-account-recovery:' + value)
+export async function issueRecoveryCode(uid: number, sessionHash: string, input: unknown) {
+  const { password } = z.strictObject({ password: login.shape.password }).parse(input)
+  const account = one<Account>(
+    'SELECT id,password FROM users WHERE id=? AND email IS NOT NULL',
+    uid,
+  )
+  if (!(await matchesPassword(password, account)) || !account)
+    fail('LOGIN', 'Enter the current password for a registered account.', 401)
+  const code = random()
+  tx(() => {
+    if (
+      !one(
+        'SELECT 1 FROM users u JOIN sessions s ON s.uid=u.id WHERE u.id=? AND u.password=? AND s.hash=? AND s.expires>?',
+        uid,
+        account.password,
+        sessionHash,
+        Date.now(),
+      )
+    )
+      fail('AUTH', 'Sign in again before generating a recovery code.', 401)
+    run(
+      'INSERT INTO account_recovery VALUES(?,?,?) ON CONFLICT(uid) DO UPDATE SET digest=excluded.digest,created=excluded.created',
+      uid,
+      recoveryDigest(code),
+      Date.now(),
+    )
+  })
+  log('recovery_code_rotated', { uid })
+  return { code }
+}
+const recoveryRequest = z.strictObject({
+  ...login.shape,
+  code: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{43}$/),
+})
+export async function recoverAccount(input: unknown) {
+  const { email, code, password } = recoveryRequest.parse(input)
+  const digest = recoveryDigest(code)
+  const encoded = await encodePassword(password)
+  const result = tx(() => {
+    const account = one<{ id: number }>(
+      'SELECT u.id FROM users u JOIN account_recovery r ON r.uid=u.id WHERE u.email=? AND r.digest=?',
+      email,
+      digest,
+    )
+    if (!account) fail('RECOVERY', 'The email or recovery code could not be verified.', 401)
+    const uid = account.id
+    run('UPDATE users SET password=?,version=version+1 WHERE id=?', encoded, uid)
+    run('DELETE FROM account_recovery WHERE uid=?', uid)
+    run('DELETE FROM sessions WHERE uid=?', uid)
+    run('DELETE FROM confirmations WHERE uid=?', uid)
+    return uid
+  })
+  log('account_recovered', { uid: result })
+  return { ok: true }
 }
 export function authenticate(header?: string) {
   const token = header?.match(/^Bearer ([\w-]{43})$/i)?.[1]

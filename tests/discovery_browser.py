@@ -39,7 +39,7 @@ with sync_playwright() as playwright:
         dialog.locator(".dish .add").first.click()
         expect(dialog.locator(".dish .step").first).to_be_visible()
         dialog.get_by_role("button", name="Close", exact=True).click()
-        page.get_by_role("button", name="Cart, 1 items").click()
+        page.get_by_role("button", name="Cart 1").click()
         expect(page.get_by_role("dialog")).to_contain_text("Masala Dosa")
         assert not errors, errors
         print("Browser verified text and graph, menu OCR, food-photo upload, and matching cart line.")

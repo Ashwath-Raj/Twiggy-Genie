@@ -1,0 +1,4 @@
+AXE chromium storefront: []
+AXE chromium checkout preview: []
+PASS chromium keyboard-only navigation, Escape/focus return and checkout
+PASS chromium file chooser → local speech → editable draft → explicit send

@@ -29,10 +29,15 @@ async function request(
   body?: unknown,
   status = 200,
   method = body ? 'POST' : 'GET',
+  key?: string,
 ) {
   const response = await fetch(base + '/api/' + path, {
     method,
-    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    headers: {
+      authorization: 'Bearer ' + token,
+      'content-type': 'application/json',
+      ...(key && { 'Idempotency-Key': key }),
+    },
     body: JSON.stringify(body),
   })
   const json = await response.json()
@@ -182,6 +187,34 @@ test('feedback is attributed, owner-scoped, reversible, expires and clears with 
   assert.deepEqual((await request(a, 'recommendations/feedback')).ratings, [])
 })
 
+test('keyed feedback retries preserve intervening corrections and erasure', async () => {
+  const token = await fresh(),
+    outsider = await fresh()
+  const [dish, other] = (await rec(token, { meal: 'breakfast', limit: 5 })).picks.map(
+    (pick) => pick.dish.id,
+  )
+  const path = 'recommendations/feedback'
+  const edit = (value: string, key?: string, status = 200) =>
+    request(token, path, { dish_id: dish, value }, status, 'PUT', key)
+  const key = 'recommendation-update-1'
+  const [first, repeated] = await Promise.all([edit('helpful', key), edit('helpful', key)])
+  assert.deepEqual(first, repeated)
+  assert.equal((await request(token, path)).history.length, 1)
+  await edit('not_for_me')
+  assert.deepEqual(await edit('helpful', key), first)
+  await edit('not_for_me', key, 409)
+  assert.equal((await request(token, path)).ratings[0].value, 'not_for_me')
+  const erase = 'recommendation-delete-1'
+  await request(token, path + '/' + dish, undefined, 200, 'DELETE', erase)
+  await edit('helpful', key)
+  assert.deepEqual((await request(token, path)).ratings, [])
+  await edit('not_for_me')
+  await request(token, path + '/' + dish, undefined, 200, 'DELETE', erase)
+  await request(token, path + '/' + other, undefined, 409, 'DELETE', erase)
+  await request(outsider, path + '/' + dish, undefined, 200, 'DELETE', erase)
+  assert.equal((await request(token, path)).ratings[0].value, 'not_for_me')
+})
+
 test('recommendations for an open group honor every member and never expose the members’ policy', async () => {
   const a = await fresh(),
     b = await fresh({ allergens: ['dairy', 'peanut'] }),
@@ -201,6 +234,13 @@ test('recommendations for an open group honor every member and never expose the 
         !p.dish.allergens.includes('peanut'),
     ),
   )
+  const member = await rec(b, { groupId: group.id, portions: 2 })
+  assert.equal(member.context.budget, 350)
+  assert.ok(member.picks.every((entry) => entry.total <= 350))
+  assert.ok(member.pairs.every((entry) => entry.total <= 350))
+  const tooMany = await rec(b, { groupId: group.id, portions: 20 })
+  assert.deepEqual(tooMany.picks, [])
+  assert.deepEqual(tooMany.pairs, [])
   assert.ok(!JSON.stringify(r.context).includes('allergen'))
   await request(outsider, 'recommendations', { groupId: group.id }, 404)
 })

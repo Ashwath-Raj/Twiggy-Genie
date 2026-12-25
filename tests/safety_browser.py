@@ -169,7 +169,7 @@ with sync_playwright() as pw:
                 p.get_by_role("dialog").inner_text(),
             )
         if w == 390:
-            p.get_by_role("button", name="Cart, 1 items").click()
+            p.get_by_role("button", name="Cart 1").click()
             expect(p.get_by_role("dialog")).to_contain_text("Budget · ₹300")
             p.keyboard.press("Escape")
             expect(p.get_by_role("dialog")).to_have_count(0)
@@ -186,7 +186,7 @@ with sync_playwright() as pw:
     )
     p.screenshot(path=E / "sidebar-blocked.png")
     p.reload()
-    p.get_by_role("button", name="Cart, 1 items").click()
+    p.get_by_role("button", name="Cart 1").click()
     expect(p.get_by_role("dialog")).to_contain_text("₹200")
     record(
         "C6 budget on reload",

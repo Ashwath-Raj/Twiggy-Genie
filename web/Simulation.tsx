@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { api } from './api'
-import type { SimulationConfig, SimulationReport } from '../server/simulation-contract.ts'
+import { TimelineEditor } from './SimulationTimeline'
+import type {
+  SavedSimulation,
+  SimulationConfig,
+  SimulationJobStatus,
+  SimulationReport,
+} from '../server/simulation-contract.ts'
 import { simulationCases } from '../server/simulation-cases.ts'
 
 const defaultInput: SimulationConfig = {
@@ -19,7 +25,10 @@ const variants = {
 export default function Simulation() {
   const [input, setInput] = useState(defaultInput),
     [runs, setRuns] = useState<SimulationReport[]>([]),
+    [jobs, setJobs] = useState<SimulationJobStatus[]>([]),
     [run, setRun] = useState<SimulationReport>(),
+    [saved, setSaved] = useState<SavedSimulation[]>([]),
+    [name, setName] = useState(''),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('')
   useEffect(() => {
@@ -32,15 +41,52 @@ export default function Simulation() {
         if (active) setNotice(e.message)
       },
     )
+    api<SavedSimulation[]>('simulation/scenarios').then(
+      (data) => {
+        if (active) setSaved(data)
+      },
+      (error: Error) => {
+        if (active) setNotice(error.message)
+      },
+    )
+    const inspect = () => {
+      api<SimulationJobStatus[]>('simulation/jobs').then(
+        (data) => {
+          if (active) setJobs(data)
+        },
+        () => {},
+      )
+    }
+    inspect()
+    const poll = setInterval(inspect, 3000)
+    return () => {
+      active = false
+      clearInterval(poll)
+    }
+  }, [])
+  const latest = jobs[0]
+  const completedJob = latest?.status === 'complete' ? latest.id : undefined
+  useEffect(() => {
+    if (!completedJob) return
+    let active = true
+    api<SimulationReport[]>('simulation/runs').then(
+      (data) => {
+        if (active) setRuns(data)
+      },
+      () => {},
+    )
     return () => {
       active = false
     }
-  }, [])
-  async function execute(config: SimulationConfig) {
+  }, [completedJob])
+  async function execute(config: SimulationConfig, replay?: string) {
     setBusy(true)
     setNotice('')
     try {
-      const report = await api<SimulationReport>('simulation/runs', config)
+      const report = replay
+        ? await api<SimulationReport>('simulation/runs/' + replay + '/replay', {})
+        : await api<SimulationReport>('simulation/runs', config)
+
       setRun(report)
       setRuns((previous) => [report, ...previous].slice(0, 12))
     } catch (e) {
@@ -65,9 +111,10 @@ export default function Simulation() {
           Scenario
           <select
             value={input.scenario}
-            onChange={(e) =>
-              setInput({ ...input, scenario: e.target.value as SimulationConfig['scenario'] })
-            }
+            onChange={(e) => {
+              const scenario = e.target.value as SimulationConfig['scenario']
+              setInput({ ...input, scenario, events: scenario === 'composed' ? [] : undefined })
+            }}
           >
             {Object.entries(simulationCases).map(([key, label]) => (
               <option key={key} value={key}>
@@ -218,7 +265,24 @@ export default function Simulation() {
                 value={input.dish ?? ''}
                 placeholder="D0001"
                 pattern="D[0-9]{4}"
-                onChange={(e) => setInput({ ...input, dish: e.target.value || undefined })}
+                onChange={(e) =>
+                  setInput({ ...input, dish: e.target.value || undefined, restaurants: undefined })
+                }
+              />
+            </label>
+            <label>
+              Restaurant IDs for a shared scenario timeline (optional)
+              <input
+                value={input.restaurants?.join(',') ?? ''}
+                placeholder="R001,R002"
+                pattern="R[0-9]{3}(,R[0-9]{3}){1,3}"
+                onChange={(e) =>
+                  setInput({
+                    ...input,
+                    dish: undefined,
+                    restaurants: e.target.value ? e.target.value.split(',') : undefined,
+                  })
+                }
               />
             </label>
             <label>
@@ -270,10 +334,103 @@ export default function Simulation() {
             )}
           </div>
         </details>
-        <button className="primary" disabled={busy}>
+        {input.scenario === 'composed' && (
+          <TimelineEditor
+            events={input.events ?? []}
+            change={(events) => setInput({ ...input, events })}
+          />
+        )}
+        <button
+          className="primary"
+          disabled={busy || (input.scenario === 'composed' && !input.events?.length)}
+        >
           {busy ? 'Running scenario…' : 'Run scenario'}
         </button>
       </form>
+      {busy && (
+        <button
+          className="outline"
+          onClick={() =>
+            void api('simulation/active', undefined, 'DELETE').catch((e: Error) =>
+              setNotice(e.message),
+            )
+          }
+        >
+          Cancel active run
+        </button>
+      )}
+      <form
+        className="row"
+        onSubmit={async (event) => {
+          event.preventDefault()
+          setNotice('')
+          try {
+            const scenario = await api<SavedSimulation>('simulation/scenarios', {
+              name,
+              inputs: input,
+            })
+            setSaved((previous) => [...previous, scenario])
+            setName('')
+          } catch (error) {
+            setNotice((error as Error).message)
+          }
+        }}
+      >
+        <label>
+          Scenario name
+          <input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <button className="outline" disabled={busy}>
+          Save scenario
+        </button>
+        <button
+          type="button"
+          className="link"
+          disabled={busy}
+          onClick={() => {
+            setInput(defaultInput)
+            setNotice('')
+            setName('')
+          }}
+        >
+          Reset editor
+        </button>
+      </form>
+      {!!saved.length && (
+        <details>
+          <summary>Saved scenarios</summary>
+          <ul>
+            {saved.map((scenario) => (
+              <li key={scenario.id}>
+                <button className="link" disabled={busy} onClick={() => setInput(scenario.inputs)}>
+                  Load {scenario.name}
+                </button>
+                <button
+                  className="link"
+                  disabled={busy}
+                  aria-label={'Delete ' + scenario.name}
+                  onClick={async () => {
+                    try {
+                      await api('simulation/scenarios/' + scenario.id, undefined, 'DELETE')
+                      setSaved((previous) => previous.filter((item) => item.id !== scenario.id))
+                    } catch (error) {
+                      setNotice((error as Error).message)
+                    }
+                  }}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {latest && latest.status !== 'complete' && (
+        <p role="status">
+          Latest scenario {latest.status} · {latest.completedArms} of {latest.totalArms} scenario
+          results saved
+        </p>
+      )}
       {notice && <p role="alert">{notice}</p>}
       {run && (
         <article className="stack" aria-live="polite">
@@ -287,7 +444,7 @@ export default function Simulation() {
             {run.build.startsWith('source-') ? run.build.slice(7, 19) : run.build.slice(0, 12)}
           </small>
           {run.results.map((a) => (
-            <details key={a.variant} className="order" open>
+            <details key={a.variant + ':' + a.dish.id} className="order" open>
               <summary>
                 {variants[a.variant]} · {a.passed ? 'Expected outcome' : 'Unexpected outcome'} ·{' '}
                 {a.receipts} {a.receipts === 1 ? 'receipt' : 'receipts'}
@@ -308,7 +465,11 @@ export default function Simulation() {
                 <tbody>
                   {a.trace.map((t, i) => (
                     <tr key={i}>
-                      <td>{t.operation}</td>
+                      <td>
+                        {t.tick !== undefined && 'Tick ' + t.tick + ' · '}
+                        {t.operation}
+                        {!!t.eventIds?.length && ' · ' + t.eventIds.join(', ')}
+                      </td>
                       <td>{t.decision}</td>
                       <td>{t.evidence}</td>
                     </tr>
@@ -322,7 +483,7 @@ export default function Simulation() {
             disabled={busy}
             onClick={() => {
               setInput(run.inputs)
-              void execute(run.inputs)
+              void execute(run.inputs, run.id)
             }}
           >
             Replay this configuration

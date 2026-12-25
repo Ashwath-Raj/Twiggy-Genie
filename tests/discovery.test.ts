@@ -241,3 +241,39 @@ test('the explorer gates access, isolates user text and searches PostgreSQL full
   )
   assert.equal((await post('discovery/explore', payload, other)).status, 403)
 })
+
+test('explicit OCR language packs preserve source scripts and flag uncertain prices on seven menu fixtures', async () => {
+  const { menuLanguage } = await import('../server/discovery-ocr.ts')
+  const { imageSearch } = await import('../server/discovery-media.ts')
+  const { authenticate, evaluation } = await import('../server/auth.ts')
+  const uid = authenticate(
+    'Bearer ' + evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }).token,
+  ).uid
+  const fixtures = [
+    ['eng', 'Latin', 'data/discovery/sample-menu.png'],
+    ['hin', 'Devanagari', 'tests/fixtures/discovery/menu-devanagari.png'],
+    ['tam', 'Tamil', 'tests/fixtures/discovery/menu-tamil.png'],
+    ['kan', 'Kannada', 'tests/fixtures/discovery/menu-kan.png'],
+    ['tel', 'Telugu', 'tests/fixtures/discovery/menu-tel.png'],
+    ['mar', 'Devanagari', 'tests/fixtures/discovery/menu-mar.png'],
+    ['ben', 'Bengali', 'tests/fixtures/discovery/menu-ben.png'],
+  ] as const
+  for (const [code, script, path] of fixtures) {
+    const response = await imageSearch(uid, 'menu', await readFile(path), menuLanguage.parse(code))
+    assert.equal(response.ocr?.language, code)
+    assert.ok(response.ocr?.scripts.includes(script), code + ' ' + response.text)
+    assert.ok(response.menu?.pages?.[0]?.text.length)
+    if (['kan', 'tel', 'mar', 'ben'].includes(code)) {
+      const entries = response.menu?.entries ?? []
+      assert.ok(
+        entries.some(({ price }) => price === 120),
+        code + ' ' + JSON.stringify(entries),
+      )
+      const misread = entries.filter(({ price }) => price !== 120 && price !== 95)
+      assert.ok(
+        misread.every((entry) => entry.reviewRequired),
+        code + ' ' + JSON.stringify(misread),
+      )
+    }
+  }
+})

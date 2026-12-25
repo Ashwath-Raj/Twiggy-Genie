@@ -4,7 +4,7 @@ import { evidence, foodSources, summarizeFood } from './food-knowledge.ts'
 import express, { type Express } from 'express'
 import { z } from 'zod'
 import { discover } from './retrieval-hybrid.ts'
-import { imageSearch } from './discovery-media.ts'
+import { imageSearch, menuSearch } from './discovery-media.ts'
 import { menuLanguage } from './discovery-ocr.ts'
 import {
   aliasesFor,
@@ -179,6 +179,24 @@ export function mountDiscovery(app: Express) {
     res.json(foodGraph(res.locals.uid, did.parse(req.params.id))),
   )
   app.post(
+    '/api/discovery/menu/document',
+    express.raw({ type: 'multipart/form-data', limit: '12mb' }),
+    async (req, res) => {
+      const language = menuLanguage.default('eng').parse(req.query.language)
+      const save = z.enum(['0', '1']).optional().parse(req.query.save) === '1'
+      res.json(
+        await menuSearch(
+          res.locals.uid,
+          req.body,
+          req.get('Content-Type'),
+          language,
+          save,
+          req.get('Idempotency-Key'),
+        ),
+      )
+    },
+  )
+  app.post(
     '/api/discovery/image/:mode',
     express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '4mb' }),
     async (req, res) => {
@@ -186,7 +204,16 @@ export function mountDiscovery(app: Express) {
       if (!Buffer.isBuffer(req.body)) fail('IMAGE', 'Upload PNG, JPEG or WebP image bytes.', 415)
       const language = menuLanguage.default('eng').parse(req.query.language)
       const save = z.enum(['0', '1']).optional().parse(req.query.save) === '1'
-      res.json(await imageSearch(res.locals.uid, mode, req.body, language, save))
+      res.json(
+        await imageSearch(
+          res.locals.uid,
+          mode,
+          req.body,
+          language,
+          save,
+          req.get('Idempotency-Key'),
+        ),
+      )
     },
   )
 }

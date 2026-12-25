@@ -34,7 +34,7 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
-import { api, request, events, start, registered, defaults } from './api'
+import { activeChatRequestKey, api, request, events, start, registered, defaults } from './api'
 import {
   Modal,
   DishCard,
@@ -46,7 +46,7 @@ import {
   Photo,
   RestaurantRow,
 } from './cards'
-import { Bench, Login, FilterForm, Preferences } from './panels'
+import { Bench, Login, FilterForm, Preferences, RecoverySettings } from './panels'
 import type { Profile, Filters, Restaurant } from '../server/schema.ts'
 import type { Cart, Order } from '../server/commerce.ts'
 import type { Item } from '../server/catalogue.ts'
@@ -57,7 +57,7 @@ import Control from './Control'
 import Planning, { type PlanningTab } from './Planning'
 import Operations from './Operations'
 import Memory from './Memory'
-import { recordVoice, transcribeAudio, voicePlayer, type Language } from './voice'
+import { recordVoice, streamVoice, transcribeAudio, voicePlayer, type Language } from './voice'
 type Panel =
   | 'tools'
   | 'discover'
@@ -122,6 +122,7 @@ function App() {
     platform: false,
     restaurants: [],
   })
+  const [controlFlow, setControlFlow] = useState<string>()
   const [initialDish, setInitialDish] = useState<string>()
   const [planningTab, setPlanningTab] = useState<PlanningTab>('Meal plans')
   const [lang, setLang] = useState<Language>('en-IN')
@@ -149,14 +150,23 @@ function App() {
     [item, setItem] = useState<Item>(),
     [menu, setMenu] = useState<Output<'get_menu'>>(),
     [saved, setSaved] = useState<Item[]>([])
-  const [chat, setChat] = useState(false),
+  type RequestProgress = ReturnType<
+    typeof import('../server/agent-requests.ts').agentRequestProgress
+  >
+  const [requestProgress, setRequestProgress] = useState<RequestProgress>()
+  const [chat, setChat] = useState(() => !!sessionStorage.getItem(activeChatRequestKey)),
     [turns, setTurns] = useState<Turn[]>([]),
     [stream, setStream] = useState(''),
     [pending, setPending] = useState(''),
+    [interrupted, setInterrupted] = useState(
+      () => sessionStorage.getItem(activeChatRequestKey) ?? undefined,
+    ),
+    [requestStatus, setRequestStatus] = useState(''),
     [trace, setTrace] = useState<Trace[]>([])
   const [value, setValue] = useState(''),
     [msg, setMsg] = useState(''),
     [speaking, speak] = useState(false),
+    [voicePartial, setVoicePartial] = useState(''),
     [voiceStage, setVoiceStage] = useState<'permission' | 'recording' | 'transcribing'>()
   const end = useRef<HTMLDivElement>(null),
     rail = useRef<HTMLDivElement>(null),
@@ -350,9 +360,17 @@ function App() {
       saved={saved.some((i) => i.id === d.id)}
     />
   )
-  async function send(input: string, action_id = turns.at(-1)?.reply.action_id) {
+  async function send(
+    input: string,
+    action_id = turns.at(-1)?.reply.action_id,
+    request_id = globalThis.crypto?.randomUUID?.(),
+  ) {
     const text = input.trim()
     if (!text || pending || !ready || voiceRequest.current) return
+    setInterrupted(undefined)
+    setRequestProgress(undefined)
+    setRequestStatus('')
+    if (request_id) sessionStorage.setItem(activeChatRequestKey, request_id)
     show(null)
     setChat(true)
     setPending(text)
@@ -369,7 +387,7 @@ function App() {
       player.stop()
       let spokenBuffer = ''
       let finished = false
-      await events<Message>(await request('chat', { text, action_id }), (m) => {
+      await events<Message>(await request('chat', { text, action_id, request_id }), (m) => {
         if (m.event === 'delta') {
           setStream((s) => s + m.value)
           if (spokenEnabled.current) {
@@ -385,6 +403,7 @@ function App() {
         if (m.event === 'reply') {
           const reply = m.value
           finished = true
+          sessionStorage.removeItem(activeChatRequestKey)
           setTurns((prev) => [...prev.slice(-11), { input: text, reply }])
           setPending('')
           if (spokenEnabled.current) {
@@ -406,10 +425,66 @@ function App() {
       })
       if (!finished) throw Error('Reply interrupted. Check your cart and orders before retrying.')
     } catch (e) {
+      const approval = turns.at(-1)?.reply
+      if (
+        action_id &&
+        approval?.kind === 'preview' &&
+        !approval.renew &&
+        /^(confirm|confirm order|yes confirm|yes|i confirm|approve|haan|place it now)$/i.test(text)
+      ) {
+        try {
+          const order = await api<Order>('orders/recover', { confirmation_id: action_id })
+          sessionStorage.removeItem(activeChatRequestKey)
+          setTurns((previous) => [
+            ...previous.slice(-11),
+            {
+              input: text,
+              reply: {
+                kind: 'order',
+                text: 'Your order was placed. The saved receipt is shown below.',
+                order,
+                intent: 'receipt-recovery',
+                trace: [],
+                tokens: null,
+                model: 'local',
+              },
+            },
+          ])
+          return
+        } catch {
+          // The network may still be unavailable. Never repeat the placement.
+        }
+      }
+      if (request_id) setInterrupted(request_id)
       notify(e)
     } finally {
       setPending('')
       safe(loadCart)
+    }
+  }
+  async function checkInterruptedRequest(resume = false) {
+    if (!interrupted) return
+    try {
+      const route = 'chat/requests/' + interrupted
+      const result = resume
+        ? await api<RequestProgress>(route + '/resume-reads', {})
+        : await api<RequestProgress>(route)
+      setRequestProgress(result)
+      if (result.status === 'done') {
+        setTurns(await api<Turn[]>('chat'))
+        sessionStorage.removeItem(activeChatRequestKey)
+        setInterrupted(undefined)
+        setRequestProgress(undefined)
+        setRequestStatus('The request finished. Review the latest chat and cart.')
+      } else if (result.status === 'running') {
+        setRequestStatus('Genie is still processing this request.')
+      } else {
+        setRequestStatus(
+          'This request was interrupted. Review any unresolved cart or order changes before continuing.',
+        )
+      }
+    } catch (e) {
+      notify(e)
     }
   }
   const canRecord = !!navigator.mediaDevices?.getUserMedia && 'MediaRecorder' in window
@@ -418,6 +493,7 @@ function App() {
     voiceRequest.current = undefined
     recorder.current = undefined
     setVoiceStage(undefined)
+    setVoicePartial('')
   }
   function discardVoice() {
     const controller = voiceRequest.current
@@ -452,14 +528,30 @@ function App() {
     const controller = startVoice()
     setVoiceStage('permission')
     try {
-      const finish = await recordVoice(
-        (audio) => void transcribeClip(audio, controller, lang),
-        (e) => {
-          notify(e)
-          clearVoice(controller)
-        },
-        controller.signal,
-      )
+      const failed = (error: unknown) => {
+        if (!controller.signal.aborted) notify(error)
+        clearVoice(controller)
+      }
+      const finish =
+        'AudioWorkletNode' in window
+          ? await streamVoice(
+              lang,
+              {
+                partial: setVoicePartial,
+                processing: () => setVoiceStage('transcribing'),
+                complete: (text) => {
+                  if (!controller.signal.aborted) setValue(text)
+                  clearVoice(controller)
+                },
+                failed,
+              },
+              controller.signal,
+            )
+          : await recordVoice(
+              (audio) => void transcribeClip(audio, controller, lang),
+              failed,
+              controller.signal,
+            )
       if (!controller.signal.aborted) {
         recorder.current = finish
         setVoiceStage('recording')
@@ -490,10 +582,15 @@ function App() {
                 ? 'Ask Genie a follow-up…'
                 : 'Ask Genie for a dish or cuisine…'
         }
-        value={value}
+        value={voicePartial || value}
         onChange={(e) => setValue(e.target.value)}
         maxLength={600}
       />
+      {voicePartial && (
+        <span role="status" className="voicePreview">
+          Live draft: {voicePartial}
+        </span>
+      )}
       {voiceStage && (
         <button
           type="button"
@@ -739,16 +836,42 @@ function App() {
           {toolLog(r.trace)}
         </div>
         <p>{r.text}</p>
-        {r.planningTab && (
+        {(r.planningTabs ?? (r.planningTab ? [r.planningTab] : [])).map((tab) => (
           <button
+            key={tab}
             className="outline"
             onClick={() => {
-              setPlanningTab(r.planningTab!)
+              setPlanningTab(tab)
               show('planning')
             }}
           >
-            Open {r.planningTab}
+            Open {tab}
           </button>
+        ))}
+        {access.platform && r.flow_id && (
+          <button
+            className="link"
+            onClick={() => {
+              setControlFlow(r.flow_id)
+              show('control')
+            }}
+          >
+            Inspect this workflow
+          </button>
+        )}
+        {!!r.tasks?.length && (
+          <details className="trace">
+            <summary>Tasks in this reply</summary>
+            <ol>
+              {r.tasks.map((task) => (
+                <li key={task.id}>
+                  {task.specialist === 'planning-read' ? 'Planning history' : 'Genie'} ·{' '}
+                  {task.status}
+                  {task.dependsOn && ' · after task ' + task.dependsOn}
+                </li>
+              ))}
+            </ol>
+          </details>
         )}
         {r.restaurants?.map((x) => (
           <RestaurantRow key={x.id} r={x} open={openMenu} />
@@ -844,14 +967,9 @@ function App() {
             <button aria-label="Saved dishes" onClick={() => show('saved')}>
               <Heart size={20} />
             </button>
-            <button
-              className="cartBtn"
-              onClick={() => show('cart')}
-              aria-label={'Cart, ' + count + ' items'}
-            >
-              <ShoppingBag size={18} />
-              <span>Cart</span>
-              <b>{count}</b>
+            <button className="cartBtn" onClick={() => show('cart')}>
+              <ShoppingBag size={18} aria-hidden="true" />
+              <span>Cart</span> <b>{count}</b>
             </button>
             <button
               className="account"
@@ -893,6 +1011,7 @@ function App() {
                   onChange={(e) => setLang(e.target.value as Language)}
                 >
                   <option value="en-IN">English</option>
+                  <option value="auto">Detect language</option>
                   <option value="hi-IN">Hindi / Hinglish</option>
                 </select>
                 {
@@ -914,7 +1033,10 @@ function App() {
                   onClick={() =>
                     safe(async () => {
                       await api('chat', undefined, 'DELETE')
+                      sessionStorage.removeItem(activeChatRequestKey)
                       setTurns([])
+                      setInterrupted(undefined)
+                      setRequestStatus('')
                     })
                   }
                 >
@@ -943,6 +1065,93 @@ function App() {
                   <p role="status">{stream || 'Genie is checking…'}</p>
                 </>
               )}
+              {interrupted && !pending && (
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => void checkInterruptedRequest()}
+                >
+                  Check interrupted request
+                </button>
+              )}
+              {interrupted &&
+                requestProgress?.id === interrupted &&
+                requestProgress.status === 'interrupted' &&
+                !pending && (
+                  <section className="stack" aria-label="Interrupted workflow tasks">
+                    <button
+                      type="button"
+                      className="outline"
+                      onClick={() => void checkInterruptedRequest(true)}
+                    >
+                      Recover eligible tasks
+                    </button>
+                    {requestProgress.tasks.map((task) => (
+                      <div key={task.id} className="stack">
+                        <p>
+                          {task.input} · {task.status}
+                        </p>
+                        {task.outcome?.text && <p>{task.outcome.text}</p>}
+                        {task.specialist === 'planning-write' &&
+                          task.status === 'pending' &&
+                          (task.dependency === null ||
+                            requestProgress.tasks.some(
+                              (prerequisite) =>
+                                prerequisite.id === task.dependency &&
+                                ['results', 'recovered'].includes(prerequisite.status),
+                            )) && (
+                            <button
+                              type="button"
+                              className="outline"
+                              onClick={() => {
+                                void api<RequestProgress>(
+                                  'chat/requests/' + interrupted + '/resume-meal-draft',
+                                  {
+                                    task: task.id,
+                                    confirm: true,
+                                  },
+                                ).then(setRequestProgress, notify)
+                              }}
+                            >
+                              Save pending meal draft
+                            </button>
+                          )}
+                        {task.specialist === 'planning-read' &&
+                          ['pending', 'running', 'skipped'].includes(task.status) && (
+                            <form
+                              key={task.revision}
+                              onSubmit={(event) => {
+                                event.preventDefault()
+                                const text = new FormData(event.currentTarget).get('correction')
+                                void api<RequestProgress>(
+                                  'chat/requests/' + interrupted + '/tasks/' + task.id,
+                                  {
+                                    text,
+                                    revision: task.revision,
+                                  },
+                                  'PATCH',
+                                ).then(setRequestProgress, notify)
+                              }}
+                            >
+                              <label>
+                                Correct planning read {task.id}
+                                <input
+                                  name="correction"
+                                  defaultValue={task.input}
+                                  maxLength={300}
+                                  required
+                                />
+                              </label>
+                              <button type="submit" className="outline">
+                                Save correction
+                              </button>
+                            </form>
+                          )}
+                      </div>
+                    ))}
+                  </section>
+                )}
+              {requestStatus && <p role="status">{requestStatus}</p>}
               <div ref={end} />
             </div>
             {composer}
@@ -1147,19 +1356,24 @@ function App() {
             <Recommendations initialDish={initialDish} renderDish={card} />
           )}
           {panel === 'simulation' && access.platform && <Simulation />}
-          {panel === 'control' && access.platform && <Control />}
+          {panel === 'control' && access.platform && (
+            <Control flowId={controlFlow} openTwin={() => show('simulation')} />
+          )}
           {panel === 'operations' && <Operations restaurants={access.restaurants} />}
           {panel === 'memory' && <Memory />}
           {panel === 'bench' && <Bench operator={access.platform} />}
           {panel === 'login' && <Login profile={profile} error={notify} />}
           {panel === 'profile' && (
-            <Preferences
-              openMemory={() => show('memory')}
-              member={member}
-              login={() => show('login')}
-              profile={profile}
-              save={save}
-            />
+            <div className="stack">
+              <Preferences
+                openMemory={() => show('memory')}
+                member={member}
+                login={() => show('login')}
+                profile={profile}
+                save={save}
+              />
+              {member && <RecoverySettings error={notify} />}
+            </div>
           )}
           {panel === 'filters' && (
             <FilterForm

@@ -20,7 +20,8 @@ def signup(d):
     email = "demo-diner-" + secrets.token_hex(3) + "@example.invalid"
     d.page.get_by_label("Name",exact=True).fill("Demo diner")
     d.page.get_by_label("Email").fill(email)
-    d.page.get_by_label("Password").fill(secrets.token_urlsafe(24))
+    password = secrets.token_urlsafe(24)
+    d.page.get_by_label("Password").fill(password)
     d.step("Create a temporary demo account", "Synthetic address · password hidden")
     d.page.get_by_role("button", name="Create account", exact=True).click()
     expect(d.button("Profile")).to_be_visible(timeout=20000)
@@ -29,7 +30,25 @@ def signup(d):
     d.page.get_by_role("button", name="peanut", exact=True).click()
     d.step("Save delivery and dietary preferences", "Vegetarian · peanut exclusion")
     d.button("Save preferences").click()
-    d.hold()
+    d.button("Profile").click()
+    d.page.get_by_text("Account recovery", exact=True).click()
+    d.page.add_style_tag(content="dialog input[readonly]{-webkit-text-security:disc}")
+    d.page.get_by_label("Current password",exact=True).fill(password)
+    d.button("Generate recovery code").click()
+    code = d.page.get_by_label("Your recovery code").input_value()
+    assert len(code)==43
+    d.step("Create a single-use offline recovery code", "The disposable code is masked in this recording.")
+    d.button("Hide recovery code").click()
+    d.button("Sign out").click()
+    d.button("Sign in").click()
+    d.button("Recover with a saved code").click()
+    d.page.add_style_tag(content='dialog input[name="code"]{-webkit-text-security:disc}')
+    d.page.get_by_label("Email").fill(email)
+    d.page.get_by_label("Recovery code").fill(code)
+    d.page.get_by_label("New password").fill(secrets.token_urlsafe(24))
+    d.button("Reset password").click()
+    expect(d.page.get_by_role("status").filter(has_text="Password reset")).to_be_visible()
+    d.step("Reset the password and revoke previous sessions")
 
 
 def catalogue(d):
@@ -51,13 +70,14 @@ def send(d, text):
 
 def chat(d):
     d.button("Chat").click()
-    send(d, "Find a dosa")
+    send(d, "How much did I spend this week; find a dosa")
     expect(d.page.locator(".answer .dish").first).to_be_visible()
-    d.step("Natural-language discovery", "Genie searched the live catalogue")
+    expect(d.button("Open Spending")).to_be_visible()
+    d.step("Spending and discovery in one request", "One reply combines live catalogue results and personal receipt history.")
     send(d, "Add the first one")
     expect(d.page.get_by_role("button", name=re.compile("Confirm order"))).to_be_visible()
     send(d, "Make it two")
-    expect(d.page.get_by_role("button",name="Cart, 2 items",exact=True)).to_be_visible()
+    expect(d.page.get_by_role("button",name="Cart 2",exact=True)).to_be_visible()
     d.step("Follow-up reference resolves the selected dish", "The quantity changes on the same cart")
     d.page.locator(".answer details").last.locator("summary").click()
     d.step("Inspect the tool call", "Name, result and response time")
@@ -74,7 +94,7 @@ def review(d, *, group=False):
 
 def checkout(d):
     d.page.locator(".dish .add").first.click()
-    d.button("Cart, 1 items").click()
+    d.button("Cart 1").click()
     review(d)
     d.step("Place the simulated order", "A receipt appears after backend confirmation")
     d.button("Orders").click()
@@ -108,7 +128,7 @@ def high_value(d):
     qty=2000//dish["price"]+1
     d.api("cart/items", {"dish_id":dish["id"],"quantity":qty})
     d.page.reload(wait_until="domcontentloaded")
-    d.button("Cart, "+str(qty)+" items").click()
+    d.button("Cart "+str(qty)).click()
     d.page.get_by_role("dialog").get_by_role("button",name=re.compile("Review order")).click()
     approve=d.page.get_by_role("button",name=re.compile("Approve high total"))
     expect(approve).to_be_visible()
@@ -160,7 +180,10 @@ def plan_ui(d, name="Office lunches"):
     d.page.get_by_label("Plan name").fill(name)
     d.page.get_by_label("Start date").fill(future().date().isoformat())
     d.page.get_by_label("Duration").select_option("7")
-    d.page.get_by_label("Total plan budget").fill("3500")
+    d.page.get_by_label("Total plan budget").fill("5000")
+    d.page.get_by_label("Portions per meal").fill("2")
+    d.page.get_by_label("Max preparation").fill("40")
+    d.page.get_by_label("Max repeats per dish family").fill("2")
     d.button("Generate meal plan").click()
     expect(d.page.get_by_role("heading",name=name)).to_be_visible()
 
@@ -168,7 +191,7 @@ def plan_ui(d, name="Office lunches"):
 def plans(d):
     plan_ui(d)
     expect(d.button("Substitute")).to_have_count(7)
-    d.step("Generate a seven-day lunch plan", "Each meal stays within the plan allocation")
+    d.step("Optimize a seven-day plan for two people", "Household portions, preparation time and dish repeats are included.")
     d.button("Substitute").first.click()
     expect(d.page.get_by_label("Alternative dish")).to_be_visible()
     d.step("Choose a currently eligible substitution")
@@ -244,7 +267,11 @@ def spending(d):
     d.page.get_by_label("Monthly target (₹)").fill("1000")
     d.button("Save spending target").click()
     expect(d.page.get_by_text(re.compile("left in target|over target")).first).to_be_visible()
-    d.step("Compare the estimated personal share with a monthly target", "The projection accounts for group allocations.")
+    d.step("Compare personal spending with a monthly target", "The forecast abstains when receipt history is too sparse.")
+    d.page.get_by_label("Additional spending scenario").fill("200")
+    d.button("Compare scenario").click()
+    expect(d.page.get_by_role("status").filter(has_text="With ₹200 added")).to_be_visible()
+    d.step("Compare a hypothetical purchase", "A spending scenario leaves orders and saved plans untouched.")
     d.page.get_by_role("dialog").locator("h3").last.scroll_into_view_if_needed()
 
 
@@ -268,6 +295,9 @@ def control(d):
     d.button("Inspect candidates").click()
     expect(d.page.get_by_text("Dataset ",exact=False).first).to_be_visible()
     d.step("Inspect retrieval evidence by logical collection")
+    d.button("Storage and recovery").click()
+    expect(d.button("Rebuild catalogue index")).to_be_visible()
+    d.step("Inspect catalogue projection health and recovery controls")
 
 
 def ops(d):
@@ -306,7 +336,7 @@ def voice(d):
     d.button("Chat").click()
     d.page.get_by_label("Spoken replies").click()
     d.page.get_by_label("Voice input",exact=True).click()
-    d.step("Listen to a synthetic microphone request", "English speech is processed locally")
+    d.step("Stream microphone chunks to local recognition", "The capture sends ordered PCM chunks from Chromium.")
     d.hold(3200)
     d.page.get_by_label("Stop recording",exact=True).click()
     expect(d.page.get_by_label("Message Genie")).to_have_value(re.compile("brown",re.I),timeout=30000)
@@ -323,12 +353,12 @@ def voice(d):
     d.step("The reply is synthesized locally", "Spoken output can be interrupted")
     expect(d.page.locator(".answer .dish").first).to_be_visible()
     d.page.locator(".answer .dish .add").first.click()
-    d.button("Cart, 1 items").click()
+    d.button("Cart 1").click()
     with d.page.expect_response(lambda r:"/api/voice/speak" in r.url and "Review your cart." in (r.request.post_data or "") and r.ok,timeout=45000) as spoken:
         d.page.get_by_role("dialog",name="Your cart").get_by_role("button",name=re.compile("Review order")).click()
     d.audio=spoken.value.body()
     d.audio_at=time.monotonic()-d.started
-    d.step("Listen to the spoken checkout preview", "The recorded audio is the application’s actual reply")
+    d.step("Generate a spoken checkout preview", "The app reads the amount and waits for explicit confirmation.")
     d.hold(4200)
     d.page.get_by_role("button",name=re.compile("Confirm order")).last.click()
     expect(d.page.locator(".tracker").last).to_be_visible()
@@ -379,15 +409,15 @@ def mobile(d):
     expect(tools).to_be_focused()
     d.step("Close the dialog with Escape and restore keyboard focus")
     d.page.locator(".dish .add").first.click()
-    d.button("Cart, 1 items").click()
+    d.button("Cart 1").click()
     expect(d.page.get_by_role("dialog")).to_be_visible()
     d.step("Open the same cart and review the total on mobile")
 
 
 SECTIONS = [
-    [(1,"Account and dietary profile","Temporary credentials and reusable delivery preferences",signup,{"blank":True}),
+    [(1,"Account and dietary profile","Temporary account, profile and single-use recovery code",signup,{"blank":True}),
      (2,"Catalogue and menus","Filters, restaurant hours and structured dish information",catalogue,{}),
-     (3,"Conversation and cart edits","Find a dish, resolve a follow-up and inspect tool activity",chat,{}),
+     (3,"Conversation and cart edits","Combine spending and search, then edit the cart in chat",chat,{}),
      (4,"Checkout and live orders","Preview, approve, receive a receipt and track the order",checkout,{})],
     [(5,"Dietary and budget policy","Apply known exclusions and block an ineligible selection",policy,{}),
      (6,"High-value confirmation","Approve a total above ₹2,000, then confirm the renewed preview",high_value,{}),
@@ -398,11 +428,11 @@ SECTIONS = [
      (11,"Food photo discovery","Match an independent photo to catalogue candidates",external("showcase_discovery","independent_photo"),{}),
      (12,"Context-aware recommendations","Filter relevant meals and record recommendation feedback",external("showcase_recommendations","recommendations"),{})],
     [(13,"Preference memory","Provenance, explicit corrections, retention and erasure",memory,{}),
-     (14,"Meal planning","Weekly budget allocation and substitutions",plans,{}),
+     (14,"Meal planning","Household portions, costs, variety and substitutions",plans,{}),
      (15,"Scheduled meal drafts","Recurring reminders and approval-controlled staging",reminders,{}),
      (16,"Shared group ordering","Separate participants, budgets and organizer approval",group,{})],
-    [(17,"Spending insights","Weekly and monthly views from actual simulated receipts",spending,{}),
-     (18,"Voice interaction","Local speech capture, editable transcript and spoken output",voice,{}),
+    [(17,"Spending insights","Saved receipts, history-based forecasts and spending scenarios",spending,{}),
+     (18,"Voice interaction","Chunked microphone capture, editable transcript and speech preview",voice,{}),
      (19,"Genie Bench","Trace inspection, isolated replay and evaluation export",bench,{"operator":True}),
      (20,"Control Room","Agent budgets, policy decisions and retrieval evidence",control,{"operator":True})],
     [(21,"Restaurant operations","Inventory controls and an auditable kitchen console",ops,{"operator":True}),
@@ -415,4 +445,6 @@ SECTIONS = [
      (28,"Mobile ordering","Responsive discovery and cart review on a narrow viewport",mobile,{})],
     [(29,"Restaurant operating hours","Inspect the local clock, schedule and operator pause",external("showcase_commerce","restaurant_hours"),{"operator":True}),
      (30,"Retry-safe cart update","Replay one authenticated request without adding a second item",external("showcase_commerce","retry_safe_cart"),{})],
+    [(31,"Encrypted backup and restore","Restore a local account and a confirmed receipt",
+      external("showcase_backup","encrypted_restore"),{"blank":True})],
 ]

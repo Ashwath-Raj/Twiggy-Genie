@@ -1,3 +1,4 @@
+import { CatalogueVersions } from './CatalogueVersions'
 import React, { useEffect, useState } from 'react'
 import Memory from './Memory'
 import { Bench } from './panels'
@@ -16,6 +17,7 @@ const views = {
   graph: 'Knowledge graph',
   memory: 'My memory',
   evaluations: 'Evaluation centre',
+  storage: 'Storage and recovery',
 } as const
 type Arm = {
   variant: ProfileKey
@@ -73,12 +75,14 @@ function ConfigFields({
     </fieldset>
   )
 }
-export default function Control() {
+export default function Control({ flowId, openTwin }: { flowId?: string; openTwin: () => void }) {
   const [data, setData] = useState<ControlData>(),
-    [selected, setSelected] = useState(''),
+    [selected, setSelected] = useState(flowId ?? ''),
     [steps, setSteps] = useState<StepList>([])
   const [page, setPage] = useState<keyof typeof views>('workflows'),
-    [stage, setStage] = useState('')
+    [stage, setStage] = useState(''),
+    [query, setQuery] = useState(''),
+    [failures, setFailures] = useState(false)
   const [baseline, setBaseline] = useState<Arm>({
       variant: 'catalogue',
       workflow: 'single',
@@ -139,10 +143,20 @@ export default function Control() {
       setBusy(false)
     }
   }
+  const listed =
+    data?.workflows.filter(
+      (flow) =>
+        (!failures || !!flow.reason || ['error', 'interrupted', 'refuse'].includes(flow.status)) &&
+        [flow.id, flow.intent, flow.status, flow.variant, flow.reason]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+    ) ?? []
+  const current = data?.workflows.find((flow) => flow.id === selected)
   return (
-    <section className="stack">
+    <section className="stack control-room">
       {error && <p role="alert">{error}</p>}
-      <nav className="row" aria-label="Control Room views">
+      <nav className="row control-views" aria-label="Control Room views">
         {(Object.keys(views) as (keyof typeof views)[]).map((p) => (
           <button key={p} aria-pressed={page === p} onClick={() => setPage(p)}>
             {views[p]}
@@ -157,12 +171,53 @@ export default function Control() {
           {page === 'evaluations' && <Bench operator />}
           {page === 'retrieval' && <RetrievalExplorer />}
           {page === 'graph' && <KnowledgeGraph />}
+          {page === 'storage' && (
+            <section className="stack">
+              <h3>Catalogue index</h3>
+              <p role="status">
+                {data.storage.catalogue.rebuilding ? 'Rebuilding' : data.storage.catalogue.mode}
+                {data.storage.catalogue.failure && ' · ' + data.storage.catalogue.failure}
+                {data.storage.catalogue.refreshed &&
+                  ' · checked ' + new Date(data.storage.catalogue.refreshed).toLocaleString()}
+              </p>
+              {data.storage.catalogue.durableConfigured && (
+                <form
+                  className="stack"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    void act('storage/rebuild-catalogue', { approve: true })
+                  }}
+                >
+                  <label>
+                    <input type="checkbox" required /> Confirm a rebuild from the current catalogue
+                  </label>
+                  <button className="outline" disabled={busy || data.storage.catalogue.rebuilding}>
+                    Rebuild catalogue index
+                  </button>
+                </form>
+              )}
+            </section>
+          )}
           {page === 'workflows' && (
             <>
               <p>
                 Each turn allows {data.budgets.calls} tool calls, {data.budgets.modelRequests} model
                 request and {data.budgets.durationMs / 1000} seconds.
               </p>
+              <div className="row">
+                <label>
+                  Search workflows{' '}
+                  <input value={query} onChange={(event) => setQuery(event.target.value)} />
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={failures}
+                    onChange={(event) => setFailures(event.target.checked)}
+                  />{' '}
+                  Failures only
+                </label>
+              </div>
               <label>
                 Inspect workflow
                 <select
@@ -173,7 +228,10 @@ export default function Control() {
                   }}
                 >
                   <option value="">Choose a turn</option>
-                  {data.workflows.map((f) => (
+                  {selected && !listed.some((flow) => flow.id === selected) && (
+                    <option value={selected}>Selected workflow</option>
+                  )}
+                  {listed.map((f) => (
                     <option key={f.id} value={f.id}>
                       {new Date(f.started).toLocaleString()} · {f.intent ?? 'routing'} · {f.status}{' '}
                       · {f.calls} calls · {f.retries} repeats ·{' '}
@@ -182,9 +240,29 @@ export default function Control() {
                   ))}
                 </select>
               </label>
-              {!data.workflows.length && <p>No recorded turns yet.</p>}
+              {!listed.length && <p>No workflows match the current filters.</p>}
               {selected && (
                 <>
+                  <p>
+                    <small>
+                      Workflow ID <code>{selected}</code>
+                    </small>
+                  </p>
+                  {current?.reason && (
+                    <div className="stack">
+                      <p>
+                        Failure code <strong>{current.reason}</strong>
+                      </p>
+                      <div className="row">
+                        <button className="outline" onClick={() => setPage('evaluations')}>
+                          Open evaluation centre
+                        </button>
+                        <button className="outline" onClick={openTwin}>
+                          Open Digital Twin
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <label>
                     Stage
                     <select value={stage} onChange={(e) => setStage(e.target.value)}>
@@ -314,6 +392,17 @@ export default function Control() {
                   <p>
                     {x.suite} · build {x.build} · dataset {x.dataset}
                   </p>
+                  {x.suites && (
+                    <ul aria-label="Promotion checks">
+                      {x.suites.map((suite) => (
+                        <li key={suite.name}>
+                          {suite.name} · baseline {suite.baselinePassed}/{suite.cases} · candidate{' '}
+                          {suite.candidatePassed}/{suite.cases} ·{' '}
+                          {suite.passed ? 'pass' : 'blocked'}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <table>
                     <thead>
                       <tr>
@@ -369,6 +458,50 @@ export default function Control() {
           )}
         </>
       )}
+      {!!data?.requests?.length && (
+        <details>
+          <summary>Recent service requests</summary>
+          <div
+            className="request-trace-log"
+            role="region"
+            aria-label="Service request evidence"
+            tabIndex={0}
+          >
+            <table>
+              <caption>Redacted request and SQLite activity</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Service</th>
+                  <th scope="col">Result</th>
+                  <th scope="col">SQLite operations</th>
+                  <th scope="col">Request ID</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.requests.map((request) => (
+                  <tr key={request.id}>
+                    <th scope="row">
+                      {request.method} {request.route}
+                    </th>
+                    <td>
+                      HTTP {request.status} · {request.duration} ms
+                    </td>
+                    <td>
+                      {request.reads} reads · {request.writes} writes · {request.transactions}{' '}
+                      transactions · {request.rollbacks} rollbacks
+                    </td>
+                    <td>
+                      <code>{request.id}</code>
+                      {request.workflow ? <small>Workflow {request.workflow}</small> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+      <CatalogueVersions />
     </section>
   )
 }

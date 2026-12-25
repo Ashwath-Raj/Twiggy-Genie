@@ -1,8 +1,16 @@
+import { mutate } from './mutation-receipts.ts'
+import { captureRequestTrace } from './request-traces.ts'
+import { mountCataloguePublication } from './catalogue-publication.ts'
 import { mountFoodKnowledge } from './food-knowledge-import.ts'
 import { mountCommerce } from './commerce-http.ts'
 import { mountSimulation } from './simulation.ts'
 import { mountRecommendations } from './recommendations.ts'
-import { mountBenchReplay } from './bench-replay.ts'
+import {
+  listBenchRuns,
+  mountBenchReplay,
+  requireBenchVisibility,
+  sameBenchDataset,
+} from './bench-replay.ts'
 import { episodes, forgetEpisode } from './episodes.ts'
 import { mountDiscovery } from './discovery.ts'
 import { mountPlanning, dueReminders, reminderBrowserAlerts } from './planning.ts'
@@ -10,14 +18,27 @@ import { recordSecurityEvent } from './control-runtime.ts'
 import { mountControl } from './control.ts'
 import { mountOperations } from './operations.ts'
 import { mountVoice } from './voice.ts'
-import { addMemory, clearMemory, editMemory } from './memory.ts'
+import { saveMemory, clearMemory, editMemory } from './memory.ts'
 import { effective, endOrder } from './policy.ts'
 import { compare } from '../bench/evaluate.ts'
+import {
+  agentRequestProgress,
+  correctAgentPlanningRead,
+  resumeAgentReads,
+  resumePendingMealDraft,
+} from './agent-requests.ts'
 import { chat, turns, reset } from './agent.ts'
 import express, { type Request, type Response, type NextFunction } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
-import { authenticate, evaluation, register, signIn } from './auth.ts'
+import {
+  authenticate,
+  evaluation,
+  issueRecoveryCode,
+  recoverAccount,
+  register,
+  signIn,
+} from './auth.ts'
 import { serveMcp, tools } from './mcp.ts'
 import { profile, did, Fault, errorResult, fail } from './schema.ts'
 import { all, log, user, hash, run, one } from './db.ts'
@@ -71,18 +92,27 @@ export function makeApp() {
       dataset: one<{ value: string }>("SELECT value FROM meta WHERE key='dataset'")?.value,
     }),
   )
-  app.use(['/api', '/mcp'], limiter(1500))
+  app.use(['/api', '/mcp'], captureRequestTrace, limiter(1500))
+  app.use('/api/bench/suites/run', limiter(20), express.json({ limit: '768kb' }))
   app.use(express.json({ limit: '24kb' }))
   const authLimit = limiter(20)
   app.post('/api/eval/token', limiter(120), (req, res) => res.json(evaluation(req.body)))
   app.post('/api/register', authLimit, async (req, res) => res.json(await register(req.body)))
   app.post('/api/login', authLimit, async (req, res) => res.json(await signIn(req.body)))
+  const recoveryLimit = limiter(8)
+  app.post('/api/recovery/reset', recoveryLimit, async (req, res) =>
+    res.json(await recoverAccount(req.body)),
+  )
   app.use(['/api', '/mcp'], (req, res, next) => {
     Object.assign(res.locals, authenticate(req.get('Authorization')))
     next()
   })
+  app.post('/api/recovery/code', recoveryLimit, async (req, res) =>
+    res.status(201).json(await issueRecoveryCode(res.locals.uid, res.locals.session, req.body)),
+  )
   mountCommerce(app)
   mountFoodKnowledge(app)
+  mountCataloguePublication(app)
   mountSimulation(app)
   mountRecommendations(app)
   mountBenchReplay(app)
@@ -92,34 +122,33 @@ export function makeApp() {
   mountPlanning(app)
   mountVoice(app)
   app.post('/api/memory', (req, res) => {
-    addMemory(res.locals.uid, req.body)
+    saveMemory(res.locals.uid, req.body, req.get('Idempotency-Key'))
     res.status(201).json({ ok: true })
   })
-  app.delete('/api/memory', (_, res) => {
-    clearMemory(res.locals.uid)
+  app.delete('/api/memory', (req, res) => {
+    clearMemory(res.locals.uid, req.get('Idempotency-Key'))
     res.json({ ok: true })
   })
   app.delete('/api/memory/episodes/:id', (req, res) => {
-    forgetEpisode(res.locals.uid, z.uuid().parse(req.params.id))
-    res.json({ ok: true })
+    const uid = res.locals.uid
+    const id = z.uuid().parse(req.params.id)
+    res.json(
+      mutate(uid, 'memory:delete-episode', req.get('Idempotency-Key'), { id }, () => {
+        forgetEpisode(uid, id)
+        return { ok: true }
+      }),
+    )
   })
   app.delete('/api/memory/:key', (req, res) => {
-    editMemory(res.locals.uid, req.params.key)
+    editMemory(res.locals.uid, req.params.key, undefined, req.get('Idempotency-Key'))
     res.json({ ok: true })
   })
   app.put('/api/memory/:key', (req, res) => {
-    editMemory(res.locals.uid, req.params.key, req.body)
+    editMemory(res.locals.uid, req.params.key, req.body, req.get('Idempotency-Key'))
     res.json({ ok: true })
   })
   app.all('/mcp', serveMcp)
-  app.get('/api/runs', (_, res) =>
-    res.json(
-      all<{ metrics: string }>('SELECT * FROM runs ORDER BY started DESC LIMIT 100').map((r) => ({
-        ...r,
-        metrics: JSON.parse(r.metrics),
-      })),
-    ),
-  )
+  app.get('/api/runs', (_, res) => res.json(listBenchRuns(res.locals.uid)))
   app.get('/api/runs/:id', (req, res) => {
     const { baseline, q, category, status } = z
       .strictObject({
@@ -130,12 +159,66 @@ export function makeApp() {
       })
       .partial()
       .parse(req.query)
-    res.json(compare(z.uuid().parse(req.params.id), baseline, q, category, status))
+    const runId = z.uuid().parse(req.params.id)
+    requireBenchVisibility(res.locals.uid, runId)
+    if (baseline) requireBenchVisibility(res.locals.uid, z.uuid().parse(baseline))
+    res.json(
+      compare(
+        runId,
+        baseline && sameBenchDataset(runId, baseline) ? baseline : undefined,
+        q,
+        category,
+        status,
+      ),
+    )
   })
   app.post('/api/chat', limiter(90), chat)
+  app.get('/api/chat/requests/:id', (req, res) => {
+    res.json(
+      agentRequestProgress(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)),
+    )
+  })
+  app.post('/api/chat/requests/:id/resume-reads', limiter(30), (req, res) => {
+    res.json(resumeAgentReads(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)))
+  })
+  app.post('/api/chat/requests/:id/resume-meal-draft', limiter(30), (req, res) => {
+    const { task } = z
+      .strictObject({ task: z.int().min(1).max(4), confirm: z.literal(true) })
+      .parse(req.body)
+    res.json(
+      resumePendingMealDraft(
+        res.locals.uid,
+        res.locals.session,
+        z.uuid().parse(req.params.id),
+        task,
+      ),
+    )
+  })
+  app.patch('/api/chat/requests/:id/tasks/:task', limiter(30), (req, res) => {
+    const { text, revision } = z
+      .strictObject({
+        text: z.string().trim().min(1).max(300),
+        revision: z.int().min(0),
+      })
+      .parse(req.body)
+    const task = z
+      .string()
+      .regex(/^[1-4]$/)
+      .parse(req.params.task)
+    res.json(
+      correctAgentPlanningRead(
+        res.locals.uid,
+        res.locals.session,
+        z.uuid().parse(req.params.id),
+        Number(task),
+        text,
+        revision,
+      ),
+    )
+  })
   app.get('/api/chat', (_, res) => res.json(turns(res.locals.uid)))
-  app.delete('/api/chat', (_, res) => {
-    reset(res.locals.uid)
+  app.delete('/api/chat', (req, res) => {
+    reset(res.locals.uid, req.get('Idempotency-Key'))
     res.json({ ok: true })
   })
   app.post('/api/logout', (_, res) => {
@@ -144,13 +227,13 @@ export function makeApp() {
   })
   app.get('/api/profile', (_, res) => res.json(user(res.locals.uid)))
   app.put('/api/profile', (req, res) =>
-    res.json(updateProfile(res.locals.uid, profile.parse(req.body))),
+    res.json(updateProfile(res.locals.uid, profile.parse(req.body), req.get('Idempotency-Key'))),
   )
   app.post('/api/order-policy/reset', (req, res) => {
     const { version } = z
       .strictObject({ version: z.int().nonnegative(), confirm: z.literal(true) })
       .parse(req.body)
-    res.json(endOrder(res.locals.uid, version))
+    res.json(endOrder(res.locals.uid, version, req.get('Idempotency-Key')))
   })
   app.get('/api/memory', (_, res) => {
     const { receipts, ...preferences } = memory(res.locals.uid)
@@ -193,8 +276,12 @@ export function makeApp() {
   })
   app.post('/api/invite', (_, res) => res.json(invite(res.locals.uid)))
   app.post('/api/group', (req, res) => res.json(group(req.body.key)))
-  app.post('/api/propose', (req, res) => res.json(propose(res.locals.uid, req.body)))
-  app.post('/api/decide', (req, res) => res.json(decide(res.locals.uid, req.body)))
+  app.post('/api/propose', (req, res) =>
+    res.json(propose(res.locals.uid, req.body, req.get('Idempotency-Key'))),
+  )
+  app.post('/api/decide', (req, res) =>
+    res.json(decide(res.locals.uid, req.body, req.get('Idempotency-Key'))),
+  )
   const paths = {
     search_restaurants: 'restaurants/search',
     get_menu: 'menu',
@@ -207,7 +294,14 @@ export function makeApp() {
   }
   for (const [name, tool] of Object.entries(tools))
     app.post('/api/' + paths[name as keyof typeof tools], async (req, res) =>
-      res.json(await tool.invoke(res.locals.uid, req.body ?? {}, res.locals.session)),
+      res.json(
+        await tool.invoke(
+          res.locals.uid,
+          req.body ?? {},
+          res.locals.session,
+          req.get('Idempotency-Key'),
+        ),
+      ),
     )
   app.get('/api/cart', (_, res) =>
     res.json(tools.view_cart.invoke(res.locals.uid, {}, res.locals.session)),

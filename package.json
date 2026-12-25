@@ -15,7 +15,8 @@
     "format": "node node_modules/prettier/bin/prettier.cjs --write server web/*.tsx web/*.css tests/*.ts bench/*.ts",
     "models": "node scripts/discovery-model.mjs && node scripts/voice-model.mjs",
     "pretest": "npm run models",
-    "prestart": "npm run models"
+    "prestart": "npm run models",
+    "lint": "node node_modules/prettier/bin/prettier.cjs --check 'server/**/*.ts' 'bench/**/*.ts' 'web/**/*.{ts,tsx,css}' 'tests/**/*.ts' 'scripts/ci/*.mjs'"
   },
   "repository": {
     "type": "git",
@@ -35,11 +36,13 @@
     "@huggingface/transformers": "4.3.2",
     "@indic-transliteration/sanscript": "2.0.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "@napi-rs/canvas": "1.2.1",
     "csv-parse": "^7.0.3",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "lucide-react": "^1.94.0",
     "openai": "^7.80.0",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sharp": "0.35.6",

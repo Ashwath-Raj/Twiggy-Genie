@@ -10,7 +10,9 @@ A six-city food ordering app with an authenticated Commerce API, a Streamable HT
 
 **Previous approved ordering candidate** · `ab93275`. SkyDive verified SD-01 through SD-04 in the packaged image, including the combined dish-removal and dietary-change regression. The final test suite passed 40/40. The official benchmark met 34/40 tasks. Public hosting remains deferred. [Independent verdict and receipts](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) · [Submission artifact checks](SUBMISSION_ARTIFACT_CHECKS.md).
 
-**Explore the expanded product.** Open **Tools** for text, photo and menu search, meal plans, scheduled drafts, shared carts, spending and preference memory. Restaurant and platform operators see the consoles granted to their accounts. [Full specification audit](FEATURE_COVERAGE.md) · [Current video chapters](evidence/feature-showcase/README.md) · [Verification and operator setup](PRODUCT_VERIFICATION.md) · [Planning workflows](PLANNING.md) · [Control Room](CONTROL_ROOM.md).
+**Local implementation status.** See the [current 20-section audit](STATUS.md) for the implemented workflows, measured checks and remaining specification gaps. [Local verification, Docker release and recovery](RELEASE.md).
+
+**Explore the expanded product.** Open **Tools** for text, photo and menu search, meal plans, scheduled drafts, shared carts, spending and preference memory. Restaurant and platform operators see the consoles granted to their accounts. [Individual requirement ledger](SPECIFICATION_LEDGER.md) · [Current video chapters](evidence/feature-showcase/README.md) · [Verification and operator setup](PRODUCT_VERIFICATION.md) · [Planning workflows](PLANNING.md) · [Control Room](CONTROL_ROOM.md).
 
 The required MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`.
 
@@ -94,16 +96,7 @@ The test suite creates isolated records. Use a fresh benchmark database for each
 
 ## Local container
 
-Use the revision-tagged Linux AMD64 file next to this repository. The older unversioned archive predates remediation. Run from the repository root on a Docker Engine host with a free local port 3000.
-
-```sh
-archive=twiggy-genie-rc-ab93275-amd64.tar
-(cd .. && sha256sum -c "$archive.sha256")
-docker load -i "../$archive"
-docker volume create twiggy-candidate
-docker run -d --name twiggy-candidate -p 127.0.0.1:3000:3000 -v twiggy-candidate:/data twiggy-genie:verified
-curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/health
-```
+Download the candidate package attached to the verification run for your exact PR head. The [release guide](RELEASE.md#extract-and-install-a-local-release) gives the checksum, image-load and clean-volume commands. The [Antigravity handoff](ANTIGRAVITY_HANDOFF.md) explains how to locate that run.
 
 For managed hosting use one long-running instance, a writable persistent volume at `/data` owned by UID/GID 1000, health route `/health`, and TLS in front of port 3000. Set `PUBLIC_ORIGIN`, forward authorization and disable proxy buffering for event streams. Route `/mcp` and `/api` unchanged. Keep the SQLite database and WAL together and use SQLite-aware backups. Do not scale this build across independent disks. After deployment, run the browser suite against the HTTPS URL and repeat the Inspector commands from another network. Verify persistence across restart. Do not announce a live link until those checks pass.
 

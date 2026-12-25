@@ -43,6 +43,7 @@ const plan = z.strictObject({
   ...generatePlanInput.shape,
   id: z.uuid(),
   total: z.number().nonnegative(),
+  minimum: z.int().nonnegative().optional(),
   perMeal: z.int().nonnegative(),
   slots: z.array(
     z.strictObject({
@@ -50,11 +51,13 @@ const plan = z.strictObject({
       meal: z.string(),
       dish_id: did,
       dish: itemOutput,
+      quantity: z.int().positive(),
+      cost: z.number().nonnegative(),
       blocked: z.string().optional(),
     }),
   ),
 })
-export function registerPlanningTools(server: McpServer, uid: number) {
+export function registerPlanningTools(server: McpServer, uid: number, requestKey?: string) {
   function tool<S extends z.ZodObject>(
     name: string,
     description: string,
@@ -87,17 +90,17 @@ export function registerPlanningTools(server: McpServer, uid: number) {
   }
   tool(
     'create_group_order',
-    'Create a separate shared cart and invitation for an open restaurant in your city. Amounts are INR; share the invitation only with intended participants.',
+    'Create a separate shared cart for an open restaurant. Send an Idempotency-Key to avoid duplicate groups. The invitation is returned only on creation. Share it only with intended participants.',
     createGroupInput,
-    z.strictObject({ group, key: z.string() }),
-    (data) => createShared(uid, data),
+    z.strictObject({ group, key: z.string().optional(), replayed: z.literal(true).optional() }),
+    (data) => createShared(uid, data, requestKey),
   )
   tool(
     'join_group_order',
     'Join an open group with its invitation and your personal contribution limit in INR.',
     joinGroupInput,
     group,
-    (data) => joinShared(uid, data),
+    (data) => joinShared(uid, data, requestKey),
   )
   tool(
     'get_group_cart',
@@ -108,9 +111,9 @@ export function registerPlanningTools(server: McpServer, uid: number) {
   )
   tool(
     'generate_meal_plan',
-    'Save a daily or weekly draft plan using eligible catalogue dishes and an allocated total budget in INR. Checkout requires a separate cart and approval.',
+    'Save a draft plan for up to two weeks using eligible catalogue dishes and an allocated total budget in INR. Use an Idempotency-Key for safe retries. Checkout requires a separate cart and approval.',
     generatePlanInput,
     plan,
-    (data) => generatePlan(uid, data),
+    (data) => generatePlan(uid, data, requestKey),
   )
 }

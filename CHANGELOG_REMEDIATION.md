@@ -1,5 +1,7 @@
 # Safety remediation changelog
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 21 December 2026 · Build commit `d9c37576895cef1149b49356e58860813033a146` · Parent `d3425cacb04039ca971b8c9f310b7c24e95af5f1`
 
 ## Ordering and consent

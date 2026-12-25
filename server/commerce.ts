@@ -1,3 +1,4 @@
+import { linkPlannedPurchase } from './planned-purchases.ts'
 import './order-audit.ts'
 import { initializeOrderSimulation, orderSimulation } from './simulation-events.ts'
 import { memory } from './memory.ts'
@@ -8,27 +9,32 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { all, db, run, one, user, tx, log, random, hash } from './db.ts'
 import { item, validate } from './catalogue.ts'
-import { edit, fail, type Profile } from './schema.ts'
+import { mutationReceipt, mutationRequestKey } from './mutation-receipts.ts'
+import { edit, fail, profile, type Profile } from './schema.ts'
 const version = (uid: number) =>
   one<{ version: number }>('SELECT version FROM users WHERE id=?', uid)!.version
-export function updateProfile(uid: number, p: Profile) {
+export function updateProfile(uid: number, input: Partial<Profile>, key?: string, partial = false) {
   return tx(() => {
-    run('UPDATE users SET profile=? WHERE id=?', JSON.stringify(p), uid)
-    run('DELETE FROM dialogue WHERE uid=?', uid)
-    changed(uid)
-    // Clear any items invalidated by stricter policy or a new delivery city.
-    const removed: string[] = []
-    for (const d of cart(uid).items) {
-      if (d.city !== p.city || d.blocked) {
-        run('DELETE FROM cart WHERE uid=? AND did=?', uid, d.id)
-        removed.push(d.name)
+    const { removed } = mutationReceipt(uid, 'profile', key, { input, partial }, () => {
+      const p = profile.parse(partial ? { ...user(uid), ...input } : input)
+      run('UPDATE users SET profile=? WHERE id=?', JSON.stringify(p), uid)
+      run('DELETE FROM dialogue WHERE uid=?', uid)
+      changed(uid)
+      // Clear any items invalidated by stricter policy or a new delivery city.
+      const removed: string[] = []
+      for (const d of cart(uid).items) {
+        if (d.city !== p.city || d.blocked) {
+          run('DELETE FROM cart WHERE uid=? AND did=?', uid, d.id)
+          removed.push(d.name)
+        }
       }
-    }
-    if (cart(uid).total > p.budget) {
-      removed.push(...cart(uid).items.map((d) => d.name))
-      run('DELETE FROM cart WHERE uid=?', uid)
-    }
-    return { profile: p, removed }
+      if (cart(uid).total > p.budget) {
+        removed.push(...cart(uid).items.map((d) => d.name))
+        run('DELETE FROM cart WHERE uid=?', uid)
+      }
+      return { removed }
+    })
+    return { profile: user(uid), removed }
   })
 }
 export function cart(uid: number, strict = false) {
@@ -84,6 +90,15 @@ export type Cart = ReturnType<typeof cart>
 export function changeInTx(uid: number, input: z.infer<typeof edit>) {
   const { dish_id: id, mode, quantity, replace_dish_id, max_total } = input
   if (!quantity && mode !== 'set') fail('QUANTITY', 'Choose at least one item.')
+  // Deleting a cart line drops its attribution. Only an explicit replacement
+  // may carry the slot across that deletion within this transaction.
+  const origin = replace_dish_id
+    ? one<{ plan_id: string; slot: number; quantity: number }>(
+        'SELECT plan_id,slot,quantity FROM planned_cart_origins WHERE uid=? AND did=?',
+        uid,
+        replace_dish_id,
+      )
+    : undefined
   if (
     replace_dish_id &&
     !run('DELETE FROM cart WHERE uid=? AND did=?', uid, replace_dish_id).changes
@@ -106,6 +121,16 @@ export function changeInTx(uid: number, input: z.infer<typeof edit>) {
       uid,
       id,
       qty,
+    )
+  }
+  if (origin && quantity > 0) {
+    run(
+      'INSERT INTO planned_cart_origins(uid,plan_id,slot,did,quantity) VALUES(?,?,?,?,?)',
+      uid,
+      origin.plan_id,
+      origin.slot,
+      id,
+      Math.min(quantity, origin.quantity),
     )
   }
   if (replace_dish_id || qty !== prev?.qty) changed(uid)
@@ -134,7 +159,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS cart_request_expiry ON cart_requests(expires);
 `)
 const requestLifetime = 24 * 60 * 60 * 1000
-export const cartRequestKey = z.string().regex(/^[A-Za-z0-9._-]{8,128}$/)
+export const cartRequestKey = mutationRequestKey
 export function changeOnce(uid: number, input: z.infer<typeof edit>, key: string) {
   const signature = hash(JSON.stringify(input))
   const keyHash = hash(key)
@@ -189,9 +214,19 @@ function check(uid: number, session: string, id: string, c: Cart) {
     )
   return row
 }
-export function preview(uid: number, session: string, renew?: string) {
+export function preview(uid: number, session: string, renew?: string, key?: string) {
   return tx(() => {
     verifySession(uid, session)
+    let fresh = false
+    mutationReceipt(uid, 'order:preview', key, { session, renew }, () => {
+      fresh = true
+      return { issued: true }
+    })
+    if (!fresh)
+      fail(
+        'PREVIEW_ALREADY_ISSUED',
+        'This request already issued a preview. Start a fresh review with a new request key if the approval ticket was lost.',
+      )
     const c = cart(uid, true)
     verifyGroupCheckout(uid, c)
     if (!c.items.length) fail('EMPTY', 'Add a dish before checking out.')
@@ -226,57 +261,56 @@ export type Order = Cart & {
   simulated: true
   simulation?: ReturnType<typeof orderSimulation>
 }
-export function placeOrder(uid: number, session: string, confirmation: string) {
+export function placeOrder(uid: number, session: string, confirmation: string, key?: string) {
+  let placed = false
   const result = tx(() => {
     verifySession(uid, session)
-    const c = cart(uid, true)
-    verifyGroupCheckout(uid, c)
-    const row = check(uid, session, confirmation, c)
-    if (c.total > 2000 && !row.renewed)
-      fail(
-        'RENEW',
-        'Above ₹2,000. Ask again and call preview_order with renew_confirmation_id before final approval.',
+    const id = mutationReceipt(uid, 'order:place', key, { confirmation }, () => {
+      placed = true
+      const c = cart(uid, true)
+      verifyGroupCheckout(uid, c)
+      const row = check(uid, session, confirmation, c)
+      if (c.total > 2000 && !row.renewed)
+        fail(
+          'RENEW',
+          'Above ₹2,000. Ask again and call preview_order with renew_confirmation_id before final approval.',
+        )
+      const id = randomUUID(),
+        now = Date.now()
+      if (
+        !run(
+          'DELETE FROM confirmations WHERE uid=? AND session=? AND hash=? AND expires>?',
+          uid,
+          session,
+          hash(confirmation),
+          now,
+        ).changes
       )
-    const id = randomUUID(),
-      now = Date.now()
-    if (
-      !run(
-        'DELETE FROM confirmations WHERE uid=? AND session=? AND hash=? AND expires>?',
+        fail('EXPIRED', 'Preview expired.')
+      run(
+        "INSERT INTO orders VALUES(?,?,?,'PLACED',?,?)",
+        id,
         uid,
-        session,
-        hash(confirmation),
+        JSON.stringify(c),
         now,
-      ).changes
-    )
-      fail('EXPIRED', 'Preview expired.')
-    run(
-      "INSERT INTO orders VALUES(?,?,?,'PLACED',?,?)",
-      id,
-      uid,
-      JSON.stringify(c),
-      now,
-      hash(confirmation),
-    )
-    initializeOrderSimulation(id, c.items[0].restaurant_id)
-    if (user(uid).memory) memory(uid)
-    allocate(id, c.items)
-    recordGroupOrder(uid, id)
-    run('DELETE FROM cart WHERE uid=?', uid)
-    run('DELETE FROM order_policy WHERE uid=?', uid)
-    run('DELETE FROM dialogue WHERE uid=?', uid)
-    run('DELETE FROM invitations WHERE uid=?', uid)
-    run('DELETE FROM proposals WHERE uid=?', uid)
-    changed(uid)
-    return {
-      ...c,
-      order_id: id,
-      status: 'PLACED',
-      created: now,
-      simulated: true,
-      simulation: orderSimulation(id),
-    } satisfies Order
+        hash(confirmation),
+      )
+      linkPlannedPurchase(uid, id, c)
+      initializeOrderSimulation(id, c.items[0].restaurant_id)
+      if (user(uid).memory) memory(uid)
+      allocate(id, c.items)
+      recordGroupOrder(uid, id)
+      run('DELETE FROM cart WHERE uid=?', uid)
+      run('DELETE FROM order_policy WHERE uid=?', uid)
+      run('DELETE FROM dialogue WHERE uid=?', uid)
+      run('DELETE FROM invitations WHERE uid=?', uid)
+      run('DELETE FROM proposals WHERE uid=?', uid)
+      changed(uid)
+      return id
+    })
+    return readOrder(uid, id)
   })
-  log('placed', { uid, order: result.order_id })
+  if (placed) log('placed', { uid, order: result.order_id })
   return result
 }
 type Row = { id: string; receipt: string; status: Order['status']; created: number }
@@ -336,37 +370,46 @@ export const history = (uid: number) =>
   all<{ id: string }>('SELECT id FROM orders WHERE uid=? ORDER BY created DESC LIMIT 100', uid).map(
     (o) => track(uid, o.id),
   )
-export function cancel(uid: number, id: string) {
-  const o = track(uid, id)
-  tx(() => {
-    transition(uid, id, o.status, 'CANCELLED')
-    restoreStock(id)
-    memory(uid)
-  })
-  return readOrder(uid, id)
-}
-
-export function rejectOrder(uid: number, id: string) {
-  const current = track(uid, id)
+export function cancel(uid: number, id: string, key?: string) {
   return tx(() => {
-    transition(uid, id, current.status, 'REJECTED')
-    restoreStock(id)
-    memory(uid)
+    mutationReceipt(uid, 'order:cancel', key, { id }, () => {
+      const order = track(uid, id)
+      transition(uid, id, order.status, 'CANCELLED')
+      restoreStock(id)
+      memory(uid)
+      return { id }
+    })
     return readOrder(uid, id)
   })
 }
 
-export function reorder(uid: number, id: string) {
+export function rejectOrderInTx(uid: number, id: string) {
+  const current = track(uid, id)
+  transition(uid, id, current.status, 'REJECTED')
+  restoreStock(id)
+  memory(uid)
+  return readOrder(uid, id)
+}
+
+export function rejectOrder(uid: number, id: string) {
+  return tx(() => rejectOrderInTx(uid, id))
+}
+
+export function reorder(uid: number, id: string, key?: string) {
   return tx(() => {
-    const original = readOrder(uid, id)
-    if (
-      cart(uid).items.length ||
-      one("SELECT 1 FROM shared_groups WHERE host=? AND state='staged'", uid)
-    )
-      fail('CART_BUSY', 'Finish or empty your current cart before preparing this order again.')
-    if (!original.items.length) fail('EMPTY', 'This receipt has no items to reorder.')
-    for (const d of original.items)
-      changeInTx(uid, { dish_id: d.id, quantity: d.quantity, mode: 'set' })
-    return cart(uid, true)
+    mutationReceipt(uid, 'order:reorder', key, { id }, () => {
+      const original = readOrder(uid, id)
+      if (
+        cart(uid).items.length ||
+        one("SELECT 1 FROM shared_groups WHERE host=? AND state='staged'", uid)
+      )
+        fail('CART_BUSY', 'Finish or empty your current cart before preparing this order again.')
+      if (!original.items.length) fail('EMPTY', 'This receipt has no items to reorder.')
+      for (const d of original.items)
+        changeInTx(uid, { dish_id: d.id, quantity: d.quantity, mode: 'set' })
+      cart(uid, true)
+      return { id }
+    })
+    return cart(uid)
   })
 }

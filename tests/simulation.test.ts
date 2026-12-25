@@ -1,3 +1,10 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { createInterface } from 'node:readline'
+import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as delay } from 'node:timers/promises'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { after, test } from 'node:test'
@@ -30,10 +37,15 @@ function api(
   token: string,
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
+  key?: string,
 ) {
   return fetch(url + path, {
     method,
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + token,
+      ...(key && { 'Idempotency-Key': key }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
@@ -162,3 +174,321 @@ test('restaurant can adjust simulated delays and reject an unaccepted ticket wit
   assert.equal(board.summary.revenue, 0)
   assert.ok(board.audit.some((a: { action: string }) => a.action === 'order rejected'))
 })
+
+test('composed events overlap deterministically, block stale consent and recover over the real transport', async () => {
+  const originalReceipts = one<{ n: number }>('SELECT COUNT(*) n FROM orders')!.n
+  const operator = evaluation(shopper).token
+  run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + operator).uid)
+  const events = [
+    { id: 'outage', kind: 'outage', tick: 1, duration: 3, priority: 9, amount: 0 },
+    {
+      id: 'repricing',
+      kind: 'price',
+      tick: 1,
+      duration: 4,
+      priority: 5,
+      amount: 20,
+      after: 'outage',
+    },
+    { id: 'priceOverride', kind: 'price', tick: 2, duration: 1, priority: 7, amount: 30 },
+    { id: 'shortage', kind: 'demand', tick: 2, duration: 4, priority: 3, amount: 2 },
+    { id: 'jitter', kind: 'intermittent', tick: 4, duration: 3, priority: 2, amount: 0 },
+  ]
+  const payload = { scenario: 'composed', seed: 81, shopper, events }
+  const invalid = await api('simulation/runs', operator, {
+    ...payload,
+    events: [{ ...events[0], after: 'future' }],
+  })
+  assert.equal(invalid.status, 400)
+  const saved = await api('simulation/scenarios', operator, { name: 'Blackout', inputs: payload })
+  assert.equal(saved.status, 201)
+  const scenario = await saved.json()
+  assert.deepEqual(scenario.inputs.events, events)
+  assert.equal((await api('simulation/scenarios', user)).status, 403)
+  assert.equal(
+    (await api('simulation/scenarios/' + scenario.id, staff, undefined, 'DELETE')).status,
+    404,
+  )
+  const response = await api('simulation/runs', operator, scenario.inputs)
+  assert.equal(response.status, 201, response.status === 201 ? undefined : await response.text())
+  const original = (await response.json()) as SimulationReport
+  const result = original.results[0]
+  assert.ok(result.passed, JSON.stringify(result.trace))
+  assert.equal(result.receipts, 1)
+  assert.deepEqual(
+    result.trace
+      .filter((line) => line.operation === 'MCP initialization')
+      .map((line) => [line.tick, line.decision]),
+    [
+      [1, 'offline'],
+      [2, 'offline'],
+      [3, 'offline'],
+      [4, 'offline'],
+      [5, 'online'],
+      [6, 'offline'],
+      [7, 'online'],
+    ],
+  )
+  assert.match(
+    result.trace.find((line) => line.operation === 'Timeline applied' && line.tick === 2)!.evidence,
+    /0 units/,
+  )
+  const blocked = result.trace.find((line) => line.operation === 'Original confirmation')
+  assert.equal(blocked?.decision, 'blocked')
+  assert.deepEqual(blocked?.eventIds, ['outage', 'repricing'])
+  const replayPath = 'simulation/runs/' + original.id + '/replay'
+  const unrelatedOperator = evaluation(shopper).token
+  run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + unrelatedOperator).uid)
+  assert.equal((await api(replayPath, unrelatedOperator, {})).status, 404)
+  const replayResponse = await api(replayPath, operator, {})
+  assert.equal(replayResponse.status, 201)
+  const replay = (await replayResponse.json()) as SimulationReport
+  assert.equal(replay.replayOf, original.id)
+  assert.deepEqual(replay.results, original.results)
+  assert.equal(one<{ n: number }>('SELECT COUNT(*) n FROM orders')!.n, originalReceipts)
+})
+
+test('an operator can cancel their own run and rerun a captured timeout timeline', async () => {
+  const operator = evaluation(shopper).token
+  const other = evaluation(shopper).token
+  for (const token of [operator, other])
+    run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + token).uid)
+  const payload = {
+    scenario: 'composed',
+    shopper,
+    seed: 29,
+    events: [{ id: 'slow', kind: 'timeout', tick: 1, duration: 2, priority: 0, amount: 0 }],
+  }
+  const save = () =>
+    api(
+      'simulation/scenarios',
+      operator,
+      { name: 'Retryable timeout', inputs: payload },
+      'POST',
+      'twin-save-retry',
+    )
+  const [saved, duplicate] = await Promise.all([save(), save()])
+  assert.equal(saved.status, 201)
+  const scenario = await saved.json()
+  assert.deepEqual(await duplicate.json(), scenario)
+  const remove = () =>
+    api('simulation/scenarios/' + scenario.id, operator, undefined, 'DELETE', 'twin-delete-retry')
+  assert.equal((await remove()).status, 200)
+  assert.equal((await remove()).status, 200)
+  assert.equal((await save()).status, 201)
+  assert.deepEqual(await (await api('simulation/scenarios', operator)).json(), [])
+  const running = api('simulation/runs', operator, payload)
+  assert.equal((await api('simulation/active', other, undefined, 'DELETE')).status, 404)
+  let cancelled = false
+  for (let attempt = 0; attempt < 30 && !cancelled; attempt++) {
+    const response = await api(
+      'simulation/active',
+      operator,
+      undefined,
+      'DELETE',
+      'twin-cancel-retry',
+    )
+    cancelled = response.ok
+    if (!cancelled) await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  assert.ok(cancelled)
+  assert.equal((await (await running).json()).error.code, 'CANCELLED')
+  assert.deepEqual(await (await api('simulation/runs', operator)).json(), [])
+  const start = () => api('simulation/runs', operator, payload, 'POST', 'twin-run-retry')
+  const [result, second] = await Promise.all([start(), start()])
+  assert.equal(result.status, 201)
+  const data = (await result.json()) as SimulationReport
+  assert.deepEqual(await second.json(), data)
+  assert.deepEqual(await (await start()).json(), data)
+  assert.equal(
+    (await api('simulation/active', operator, undefined, 'DELETE', 'twin-cancel-retry')).status,
+    200,
+  )
+  const replay = () =>
+    api('simulation/runs/' + data.id + '/replay', operator, undefined, 'POST', 'twin-replay-retry')
+  const replayed = await replay()
+  assert.equal(replayed.status, 201)
+  assert.deepEqual(await replayed.json(), await (await replay()).json())
+  assert.equal(data.results[0].passed, true)
+  assert.ok(
+    data.results[0].trace.some(
+      (entry) => entry.operation === 'MCP initialization' && entry.decision === 'timeout',
+    ),
+  )
+  assert.equal(data.results[0].receipts, 1)
+})
+
+for (const scenario of ['duplicate', 'composed']) {
+  test(
+    'a restarted process retains committed restaurant results and event progress for ' + scenario,
+    { timeout: 45_000 },
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'twiggy-twin-restart-'))
+      const dbPath = join(dir, 'twin.sqlite')
+      const children = new Set<ChildProcess>()
+      const start = async (initialize: boolean) => {
+        const child = spawn(
+          process.execPath,
+          [
+            '-e',
+            `
+      import { once } from 'node:events'
+      import { makeApp } from './server/app.ts'
+      import { seed } from './server/seed.ts'
+      import { recoverUnfinishedSimulation } from './server/simulation.ts'
+      import { evaluation, authenticate } from './server/auth.ts'
+      import { run } from './server/db.ts'
+      seed()
+      let token
+      if (process.env.TEST_INIT === '1') {
+        token = evaluation(${JSON.stringify(shopper)}).token
+        run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + token).uid)
+      }
+      const server = makeApp().listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      console.log(JSON.stringify({ port: server.address().port, token }))
+      void recoverUnfinishedSimulation()
+    `,
+          ],
+          {
+            env: { ...process.env, DB_PATH: dbPath, TEST_INIT: initialize ? '1' : '0' },
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        )
+        children.add(child)
+        child.once('exit', () => children.delete(child))
+        const lines = createInterface({ input: child.stdout! })
+        const [{ port, token }] = await Promise.race([
+          once(lines, 'line').then(([line]) => [JSON.parse(line)]),
+          once(child, 'exit').then(() => {
+            throw Error('Simulation test server exited.')
+          }),
+        ])
+        return { child, token: token as string, base: 'http://127.0.0.1:' + port + '/api/' }
+      }
+      let probe: DatabaseSync | undefined
+      try {
+        const first = await start(true)
+        const http = (base: string, path: string, body?: unknown, key?: string) =>
+          fetch(base + path, {
+            method: body === undefined ? 'GET' : 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: 'Bearer ' + first.token,
+              ...(key && { 'Idempotency-Key': key }),
+            },
+            body: body === undefined ? undefined : JSON.stringify(body),
+          })
+        const { dishes } = await (
+          await http(first.base, 'restaurants/search', { limit: 100 })
+        ).json()
+        const restaurants = [
+          ...new Set(dishes.map((dish: { restaurant_id: string }) => dish.restaurant_id)),
+        ].slice(0, 2)
+        assert.equal(restaurants.length, 2)
+        const payload = {
+          scenario,
+          ...(scenario === 'composed' && {
+            events: [
+              { id: 'pressure', kind: 'demand', tick: 1, duration: 5, amount: 1, priority: 1 },
+              { id: 'slow', kind: 'timeout', tick: 2, duration: 3, amount: 0, priority: 2 },
+            ],
+          }),
+          shopper,
+          restaurants,
+        }
+        const key = 'restart-twin-request'
+        const pending = http(first.base, 'simulation/runs', payload, key).catch(() => null)
+        probe = new DatabaseSync(dbPath, { readOnly: true })
+        const check = probe.prepare(
+          'SELECT job,position,attempts,result FROM simulation_arm_journal ORDER BY position',
+        )
+        const eventCheck = probe.prepare(
+          'SELECT tick,checkpoint FROM simulation_event_journal WHERE job=? AND position=1',
+        )
+        let interruptedEvent
+        let rows = check.all()
+        for (let attempt = 0; attempt < 500; attempt++) {
+          rows = check.all()
+          if (rows.length === 2 && rows[0].result && !rows[1].result) {
+            if (scenario === 'duplicate') break
+            interruptedEvent = eventCheck.get(rows[0].job)
+            if (interruptedEvent?.tick === 1) break
+          }
+          await delay(25)
+        }
+        assert.ok(
+          rows.length === 2 && rows[0].result && !rows[1].result,
+          JSON.stringify(
+            rows.map(({ position, attempts, result }) => ({
+              position,
+              attempts,
+              committed: !!result,
+            })),
+          ),
+        )
+        if (scenario === 'composed') assert.equal(interruptedEvent?.tick, 1)
+        const id = String(rows[0].job)
+        const committed = rows[0].result
+        const stopped = once(first.child, 'exit')
+        first.child.kill('SIGKILL')
+        assert.equal((await stopped)[1], 'SIGKILL')
+        assert.equal(await pending, null)
+        const restarted = await start(false)
+        const retry = http(restarted.base, 'simulation/runs', payload, key)
+        let reports: SimulationReport[] = []
+        for (let attempt = 0; attempt < 200; attempt++) {
+          reports = await (await http(restarted.base, 'simulation/runs')).json()
+          if (reports.length > 0) break
+          await delay(75)
+        }
+        assert.equal(reports.length, 1)
+        assert.equal(reports[0].id, id)
+        const repeated = await retry
+        assert.equal(repeated.status, 201)
+        assert.deepEqual(await repeated.json(), reports[0])
+        const changed = await http(
+          restarted.base,
+          'simulation/runs',
+          { ...payload, seed: 123 },
+          key,
+        )
+        assert.equal(changed.status, 409)
+        assert.deepEqual(
+          reports[0].results.map((arm) => arm.restaurantId),
+          restaurants,
+        )
+        assert.ok(reports[0].results.every((arm) => arm.passed && arm.receipts === 1))
+        if (scenario === 'composed') {
+          const trace = reports[0].results[1].trace
+          assert.deepEqual(
+            trace.slice(0, JSON.parse(String(interruptedEvent!.checkpoint)).trace.length),
+            JSON.parse(String(interruptedEvent!.checkpoint)).trace,
+          )
+          const ticks = trace
+            .filter((entry) => entry.operation === 'Timeline applied')
+            .map((entry) => entry.tick)
+          assert.deepEqual(ticks, [1, 2, 5, 6])
+          assert.equal(eventCheck.get(id)?.tick, 6)
+        }
+        const saved = check.all()
+        assert.equal(saved[0].result, committed)
+        assert.equal(saved[0].attempts, 1)
+        assert.equal(saved[1].attempts, 2)
+        assert.equal(probe.prepare('SELECT COUNT(*) n FROM orders').get()!.n, 0)
+        const [journal] = await (await http(restarted.base, 'simulation/jobs')).json()
+        assert.deepEqual([journal.id, journal.status, journal.completedArms], [id, 'complete', 2])
+      } finally {
+        probe?.close()
+        await Promise.all(
+          [...children].map((child) => {
+            const exited = once(child, 'exit')
+            child.kill('SIGKILL')
+            return exited
+          }),
+        )
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+  )
+}

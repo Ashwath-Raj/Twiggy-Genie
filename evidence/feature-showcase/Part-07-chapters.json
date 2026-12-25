@@ -4,27 +4,27 @@
     "id": "F25",
     "feature": "Order events and reordering",
     "start_seconds": 0,
-    "duration_seconds": 12.0
+    "duration_seconds": 15.23
   },
   {
     "part": 7,
     "id": "F26",
     "feature": "Hindi and Hinglish speech",
-    "start_seconds": 12.0,
-    "duration_seconds": 16.15
+    "start_seconds": 15.23,
+    "duration_seconds": 18.92
   },
   {
     "part": 7,
     "id": "F27",
     "feature": "Meal activity history",
-    "start_seconds": 28.15,
-    "duration_seconds": 8.15
+    "start_seconds": 34.15,
+    "duration_seconds": 8.39
   },
   {
     "part": 7,
     "id": "F28",
     "feature": "Mobile ordering",
-    "start_seconds": 36.3,
-    "duration_seconds": 7.59
+    "start_seconds": 42.54,
+    "duration_seconds": 7.79
   }
 ]

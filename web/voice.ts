@@ -1,5 +1,7 @@
-import { apiRaw } from './api'
-export type Language = 'en-IN' | 'hi-IN'
+import { apiRaw, request } from './api'
+import type { voiceSessions, VoiceLanguage } from '../server/voice-sessions.ts'
+export type Language = VoiceLanguage
+type CaptureState = ReturnType<ReturnType<typeof voiceSessions>['status']>
 export async function transcribeAudio(audio: Blob, lang: Language, signal: AbortSignal) {
   if (!audio.size || audio.size > 8 * 1024 * 1024) throw Error('Choose an audio clip under 8 MB.')
   signal.throwIfAborted()
@@ -94,6 +96,148 @@ export async function recordVoice(
   } catch (e) {
     release()
     throw e
+  }
+}
+
+export async function streamVoice(
+  lang: Language,
+  handlers: {
+    complete(text: string): void
+    partial(text: string): void
+    processing(): void
+    failed(error: unknown): void
+  },
+  signal: AbortSignal,
+) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } })
+  let context: AudioContext | undefined
+  let device: AudioWorkletNode | undefined
+  let path: string | undefined
+  let timer: number | undefined
+  let polling: number | undefined
+  let finished = false
+  let stopRequested = false
+  const cleanupCapture = () => {
+    clearTimeout(timer)
+    stream.getTracks().forEach((track) => track.stop())
+    device?.disconnect()
+    if (context && context.state !== 'closed') void context.close().catch(() => {})
+  }
+  function cleanup() {
+    finished = true
+    cleanupCapture()
+    clearInterval(polling)
+    signal.removeEventListener('abort', cleanup)
+    if (path) void request(path, undefined, 'DELETE').catch(() => {})
+  }
+  signal.addEventListener('abort', cleanup, { once: true })
+  function failed(error: unknown) {
+    if (finished) return
+    cleanup()
+    handlers.failed(error)
+  }
+  try {
+    signal.throwIfAborted()
+    context = new AudioContext({ sampleRate: 16000 })
+    if (context.sampleRate !== 16000 || !context.audioWorklet)
+      throw Error('Microphone streaming is unavailable in this browser. Use an audio file.')
+    await context.audioWorklet.addModule('/pcm-capture.js')
+    const started = await request('voice/sessions', { language: lang }, 'POST', signal)
+    const capture: CaptureState = await started.json()
+    path = 'voice/sessions/' + capture.id
+    signal.throwIfAborted()
+    const source = context.createMediaStreamSource(stream)
+    device = new AudioWorkletNode(context, 'twiggy-pcm-capture', { channelCount: 1 })
+    const node = device
+    let count = 0
+    let uploads = Promise.resolve()
+    let checking = false
+    let stoppedAt = 0
+    async function poll() {
+      if (checking || finished) return
+      checking = true
+      try {
+        if (stoppedAt && performance.now() - stoppedAt > 45_000)
+          throw Error('Transcription timed out. Record again or use an audio file.')
+        const response = await request(path!, undefined, 'GET', signal)
+        const status: CaptureState = await response.json()
+        if (finished) return
+        if (status.state === 'failed')
+          throw Error(status.error?.message ?? 'Speech recognition failed.')
+        if (status.transcript) {
+          cleanup()
+          handlers.complete(status.transcript.text)
+        } else if (status.partial && !stopRequested) handlers.partial(status.partial.text)
+      } catch (error) {
+        failed(error)
+      } finally {
+        checking = false
+      }
+    }
+    node.port.onmessage = ({ data }) => {
+      if (finished) return
+      if (data === 'stopped') {
+        cleanupCapture()
+        handlers.processing()
+        stoppedAt = performance.now()
+        void uploads
+          .then(async () => {
+            if (finished) return
+            await request(path + '/finish', { count }, 'POST', signal)
+            await poll()
+          })
+          .catch(failed)
+        return
+      }
+      if (!(data instanceof ArrayBuffer)) return
+      const sequence = count++
+      const send = async () => {
+        if (finished) return
+        const upload = () =>
+          apiRaw(path + '/chunks/' + sequence, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: data,
+            signal: AbortSignal.any([signal, AbortSignal.timeout(6_000)]),
+          })
+        try {
+          await upload()
+        } catch (error) {
+          if (finished || signal.aborted) throw error
+          await upload()
+        }
+      }
+      uploads = uploads.then(send).catch(failed)
+    }
+    node.onprocessorerror = () => failed(Error('The microphone stream stopped. Try again.'))
+    stream.getAudioTracks()[0]?.addEventListener(
+      'ended',
+      () => {
+        if (!stopRequested) failed(Error('The microphone was disconnected. Try again.'))
+      },
+      { once: true },
+    )
+    const stop = () => {
+      if (finished || stopRequested) return
+      stopRequested = true
+      clearTimeout(timer)
+      node.port.postMessage('stop')
+      timer = window.setTimeout(() => failed(Error('The microphone stopped responding.')), 2000)
+    }
+    source.connect(node)
+    node.connect(context.destination)
+    await context.resume()
+    signal.throwIfAborted()
+    if (capture.supportsPartial) polling = window.setInterval(() => void poll(), 850)
+    else
+      polling = window.setInterval(() => {
+        if (stoppedAt) void poll()
+      }, 850)
+    timer = window.setTimeout(stop, 28000)
+    return stop
+  } catch (error) {
+    cleanup()
+    throw error
   }
 }
 

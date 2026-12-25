@@ -82,7 +82,22 @@ test('standard MCP retains eight typed tools; opted-in tools, resources and prom
     assert.equal((await full.listResources()).resources.length, 5)
     assert.equal((await full.listResourceTemplates()).resourceTemplates.length, 2)
     assert.equal((await full.listPrompts()).prompts.length, 5)
-    assert.ok((await full.getPrompt({ name: 'suitable_meal' })).messages.length)
+    for (const [name, instruction] of Object.entries({
+      suitable_meal: /eligible meals/,
+      compare_restaurants: /menu matches, availability/,
+      family_meal: /each member’s dietary restrictions/,
+      build_meal_plan: /budget, days and meals/,
+      alternatives: /available substitutes/,
+    })) {
+      const { messages } = await full.getPrompt({ name, arguments: { request: 'lunch for two' } })
+      assert.equal(messages.length, 1)
+      const [message] = messages
+      assert.equal(message.role, 'user')
+      assert.ok(message.content.type === 'text')
+      assert.match(message.content.text, instruction)
+      assert.match(message.content.text, /wait for my confirmation/)
+      assert.match(message.content.text, /lunch for two/)
+    }
     assert.ok((await full.listTools()).tools.every(({ outputSchema }) => outputSchema))
     const d = await firstDish(token)
     const all = await full.callTool({
@@ -136,6 +151,21 @@ test('standard MCP retains eight typed tools; opted-in tools, resources and prom
       ),
     )
 
+    const read = async (uri: string) => resourceJson(await full.readResource({ uri }))
+    assert.deepEqual(await read('twiggy://account/profile'), await result(token, 'profile'))
+    assert.equal(
+      resourceJson(await guest.readResource({ uri: 'twiggy://account/profile' })).budget,
+      1800,
+    )
+    const policy = await read('twiggy://policy/diet')
+    assert.equal(policy.diet, p.diet)
+    assert.deepEqual(policy.excluded_allergens, p.allergens)
+    assert.match(policy.handling, /Missing information/)
+    const catalogue = await read('twiggy://catalogue/restaurants')
+    assert.ok(catalogue.restaurants.length > 0)
+    const menu = await read('twiggy://catalogue/menu/' + d.restaurant_id)
+    assert.ok(menu.dishes.some((dish: { id: string }) => dish.id === d.id))
+    assert.deepEqual(await result(token, 'cart'), changed.structuredContent)
     const current = await full.readResource({ uri: 'twiggy://account/cart' })
     assert.equal(resourceJson(current).total, 2 * d.price)
     const protectedCart = await guest.readResource({ uri: 'twiggy://account/cart' })
@@ -143,6 +173,8 @@ test('standard MCP retains eight typed tools; opted-in tools, resources and prom
     const remove = await full.callTool({ name: 'remove_from_cart', arguments: { dish_id: d.id } })
     assert.equal(payload(remove).total, 0)
     const o = await order(token, d.id)
+    assert.deepEqual(await read('twiggy://account/orders'), await result(token, 'orders'))
+    assert.deepEqual(resourceJson(await guest.readResource({ uri: 'twiggy://account/orders' })), [])
     const scoped = await full.callTool({
       name: 'get_order_receipt',
       arguments: { order_id: o.order_id },
@@ -353,4 +385,112 @@ test('reversing a catalogue update cannot resurrect a checkout preview', async (
   assert.equal(refreshed.total, before.total)
   const placed = await result(token, 'orders', { confirmation_id: refreshed.confirmation_id })
   assert.equal(placed.total, before.total)
+})
+
+test('a lost checkout response can recover the owned persisted receipt without resubmitting placement', async () => {
+  const token = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }).token
+  const other = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }).token
+  await result(token, 'cart/items', { dish_id: 'D0001', quantity: 1 })
+  const preview = await result(token, 'orders/preview', {})
+  const confirmation_id = preview.confirmation_id
+  const receipt = await result(token, 'orders', { confirmation_id })
+  const restored = await result(token, 'orders/recover', { confirmation_id })
+  assert.equal(restored.order_id, receipt.order_id)
+  assert.equal(restored.total, receipt.total)
+  assert.equal((await api(other, 'orders/recover', { confirmation_id })).status, 404)
+  assert.equal((await api(token, 'orders', { confirmation_id })).status, 409)
+})
+
+test('keyed checkout and cancellation share HTTP and MCP receipts without storing tickets', async () => {
+  const shop = user()
+  const uid = authenticate('Bearer ' + shop).uid
+  const selected = await firstDish(shop)
+  await result(shop, 'cart/items', { dish_id: selected.id })
+  const request = (path: string, body: unknown, key: string, token = shop) =>
+    fetch(base + '/api/' + path, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      body: JSON.stringify(body),
+    })
+  const issued = await request('orders/preview', {}, 'preview-test-key')
+  assert.equal(issued.status, 200)
+  const { confirmation_id } = await issued.json()
+  const repeated = await request('orders/preview', {}, 'preview-test-key')
+  assert.equal((await repeated.json()).error.code, 'PREVIEW_ALREADY_ISSUED')
+  const placementKey = 'placement-test-key'
+  const placement = await Promise.all(
+    Array.from({ length: 3 }, () => request('orders', { confirmation_id }, placementKey)),
+  )
+  assert.ok(placement.every((response) => response.ok))
+  const placed = await Promise.all(placement.map((response) => response.json()))
+  assert.equal(new Set(placed.map((order) => order.order_id)).size, 1)
+  assert.equal(
+    one<{ count: number }>('SELECT COUNT(*) count FROM orders WHERE uid=?', uid)!.count,
+    1,
+  )
+  const c = await client(shop, '/mcp', { 'Idempotency-Key': placementKey })
+  try {
+    assert.equal(
+      payload(await c.callTool({ name: 'place_order', arguments: { confirmation_id } })).order_id,
+      placed[0].order_id,
+    )
+  } finally {
+    await c.close()
+  }
+  const changed = await request('orders', { confirmation_id: 'x'.repeat(40) }, placementKey)
+  assert.equal((await changed.json()).error.code, 'IDEMPOTENCY_CONFLICT')
+  assert.equal((await request('orders', { confirmation_id }, placementKey, user())).status, 409)
+  const cancelling = await client(shop, '/mcp', { 'Idempotency-Key': 'cancellation-test-key' })
+  try {
+    const args = { order_id: placed[0].order_id }
+    assert.equal(
+      payload(await cancelling.callTool({ name: 'cancel_order', arguments: args })).status,
+      'CANCELLED',
+    )
+    const retried = await request('orders/cancel', args, 'cancellation-test-key')
+    assert.equal((await retried.json()).status, 'CANCELLED')
+    const stored = one<{ n: number }>(
+      "SELECT COUNT(*) n FROM mutation_receipts WHERE uid=? AND (instr(response,?)>0 OR instr(response,'confirmation_id')>0)",
+      uid,
+      confirmation_id,
+    )
+    assert.equal(stored!.n, 0)
+  } finally {
+    await cancelling.close()
+  }
+})
+
+test('operator inventory retries do not repeat audit writes or bypass restaurant authorization', async () => {
+  const operator = user()
+  const uid = authenticate('Bearer ' + operator).uid
+  const d = await firstDish(operator)
+  run('INSERT INTO restaurant_operators VALUES(?,?)', uid, d.restaurant_id)
+  const edit = (token: string, units: number) =>
+    fetch(base + '/api/operations/' + d.restaurant_id + '/menu/' + d.id + '/stock', {
+      method: 'PUT',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'application/json',
+        'Idempotency-Key': 'inventory-test-key',
+      },
+      body: JSON.stringify({ enabled: true, units }),
+    })
+  assert.deepEqual(
+    (await Promise.all([edit(operator, 7), edit(operator, 7)])).map((r) => r.status),
+    [200, 200],
+  )
+  assert.equal((await edit(operator, 8)).status, 409)
+  assert.equal((await edit(user(), 7)).status, 403)
+  assert.equal(
+    one<{ n: number }>(
+      "SELECT COUNT(*) n FROM ops_events WHERE uid=? AND action='inventory set'",
+      uid,
+    )!.n,
+    1,
+  )
+  assert.equal(one<{ units: number }>('SELECT units FROM inventory WHERE did=?', d.id)!.units, 7)
 })

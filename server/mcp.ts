@@ -21,14 +21,14 @@ function define<
   name: string,
   description: string,
   schema: S,
-  execute: (uid: number, input: z.output<S>, session: string) => R,
+  execute: (uid: number, input: z.output<S>, session: string, key?: string) => R,
 ) {
   return {
     description,
     schema,
-    invoke: (uid: number, args: unknown, session: string): R => {
+    invoke: (uid: number, args: unknown, session: string, key?: string): R => {
       try {
-        const result = execute(uid, schema.parse(args), session)
+        const result = execute(uid, schema.parse(args), session, key)
         if (result instanceof Promise) {
           return result.then(
             (value) => {
@@ -79,13 +79,13 @@ export const tools = {
     'preview_order',
     'Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.',
     previewInput,
-    (u, a, session) => preview(u, session, a.renew_confirmation_id),
+    (u, a, session, key) => preview(u, session, a.renew_confirmation_id, key),
   ),
   place_order: define(
     'place_order',
     'Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once.',
     place,
-    (u, a, session) => placeOrder(u, session, a.confirmation_id),
+    (u, a, session, key) => placeOrder(u, session, a.confirmation_id, key),
   ),
   track_order: define(
     'track_order',
@@ -97,7 +97,7 @@ export const tools = {
     'cancel_order',
     'Cancel your PLACED or ACCEPTED order after explicit approval.',
     orderRef,
-    (u, a) => cancel(u, a.order_id),
+    (u, a, _session, key) => cancel(u, a.order_id, key),
   ),
 }
 function cartView(uid: number) {
@@ -119,11 +119,11 @@ export async function serveMcp(req: Request, res: Response) {
       async (args: unknown) => {
         const start = performance.now()
         try {
-          const requestKey = name === 'add_to_cart' ? req.get('Idempotency-Key') : undefined
+          const requestKey = req.get('Idempotency-Key')
           const result =
-            requestKey === undefined
-              ? await tool.invoke(uid, args, res.locals.session)
-              : auditedCartRequest(uid, args, requestKey).cart
+            name === 'add_to_cart' && requestKey !== undefined
+              ? auditedCartRequest(uid, args, requestKey).cart
+              : await tool.invoke(uid, args, res.locals.session, requestKey)
           log('tool', { uid, name, ok: true, ms: performance.now() - start })
           return {
             structuredContent: result,
@@ -142,9 +142,9 @@ export async function serveMcp(req: Request, res: Response) {
     )
   }
   if (req.query.extensions === 'all' || req.query.extensions === 'planning')
-    registerPlanningTools(server, uid)
+    registerPlanningTools(server, uid, req.get('Idempotency-Key'))
   if (req.query.extensions === 'all' || req.query.extensions === 'commerce')
-    registerCommerceMcp(server, uid)
+    registerCommerceMcp(server, uid, req.get('Idempotency-Key'))
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

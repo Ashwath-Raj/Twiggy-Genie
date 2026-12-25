@@ -1,5 +1,7 @@
 # Local product integration checkpoint
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 Start the seeded app with `npm run models`, `npm run build`, then `HOST=127.0.0.1 PORT=3000 npm start`. The authenticated MCP endpoint remains `http://127.0.0.1:3000/mcp`. The local product uses simulation throughout. See the [section-by-section matrix](LOCAL_PRODUCT_MATRIX.md) for current coverage.
 
 ## Knowledge graph

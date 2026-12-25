@@ -4,27 +4,27 @@
     "id": "F01",
     "feature": "Account and dietary profile",
     "start_seconds": 0,
-    "duration_seconds": 9.67
+    "duration_seconds": 12.0
   },
   {
     "part": 1,
     "id": "F02",
     "feature": "Catalogue and menus",
-    "start_seconds": 9.67,
-    "duration_seconds": 7.27
+    "start_seconds": 12.0,
+    "duration_seconds": 7.55
   },
   {
     "part": 1,
     "id": "F03",
     "feature": "Conversation and cart edits",
-    "start_seconds": 16.94,
-    "duration_seconds": 10.59
+    "start_seconds": 19.55,
+    "duration_seconds": 9.31
   },
   {
     "part": 1,
     "id": "F04",
     "feature": "Checkout and live orders",
-    "start_seconds": 27.53,
-    "duration_seconds": 9.83
+    "start_seconds": 28.86,
+    "duration_seconds": 10.07
   }
 ]

@@ -1,5 +1,7 @@
 # Twiggy Genie remediation report
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 21 December 2026 · Audited `d3425cacb04039ca971b8c9f310b7c24e95af5f1` · Candidate `d9c37576895cef1149b49356e58860813033a146`
 
 The three critical findings reproduced against the audited code with disposable databases and synthetic users. Each now has a blocking backend assertion and a fresh comparison. Orders here are simulated. [Test IDs and results](SAFETY_REGRESSION_REPORT.md) · [Exact changed paths](CHANGELOG_REMEDIATION.md) · [Release gates and commands](RELEASE_CANDIDATE_REPORT.md).

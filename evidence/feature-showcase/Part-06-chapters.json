@@ -4,27 +4,27 @@
     "id": "F21",
     "feature": "Restaurant operations",
     "start_seconds": 0,
-    "duration_seconds": 7.23
+    "duration_seconds": 7.39
   },
   {
     "part": 6,
     "id": "F22",
     "feature": "Commerce simulator",
-    "start_seconds": 7.23,
-    "duration_seconds": 11.92
+    "start_seconds": 7.39,
+    "duration_seconds": 15.31
   },
   {
     "part": 6,
     "id": "F23",
     "feature": "Digital twin",
-    "start_seconds": 19.15,
-    "duration_seconds": 15.04
+    "start_seconds": 22.7,
+    "duration_seconds": 24.31
   },
   {
     "part": 6,
     "id": "F24",
     "feature": "Model and prompt experiments",
-    "start_seconds": 34.19,
-    "duration_seconds": 7.71
+    "start_seconds": 47.01,
+    "duration_seconds": 8.35
   }
 ]

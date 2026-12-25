@@ -1,5 +1,7 @@
 # Submission artifact checks
 
+> Historical checkpoint. For the current integration branch, requirement totals and exact-candidate evidence, see [product status](STATUS.md).
+
 22 December 2026. **No project credentials detected in the inspected submission material.** The release candidate is Linux AMD64 implementation `ab932755edf9d8ebfd29964af5158377156e0537`. Match its [archive checksum](evidence/skydive-ab93275/evidence/twiggy-genie-rc-ab93275-amd64.tar.sha256) and [independent approval](evidence/skydive-ab93275/INDEPENDENT_RELEASE_VERIFICATION.md) when selecting the delivery files.
 
 | Surface | Inspection and result |

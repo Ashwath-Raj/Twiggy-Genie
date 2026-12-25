@@ -79,6 +79,13 @@ let index: ReturnType<typeof fit> | undefined
 export function dishTerm(text: string, approximate = false) {
   index ??= fit()
   const translated = translate(text)
-  return index(text, approximate) ?? index(translated, approximate) ??
-    (translated !== text.toLowerCase().trim() && /\b(dosa|idli|biryani|paneer|rice|fish|prawn|noodles|egg|thali|khichdi|paratha)\b/.exec(translated)?.[0] || undefined)
+  return (
+    index(text, approximate) ??
+    index(translated, approximate) ??
+    ((translated !== text.toLowerCase().trim() &&
+      /\b(dosa|idli|biryani|paneer|rice|fish|prawn|noodles|egg|thali|khichdi|paratha)\b/.exec(
+        translated,
+      )?.[0]) ||
+      undefined)
+  )
 }

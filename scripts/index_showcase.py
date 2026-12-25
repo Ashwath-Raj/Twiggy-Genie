@@ -20,6 +20,7 @@ PARTS = [
     "Restaurant operations, simulator and model experiments",
     "Reorder, Hinglish, activity history and mobile",
     "Restaurant hours and retry-safe cart writes",
+    "Encrypted backup and restore",
 ]
 
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
@@ -51,11 +52,6 @@ def index(path):
         seconds, chapters = inspect(video)
         assert 0 < seconds < 180 and chapters == len(scenes), (video.name, seconds, chapters)
         subprocess.run([FFMPEG, "-v", "error", "-xerror", "-i", str(video), "-f", "null", "-"], check=True)
-        if part == 5:
-            volume = subprocess.run([FFMPEG, "-hide_banner", "-i", str(video), "-vn", "-af", "volumedetect", "-f", "null", "-"],
-                                    capture_output=True, text=True, check=True)
-            peak = re.search(r"max_volume:\s+(-?[\d.]+) dB", volume.stderr)
-            assert peak and float(peak.group(1)) > -30, "Expected audible checkout preview"
         if len(recorded) < 2:
             span = recorded[0]["id"]
         else:
@@ -70,13 +66,13 @@ def index(path):
     overview = [
         "# Twiggy Genie feature audit showcase",
         "",
-        f"Eight MP4 parts, 30 numbered chapters, {mmss(total)} total. Each part is shorter than three minutes "
+        f"{len(manifests)} MP4 parts, {sum(len(item['chapters']) for item in manifests)} numbered chapters, {mmss(total)} total. Each part is shorter than three minutes "
         "and contains both on-screen titles and seekable chapter metadata.",
         "",
         "The videos show the local product using disposable accounts and simulated orders. "
-        "F18 contains a spoken checkout preview. F11 shows a separately sourced photo. See the "
-        "[photo attribution](https://github.com/Ashwath-Raj/Twiggy-Genie/blob/main/tests/fixtures/discovery/README.md) "
-        "and the [full feature audit](https://github.com/Ashwath-Raj/Twiggy-Genie/blob/main/FEATURE_COVERAGE.md).",
+        "The voice chapters show capture, transcript review and the speech preview controls. The refreshed parts are silent. F11 shows a separately sourced photo. See the "
+        "[photo attribution](../../tests/fixtures/discovery/README.md) "
+        "and the [full feature audit](../../ASTRA_COMPLETION_REPORT.md).",
         "",
         "| Part | Chapters | Duration |",
         "| --- | --- | ---: |",

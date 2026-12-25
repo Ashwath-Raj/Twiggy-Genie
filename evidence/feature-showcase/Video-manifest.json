@@ -1,36 +1,36 @@
 [
   {
     "file": "Twiggy-Genie-Part-01.mp4",
-    "seconds": 37.39,
-    "sha256": "d77294f36580b642262bf6eb89429eb710bd308a315bb70a6291cb15b313d42b",
+    "seconds": 38.95,
+    "sha256": "5fecb0c7ad367d978f8ddf5aab7b7fe5b1926435cf2d8d75b0de4787c09e6050",
     "chapters": [
       {
         "part": 1,
         "id": "F01",
         "feature": "Account and dietary profile",
         "start_seconds": 0,
-        "duration_seconds": 9.67
+        "duration_seconds": 12.0
       },
       {
         "part": 1,
         "id": "F02",
         "feature": "Catalogue and menus",
-        "start_seconds": 9.67,
-        "duration_seconds": 7.27
+        "start_seconds": 12.0,
+        "duration_seconds": 7.55
       },
       {
         "part": 1,
         "id": "F03",
         "feature": "Conversation and cart edits",
-        "start_seconds": 16.94,
-        "duration_seconds": 10.59
+        "start_seconds": 19.55,
+        "duration_seconds": 9.31
       },
       {
         "part": 1,
         "id": "F04",
         "feature": "Checkout and live orders",
-        "start_seconds": 27.53,
-        "duration_seconds": 9.83
+        "start_seconds": 28.86,
+        "duration_seconds": 10.07
       }
     ]
   },
@@ -71,176 +71,176 @@
   },
   {
     "file": "Twiggy-Genie-Part-03.mp4",
-    "seconds": 40.92,
-    "sha256": "1458d641189bd4195ea5cf5591909fe928fbfe7b65244fbc2b324a85ad96c7f3",
+    "seconds": 46.39,
+    "sha256": "bbde2e6c7659da523a686a5524ffa1255e611db22987f5942c615b3190c08eac",
     "chapters": [
       {
         "part": 3,
         "id": "F09",
         "feature": "Hybrid retrieval and food graph",
         "start_seconds": 0,
-        "duration_seconds": 7.0
+        "duration_seconds": 7.07
       },
       {
         "part": 3,
         "id": "F10",
         "feature": "Multilingual menu screenshots",
-        "start_seconds": 7.0,
-        "duration_seconds": 8.27
+        "start_seconds": 7.07,
+        "duration_seconds": 11.67
       },
       {
         "part": 3,
         "id": "F11",
         "feature": "Food photo discovery",
-        "start_seconds": 15.27,
-        "duration_seconds": 10.88
+        "start_seconds": 18.74,
+        "duration_seconds": 12.88
       },
       {
         "part": 3,
         "id": "F12",
         "feature": "Context-aware recommendations",
-        "start_seconds": 26.15,
+        "start_seconds": 31.62,
         "duration_seconds": 14.75
       }
     ]
   },
   {
     "file": "Twiggy-Genie-Part-04.mp4",
-    "seconds": 51.82,
-    "sha256": "36a918142f10df33b64c32674bb68f98cfdef44a3a31e635ae73dced78d091b6",
+    "seconds": 49.47,
+    "sha256": "1c4722fd4e6f98de0c2c4fdb5e8410456684d56b75895a0a7c8cd5da293f5912",
     "chapters": [
       {
         "part": 4,
         "id": "F13",
         "feature": "Preference memory",
         "start_seconds": 0,
-        "duration_seconds": 14.11
+        "duration_seconds": 10.75
       },
       {
         "part": 4,
         "id": "F14",
         "feature": "Meal planning",
-        "start_seconds": 14.11,
-        "duration_seconds": 8.63
+        "start_seconds": 10.75,
+        "duration_seconds": 8.96
       },
       {
         "part": 4,
         "id": "F15",
         "feature": "Scheduled meal drafts",
-        "start_seconds": 22.74,
-        "duration_seconds": 11.27
+        "start_seconds": 19.71,
+        "duration_seconds": 11.55
       },
       {
         "part": 4,
         "id": "F16",
         "feature": "Shared group ordering",
-        "start_seconds": 34.01,
-        "duration_seconds": 17.79
+        "start_seconds": 31.26,
+        "duration_seconds": 18.19
       }
     ]
   },
   {
     "file": "Twiggy-Genie-Part-05.mp4",
-    "seconds": 75.03999999999999,
-    "sha256": "1d09e47e5dd3334ec913c4b61b8f9ad646972e5bb70973c1eb03c66d53b317f7",
+    "seconds": 76.34,
+    "sha256": "e2328844d9514c59b75230d8e6b0ea64240342c233d2606798292598ef449847",
     "chapters": [
       {
         "part": 5,
         "id": "F17",
         "feature": "Spending insights",
         "start_seconds": 0,
-        "duration_seconds": 7.92
+        "duration_seconds": 8.71
       },
       {
         "part": 5,
         "id": "F18",
         "feature": "Voice interaction",
-        "start_seconds": 7.92,
-        "duration_seconds": 33.51
+        "start_seconds": 8.71,
+        "duration_seconds": 30.19
       },
       {
         "part": 5,
         "id": "F19",
         "feature": "Genie Bench",
-        "start_seconds": 41.43,
-        "duration_seconds": 23.92
+        "start_seconds": 38.9,
+        "duration_seconds": 26.75
       },
       {
         "part": 5,
         "id": "F20",
         "feature": "Control Room",
-        "start_seconds": 65.35,
-        "duration_seconds": 9.67
+        "start_seconds": 65.65,
+        "duration_seconds": 10.67
       }
     ]
   },
   {
     "file": "Twiggy-Genie-Part-06.mp4",
-    "seconds": 41.92,
-    "sha256": "f04b8bb436b4d30a64422e5f0113f9a925d648abe4afe9dd35606642cfd01f14",
+    "seconds": 55.38,
+    "sha256": "0b3e99b67140d47cb5f45e0f7af0150d478e21e89f37c1895cc52d37ee0972a7",
     "chapters": [
       {
         "part": 6,
         "id": "F21",
         "feature": "Restaurant operations",
         "start_seconds": 0,
-        "duration_seconds": 7.23
+        "duration_seconds": 7.39
       },
       {
         "part": 6,
         "id": "F22",
         "feature": "Commerce simulator",
-        "start_seconds": 7.23,
-        "duration_seconds": 11.92
+        "start_seconds": 7.39,
+        "duration_seconds": 15.31
       },
       {
         "part": 6,
         "id": "F23",
         "feature": "Digital twin",
-        "start_seconds": 19.15,
-        "duration_seconds": 15.04
+        "start_seconds": 22.7,
+        "duration_seconds": 24.31
       },
       {
         "part": 6,
         "id": "F24",
         "feature": "Model and prompt experiments",
-        "start_seconds": 34.19,
-        "duration_seconds": 7.71
+        "start_seconds": 47.01,
+        "duration_seconds": 8.35
       }
     ]
   },
   {
     "file": "Twiggy-Genie-Part-07.mp4",
-    "seconds": 43.91,
-    "sha256": "04348538f2e6f40f430e496b868f491c8abcb8c2e73b3569b2a9c5b4a8e67cee",
+    "seconds": 50.35,
+    "sha256": "b647f180517efe319f4a7b8fcfb618869982654943279acabffd6d9116baffbf",
     "chapters": [
       {
         "part": 7,
         "id": "F25",
         "feature": "Order events and reordering",
         "start_seconds": 0,
-        "duration_seconds": 12.0
+        "duration_seconds": 15.23
       },
       {
         "part": 7,
         "id": "F26",
         "feature": "Hindi and Hinglish speech",
-        "start_seconds": 12.0,
-        "duration_seconds": 16.15
+        "start_seconds": 15.23,
+        "duration_seconds": 18.92
       },
       {
         "part": 7,
         "id": "F27",
         "feature": "Meal activity history",
-        "start_seconds": 28.15,
-        "duration_seconds": 8.15
+        "start_seconds": 34.15,
+        "duration_seconds": 8.39
       },
       {
         "part": 7,
         "id": "F28",
         "feature": "Mobile ordering",
-        "start_seconds": 36.3,
-        "duration_seconds": 7.59
+        "start_seconds": 42.54,
+        "duration_seconds": 7.79
       }
     ]
   },
@@ -262,6 +262,20 @@
         "feature": "Retry-safe cart update",
         "start_seconds": 11.23,
         "duration_seconds": 13.11
+      }
+    ]
+  },
+  {
+    "file": "Twiggy-Genie-Part-09.mp4",
+    "seconds": 13.17,
+    "sha256": "28a0c4bb0e89df50e8856d6fcae8679ab9b3ec0f5f726d71b43fe2a5bec5f949",
+    "chapters": [
+      {
+        "part": 9,
+        "id": "F31",
+        "feature": "Encrypted backup and restore",
+        "start_seconds": 0,
+        "duration_seconds": 13.15
       }
     ]
   }

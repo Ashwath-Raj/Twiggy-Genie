@@ -16,10 +16,21 @@ after(() => {
   server.close()
 })
 const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/'
-async function call(token: string, path: string, method = 'GET', body?: unknown, expected = 200) {
+async function call(
+  token: string,
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  expected = 200,
+  key?: string,
+) {
   const r = await fetch(url + path, {
     method,
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json',
+      ...(key && { 'Idempotency-Key': key }),
+    },
     body: JSON.stringify(body),
   })
   const result = await r.json()
@@ -129,4 +140,47 @@ test('scoped operator, persistent overrides and finite stock across independent 
   assert.equal((await call(other, 'dishes/' + created)).is_open, false)
   await call(other, 'orders/preview', 'POST', {}, 409)
   assert.ok(board.audit.some((e: { action: string }) => e.action === 'order advanced'))
+})
+
+test('keyed memory and chat edits retain newer state after retries', async () => {
+  const token = await guest(),
+    outsider = await guest()
+  const value = { kind: 'spice', value: '1' }
+  const save = () => call(token, 'memory', 'POST', value, 201, 'save-preference-1')
+  await Promise.all([save(), save()])
+  await call(token, 'memory', 'POST', { ...value, value: '2' }, 409, 'save-preference-1')
+  const memory = await call(token, 'memory')
+  assert.equal(memory.facts.length, 1)
+  assert.equal(memory.history.length, 1)
+  const path = 'memory/' + memory.facts[0].key
+  await call(token, path, 'PUT', { value: '2' }, 200, 'edit-preference-1')
+  await call(token, path, 'PUT', { value: '2' }, 200, 'edit-preference-1')
+  await call(token, path, 'PUT', { value: '3' }, 409, 'edit-preference-1')
+  const amended = 'memory/' + (await call(token, 'memory')).facts[0].key
+  await call(outsider, amended, 'DELETE', undefined, 404, 'delete-preference-1')
+  await call(token, amended, 'DELETE', undefined, 200, 'delete-preference-1')
+  await call(token, amended, 'DELETE', undefined, 200, 'delete-preference-1')
+  await save()
+  assert.deepEqual((await call(token, 'memory')).facts, [])
+
+  const { rememberEpisode } = await import('../server/episodes.ts')
+  rememberEpisode(id(token), 'plan created', 'test-fixture', 'One lunch')
+  const episode = (await call(token, 'memory')).episodes[0].id
+  const activity = 'memory/episodes/' + episode
+  await call(token, activity, 'DELETE', undefined, 200, 'delete-episode-1')
+  await call(token, activity, 'DELETE', undefined, 200, 'delete-episode-1')
+  assert.deepEqual((await call(token, 'memory')).episodes, [])
+
+  await call(token, 'memory', 'DELETE', undefined, 200, 'clear-preferences-1')
+  await call(token, 'memory', 'POST', { ...value, value: '4' }, 201)
+  await call(token, 'memory', 'DELETE', undefined, 200, 'clear-preferences-1')
+  assert.equal((await call(token, 'memory')).spice, 4)
+
+  const { say } = await import('../bench/evaluate.ts')
+  const base = new URL(url).origin
+  await say(base, token, 'Find a dosa')
+  await call(token, 'chat', 'DELETE', undefined, 200, 'clear-chat-1')
+  await say(base, token, 'Find idli')
+  await call(token, 'chat', 'DELETE', undefined, 200, 'clear-chat-1')
+  assert.equal((await call(token, 'chat')).length, 1)
 })

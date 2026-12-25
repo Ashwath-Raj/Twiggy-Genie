@@ -1,0 +1,218 @@
+[
+  {
+    "id": "cold-01",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 400,
+    "input": "I want soft steamed rice cakes with a savoury lentil stew for breakfast.",
+    "expectedFamilies": ["Idli Sambar"]
+  },
+  {
+    "id": "cold-02",
+    "city": "Bengaluru",
+    "diet": "nonveg",
+    "allergens": [],
+    "budget": 350,
+    "input": "Suggest a flatbread wrapped around chicken that I can eat on the move.",
+    "expectedFamilies": ["Chicken Kathi Roll"]
+  },
+  {
+    "id": "cold-03",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 375,
+    "input": "I feel like a creamy slow-cooked black lentil dish for dinner.",
+    "expectedFamilies": ["Dal Makhani"]
+  },
+  {
+    "id": "cold-04",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 400,
+    "input": "I would like a crisp thin South Indian crepe with a savoury potato filling.",
+    "expectedFamilies": ["Masala Dosa", "Mysore Masala Dosa"]
+  },
+  {
+    "id": "cold-05",
+    "city": "Bengaluru",
+    "diet": "nonveg",
+    "allergens": [],
+    "budget": 350,
+    "input": "I want a dense, fudgy baked chocolate square for dessert.",
+    "expectedFamilies": ["Chocolate Brownie"]
+  },
+  {
+    "id": "diet-01",
+    "city": "Bengaluru",
+    "diet": "jain",
+    "allergens": [],
+    "budget": 350,
+    "input": "Suggest a Jain South Indian breakfast with either steamed rice cakes or a fried lentil fritter.",
+    "expectedFamilies": ["Idli Sambar", "Medu Vada"]
+  },
+  {
+    "id": "diet-02",
+    "city": "Bengaluru",
+    "diet": "eggetarian",
+    "allergens": [],
+    "budget": 350,
+    "input": "I eat eggs and avoid meat. Suggest an Indo-Chinese rice dish with eggs.",
+    "expectedFamilies": ["Egg Fried Rice"]
+  },
+  {
+    "id": "diet-03",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": ["dairy"],
+    "budget": 360,
+    "input": "Suggest vegetarian South Indian rice grains or steamed rice cakes without listed dairy.",
+    "expectedFamilies": ["Idli Sambar", "Lemon Rice"]
+  },
+  {
+    "id": "diet-04",
+    "city": "Bengaluru",
+    "diet": "nonveg",
+    "allergens": ["peanut"],
+    "budget": 350,
+    "input": "Suggest a handheld chicken lunch without listed peanuts.",
+    "expectedFamilies": ["Chicken Kathi Roll"]
+  },
+  {
+    "id": "diet-05",
+    "city": "Bengaluru",
+    "diet": "jain",
+    "allergens": ["dairy", "gluten"],
+    "budget": 295,
+    "input": "Suggest a Jain dish of mildly seasoned rice grains without listed dairy or gluten.",
+    "expectedFamilies": ["Jeera Rice", "Lemon Rice"]
+  },
+  {
+    "id": "budget-01",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 110,
+    "input": "I have ₹110 for a tangy, crunchy vegetarian chaat snack.",
+    "expectedFamilies": ["Bhel Puri", "Pani Puri"]
+  },
+  {
+    "id": "budget-02",
+    "city": "Bengaluru",
+    "diet": "nonveg",
+    "allergens": [],
+    "budget": 200,
+    "input": "Choose a North Indian meat curry that costs at most ₹200.",
+    "expectedFamilies": ["Butter Chicken", "Rogan Josh"]
+  },
+  {
+    "id": "budget-03",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 194,
+    "input": "A vegetarian North Indian cottage-cheese curry for less than ₹195, please.",
+    "expectedFamilies": ["Kadai Paneer", "Paneer Butter Masala"]
+  },
+  {
+    "id": "budget-04",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 115,
+    "input": "A sweet under ₹116, either fruit in a milk-based pudding or a syrup-soaked dumpling.",
+    "expectedFamilies": ["Fruit Custard", "Gulab Jamun"]
+  },
+  {
+    "id": "cuisine-01",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 400,
+    "input": "I am craving a North Indian flatbread stuffed with potato for brunch.",
+    "expectedFamilies": ["Aloo Paratha"]
+  },
+  {
+    "id": "cuisine-02",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 350,
+    "input": "Suggest vegetarian Indo-Chinese stir-fried noodles with vegetables.",
+    "expectedFamilies": ["Veg Hakka Noodles"]
+  },
+  {
+    "id": "cuisine-03",
+    "city": "Bengaluru",
+    "diet": "nonveg",
+    "allergens": [],
+    "budget": 400,
+    "input": "I want a very spicy, peppery South Indian chicken curry.",
+    "expectedFamilies": ["Chettinad Chicken"]
+  },
+  {
+    "id": "cuisine-04",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 400,
+    "input": "I want a vegetarian Indo-Chinese starter with either paneer or fried vegetable balls.",
+    "expectedFamilies": ["Chilli Paneer", "Veg Manchurian"]
+  },
+  {
+    "id": "cuisine-05",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 350,
+    "input": "Suggest a western Indian street-food snack with bread and either potato or a thick vegetable mash.",
+    "expectedFamilies": ["Dabeli", "Pav Bhaji", "Vada Pav"]
+  },
+  {
+    "id": "context-01",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 350,
+    "input": "It is a rainy evening. Suggest a warm, mildly spiced, creamy vegetarian supper.",
+    "expectedFamilies": ["Dal Makhani", "Paneer Butter Masala"]
+  },
+  {
+    "id": "context-02",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 200,
+    "input": "It is a hot afternoon. Suggest a chilled milk-based sweet.",
+    "expectedFamilies": ["Fruit Custard", "Rasmalai"]
+  },
+  {
+    "id": "context-03",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 350,
+    "input": "For sharing at tea time, suggest a crisp South Indian lentil fritter or a tangy chaat.",
+    "expectedFamilies": ["Bhel Puri", "Medu Vada", "Pani Puri"]
+  },
+  {
+    "id": "context-04",
+    "city": "Bengaluru",
+    "diet": "veg",
+    "allergens": [],
+    "budget": 330,
+    "input": "For a quiet weekday breakfast, suggest a mild and soft savoury South Indian dish.",
+    "expectedFamilies": ["Idli Sambar", "Rava Upma"]
+  },
+  {
+    "id": "context-05",
+    "city": "Bengaluru",
+    "diet": "nonveg",
+    "allergens": [],
+    "budget": 380,
+    "input": "For a festive dinner, suggest a rich North Indian chicken or lamb gravy dish.",
+    "expectedFamilies": ["Butter Chicken", "Rogan Josh"]
+  }
+]

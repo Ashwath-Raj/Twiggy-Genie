@@ -1,5 +1,7 @@
+import { type MenuLine, type MenuPage } from './menu-layout.ts'
+import sharp from 'sharp'
 import { resolve } from 'node:path'
-import { createWorker, OEM, PSM } from 'tesseract.js'
+import { createWorker, OEM, PSM, type Line } from 'tesseract.js'
 import { z } from 'zod'
 import { normalizeTerms, translate } from './retrieval-ontology.ts'
 
@@ -44,21 +46,86 @@ export function matchMenu(text: string, families: string[]) {
   return [...matched].map(([family, line]) => ({ family, line }))
 }
 
-export async function readMenu(image: Buffer, language: MenuLanguage) {
-  const worker = await createWorker(language === 'auto' ? languages : [language], OEM.LSTM_ONLY, {
+function OCRLines(line: Line, block: number, width: number): MenuLine[] {
+  const words = line.words.filter((word) => word.text.trim()).sort((a, b) => a.bbox.x0 - b.bbox.x0)
+  if (!words.length)
+    return [
+      { text: line.text.trim(), confidence: Math.round(line.confidence), bounds: line.bbox, block },
+    ]
+  const sizes = words
+    .map((word) => (word.bbox.x1 - word.bbox.x0) / Math.max(1, word.text.length))
+    .sort((a, b) => a - b)
+  const space = Math.max(width * 0.07, sizes[Math.floor(sizes.length / 2)] * 5)
+  const runs = [[words[0]]]
+  for (let i = 1; i < words.length; i++) {
+    if (words[i].bbox.x0 - words[i - 1].bbox.x1 >= space) runs.push([])
+    runs.at(-1)!.push(words[i])
+  }
+  return runs.map((run) => {
+    const priceStart = run.findLastIndex((word) => /\p{Nd}/u.test(word.text))
+    const pricePrefix =
+      priceStart > 0 && /^(?:₹|[a-z]{2,3}|\$|€|£)\.?$/iu.test(run[priceStart - 1].text)
+    const boundary =
+      pricePrefix && /^(?:₹|Rs\.?|INR|USD|EUR|GBP|\$|€|£)$/iu.test(run[priceStart - 1].text)
+        ? priceStart - 1
+        : priceStart
+    const score = (list: Line['words']) =>
+      Math.round(Math.min(...list.map((word) => word.confidence)))
+    return {
+      text: run
+        .map((word) => word.text)
+        .join(' ')
+        .slice(0, 300),
+      confidence: score(run),
+      nameConfidence: boundary > 0 ? score(run.slice(0, boundary)) : undefined,
+      priceConfidence: boundary > 0 ? score(run.slice(boundary)) : undefined,
+      bounds: {
+        x0: run[0].bbox.x0,
+        x1: run.at(-1)!.bbox.x1,
+        y0: Math.min(...run.map((word) => word.bbox.y0)),
+        y1: Math.max(...run.map((word) => word.bbox.y1)),
+      },
+      block,
+    }
+  })
+}
+export async function readMenuPages(images: Buffer[], language: MenuLanguage) {
+  const recognitionLanguages =
+    language === 'auto' ? languages : language === 'eng' ? ['eng'] : [language, 'eng']
+  const worker = await createWorker(recognitionLanguages, OEM.LSTM_ONLY, {
     langPath,
     gzip: false,
     cacheMethod: 'none',
   })
   try {
-    await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT })
-    const { data } = await worker.recognize(image)
-    const text = data.text.slice(0, 3000)
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO })
+    const pages: MenuPage[] = []
+    for (const [index, image] of images.entries()) {
+      const { width, height } = await sharp(image).metadata()
+      const { data } = await worker.recognize(image, {}, { blocks: true, text: true })
+      pages.push({
+        page: index + 1,
+        width,
+        height,
+        text: data.text.slice(0, 6000),
+        confidence: Math.round(data.confidence),
+        lines: (data.blocks ?? [])
+          .flatMap((block, i) =>
+            block.paragraphs.flatMap((paragraph) =>
+              paragraph.lines.flatMap((line) => OCRLines(line, i, width)),
+            ),
+          )
+          .filter((line) => line.text)
+          .slice(0, 240),
+      })
+    }
+    const text = pages.map((page) => page.text).join('\n\n')
     return {
       text,
       language,
+      pages,
       scripts: recognizedScripts(text),
-      confidence: Math.round(data.confidence),
+      confidence: Math.round(pages.reduce((sum, page) => sum + page.confidence, 0) / pages.length),
     }
   } finally {
     await worker.terminate()

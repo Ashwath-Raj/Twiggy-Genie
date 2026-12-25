@@ -34,3 +34,10 @@ def bench(d):
     with d.page.expect_download() as item:
         d.button("Export evaluation run").click()
     assert item.value.suggested_filename.endswith(".json")
+
+    panel.get_by_text("Configure evaluation suite",exact=True).click()
+    panel.get_by_text("Choose fixtures (0 selected)",exact=True).click()
+    panel.get_by_role("checkbox").first.check()
+    panel.get_by_role("button",name="Run evaluation suite").click()
+    expect(panel.get_by_text("Offline safety suite",exact=False).first).to_be_visible(timeout=50000)
+    d.step("Run an operator-selected fixture suite", "The worker saves the original fixtures and local configuration.")
