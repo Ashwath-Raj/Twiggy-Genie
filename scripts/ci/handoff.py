@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import subprocess
 import sys
@@ -29,14 +30,23 @@ for phase in ('seed', 'restart', 'replacement', 'restore'):
     assert 'verified phase ' + phase in (folder / 'release-smoke.log').read_text()
 assert 'PASS all 21 tools and persisted receipt isolation' in (folder / 'inspector.log').read_text()
 
-def permalink(text):
-    return re.sub(r'\]\((?!https?://|#)([^)]+)\)', lambda match: '](' + source + match[1] + ')', text)
+def permalink(text, base_dir=''):
+    def resolve(match):
+        target = match[1]
+        if '#' in target:
+            path_part, anchor = target.split('#', 1)
+            anchor = '#' + anchor
+        else:
+            path_part, anchor = target, ''
+        normalized = posixpath.normpath(posixpath.join(base_dir, path_part)) if base_dir else path_part
+        return '](' + source + normalized + anchor + ')'
+    return re.sub(r'\]\((?!https?://|#)([^)]+)\)', resolve, text)
 
 table = subprocess.check_output([sys.executable, 'scripts/check_specification.py'], text=True)
-ledger = Path('SPECIFICATION_LEDGER.md').read_text()
+ledger = Path('docs/quality/SPECIFICATION_LEDGER.md').read_text()
 header = f'**Evidence revision** `{revision}` · [Exact workflow]({run_url})\n\n'
-(folder / 'EXACT_SPECIFICATION_LEDGER.md').write_text(header + permalink(ledger))
-guide = permalink(Path('ANTIGRAVITY_HANDOFF.md').read_text())
+(folder / 'EXACT_SPECIFICATION_LEDGER.md').write_text(header + permalink(ledger, 'docs/quality'))
+guide = permalink(Path('docs/quality/ENGINEERING_HANDOFF.md').read_text(), 'docs/quality')
 report = f"""# Exact-candidate qualification
 
 {header}**Full-product acceptance remains incomplete.** The classification table comes from the tracked source ledger. Package checks establish the measured workflows below. The ledger records the acceptance scope of each individual requirement.
@@ -55,7 +65,7 @@ report = f"""# Exact-candidate qualification
 ## Requirement counts
 
 {table}
-[Exact specification ledger](EXACT_SPECIFICATION_LEDGER.md) · [Repository status]({source}STATUS.md) · [Final workflow conclusion]({run_url})
+[Exact specification ledger](EXACT_SPECIFICATION_LEDGER.md) · [Repository status]({source}docs/quality/STATUS.md) · [Final workflow conclusion]({run_url})
 
 """
 (folder / 'ANTIGRAVITY_EXACT_HANDOFF.md').write_text(report + guide)

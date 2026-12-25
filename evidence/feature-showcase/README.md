@@ -2,7 +2,7 @@
 
 9 MP4 parts, 31 numbered chapters, 6:45 total. Each part is shorter than three minutes and contains both on-screen titles and seekable chapter metadata.
 
-The videos show the local product using disposable accounts and simulated orders. The voice chapters show capture, transcript review and the speech preview controls. The refreshed parts are silent. F11 shows a separately sourced photo. See the [photo attribution](../../tests/fixtures/discovery/README.md) and the [full feature audit](../../ASTRA_COMPLETION_REPORT.md).
+The videos show the local product using disposable accounts and simulated orders. The voice chapters show capture, transcript review and the speech preview controls. The refreshed parts are silent. F11 shows a separately sourced photo. See the [photo attribution](../../tests/fixtures/discovery/README.md) and the [full feature audit](../../docs/archive/audits/ASTRA_COMPLETION_REPORT.md).
 
 | Part | Chapters | Duration |
 | --- | --- | ---: |
