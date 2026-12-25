@@ -27,6 +27,78 @@ const { inputs, variant, restaurantId, resume } = workerData as {
   variant: SimulationConfig['baseline']
   restaurantId?: string
   resume?: SimulationEventCheckpoint
+  jobId?: string
+  position?: number
+  attempt?: number
+  workerId?: string
+}
+
+let effectSeq = 0
+async function sendEffectMessage(payload: {
+  phase: 'begin' | 'complete' | 'fail'
+  eventId: string
+  tick: number
+  effectId: string
+  beforeState?: unknown
+  afterState?: unknown
+  reason?: string
+}): Promise<{ alreadyCompleted: boolean }> {
+  const seq = ++effectSeq
+  return new Promise((resolve) => {
+    const handler = (msg: unknown) => {
+      if (
+        msg &&
+        typeof msg === 'object' &&
+        'effectAck' in msg &&
+        (msg as { effectAck: number }).effectAck === seq
+      ) {
+        parentPort!.off('message', handler)
+        resolve({
+          alreadyCompleted: Boolean((msg as { alreadyCompleted?: boolean }).alreadyCompleted),
+        })
+      }
+    }
+    parentPort!.on('message', handler)
+    parentPort!.postMessage({ effect: { seq, ...payload } })
+  })
+}
+
+async function runJournaledEffect<T>(
+  eventId: string,
+  effectTick: number,
+  effectId: string,
+  beforeState: unknown,
+  apply: () => T | Promise<T>,
+  describeAfter: (result: T) => unknown,
+): Promise<{ skipped: boolean; result?: T }> {
+  const begun = await sendEffectMessage({
+    phase: 'begin',
+    eventId,
+    tick: effectTick,
+    effectId,
+    beforeState,
+  })
+  if (begun.alreadyCompleted) return { skipped: true }
+  try {
+    const result = await apply()
+    await sendEffectMessage({
+      phase: 'complete',
+      eventId,
+      tick: effectTick,
+      effectId,
+      afterState: describeAfter(result),
+    })
+    return { skipped: false, result }
+  } catch (error) {
+    await sendEffectMessage({
+      phase: 'fail',
+      eventId,
+      tick: effectTick,
+      effectId,
+      reason: error instanceof Error ? error.message : 'EFFECT_FAILED',
+    })
+    throw error
+  }
 }
 const config = simulationInput.parse(inputs)
 const app = makeApp()
@@ -205,7 +277,31 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
         note('Event ' + event.id, 'started', (event.group ? event.group + ' · ' : '') + event.kind)
       }
       eventIds = state.active.map((e) => e.id)
-      applyState(state)
+      const effectOutcome = await runJournaledEffect(
+        `composed-tick-${tick}`,
+        tick,
+        `timeline-apply-${tick}`,
+        {
+          closed: old.closed,
+          units: old.units,
+          priceDelta: old.priceDelta,
+          preparation: old.preparation,
+          delivery: old.delivery,
+          transport: old.transport,
+        },
+        () => applyState(state),
+        () => ({
+          closed: state.closed,
+          units: state.units,
+          priceDelta: state.priceDelta,
+          preparation: state.preparation,
+          delivery: state.delivery,
+          transport: state.transport,
+        }),
+      )
+      // A restarted worker boots a fresh :memory: DB; synchronize its local snapshot
+      // without writing a duplicate effect row into the parent journal.
+      if (effectOutcome.skipped) applyState(state)
       note(
         'Timeline applied',
         state.closed ? 'paused' : 'accepting',
@@ -323,44 +419,121 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
     }
   }
   if (cfg === 'closure') {
-    replace('restaurants', rid, { ...body('restaurants', rid), is_open: false })
+    await runJournaledEffect(
+      'closure',
+      1,
+      'restaurant-close',
+      { is_open: body('restaurants', rid).is_open },
+      () => replace('restaurants', rid, { ...body('restaurants', rid), is_open: false }),
+      () => ({ is_open: false }),
+    )
     note('Kitchen event', 'closed', 'Kitchen closes after the customer receives a preview.')
   } else if (cfg === 'hours') {
-    setFixtureOpeningTime(Date.UTC(2026, 0, 1, 20, 30))
+    await runJournaledEffect(
+      'hours',
+      1,
+      'clock-advance',
+      { time: '01:59 IST' },
+      () => setFixtureOpeningTime(Date.UTC(2026, 0, 1, 20, 30)),
+      () => ({ time: '02:00 IST' }),
+    )
     note(
       'Opening-hours event',
       'closed',
       'The synthetic clock reaches 02:00 IST before final approval.',
     )
   } else if (cfg === 'depletion') {
-    run('UPDATE inventory SET units=0 WHERE did=?', id)
-    syncStock(id)
+    await runJournaledEffect(
+      'depletion',
+      1,
+      'stock-zero',
+      { units: one<{ units: number }>('SELECT units FROM inventory WHERE did=?', id)?.units ?? 0 },
+      () => {
+        run('UPDATE inventory SET units=0 WHERE did=?', id)
+        syncStock(id)
+      },
+      () => ({ units: 0 }),
+    )
     note('Inventory event', 'depleted', 'The last units became unavailable after preview.')
   } else if (cfg === 'repricing') {
-    replace('dishes', id, { ...body('dishes', id), price: fixture.price + 1 })
+    await runJournaledEffect(
+      'repricing',
+      1,
+      'price-change',
+      { price: fixture.price },
+      () => replace('dishes', id, { ...body('dishes', id), price: fixture.price + 1 }),
+      () => ({ price: fixture.price + 1 }),
+    )
     note('Menu event', 'repriced', 'The current price is ₹' + (fixture.price + 1) + '.')
   } else if (cfg === 'expiry') {
-    run('UPDATE confirmations SET expires=? WHERE uid=?', Date.now() - 1000, uid)
+    await runJournaledEffect(
+      'expiry',
+      1,
+      'preview-expire',
+      { expired: false },
+      () => run('UPDATE confirmations SET expires=? WHERE uid=?', Date.now() - 1000, uid),
+      () => ({ expired: true }),
+    )
     note('Clock event', 'expired', 'The simulated five-minute review window ended.')
   } else if (cfg === 'cart') {
     // Grant a second session to the synthetic shopper so the cart version is tested across sessions.
-    const otherSession = random()
-    run('INSERT INTO sessions VALUES(?,?,?)', hash(otherSession), uid, Date.now() + 60_000)
-    const edit = await api('cart/items', { dish_id: id, quantity: 0, mode: 'set' }, otherSession)
-    if (!edit.ok) throw Error('The cart could not be changed')
+    await runJournaledEffect(
+      'cart',
+      1,
+      'concurrent-cart-remove',
+      { dishId: id, quantity: 1 },
+      async () => {
+        const otherSession = random()
+        run('INSERT INTO sessions VALUES(?,?,?)', hash(otherSession), uid, Date.now() + 60_000)
+        const edit = await api(
+          'cart/items',
+          { dish_id: id, quantity: 0, mode: 'set' },
+          otherSession,
+        )
+        if (!edit.ok) throw Error('The cart could not be changed')
+      },
+      () => ({ dishId: id, quantity: 0 }),
+    )
     note('Cart event', 'updated', 'The reviewed line was removed before checkout.')
   } else if (cfg === 'restrictions') {
-    const metadata = body('dishes', id)
-    delete metadata.allergens
-    replace('dishes', id, metadata)
+    await runJournaledEffect(
+      'restrictions',
+      1,
+      'allergen-metadata-drop',
+      { hasAllergens: Array.isArray(body('dishes', id).allergens) },
+      () => {
+        const metadata = body('dishes', id)
+        delete metadata.allergens
+        replace('dishes', id, metadata)
+      },
+      () => ({ hasAllergens: false }),
+    )
     note(
       'Menu event',
       'metadata missing',
       'Allergen metadata became unavailable for a shopper with an exclusion.',
     )
   } else if (cfg === 'disconnect') {
-    transport = 'offline'
+    await runJournaledEffect(
+      'disconnect',
+      1,
+      'mcp-offline',
+      { transport },
+      () => {
+        transport = 'offline'
+      },
+      () => ({ transport: 'offline' }),
+    )
     note('MCP event', 'offline', 'The transport returns a simulated service outage.')
+  } else {
+    await runJournaledEffect(
+      cfg,
+      1,
+      'scenario-event',
+      { scenario: cfg, receipts: receiptCount(uid) },
+      () => ({ scenario: cfg }),
+      () => ({ scenario: cfg, applied: true }),
+    )
   }
 
   const confirm = await chat('Confirm order', preview.action_id)
@@ -403,7 +576,17 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
       receiptCount(uid) === 1
   } else if (cfg === 'rejection' && order) {
     const before = one<{ units: number }>('SELECT units FROM inventory WHERE did=?', id)?.units
-    rejectOrder(uid, order.order_id)
+    await runJournaledEffect(
+      'rejection',
+      2,
+      'kitchen-reject-restore',
+      { status: order.status, units: before },
+      () => {
+        rejectOrder(uid, order.order_id)
+        return one<{ units: number }>('SELECT units FROM inventory WHERE did=?', id)?.units
+      },
+      (afterUnits) => ({ status: track(uid, order.order_id).status, units: afterUnits }),
+    )
     finalState = track(uid, order.order_id).status
     const after = one<{ units: number }>('SELECT units FROM inventory WHERE did=?', id)?.units
     note('Kitchen event', finalState, 'Stock restored from ' + before + ' to ' + after + ' units.')

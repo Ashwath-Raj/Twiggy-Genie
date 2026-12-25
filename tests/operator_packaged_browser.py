@@ -91,6 +91,19 @@ with sync_playwright() as pw:
     replay = replayed.value.json()
     assert replay["context"]["fixtures"] == original["context"]["fixtures"]
     assert replay["context"]["replayOf"] == original["id"]
+    inspector = page.locator("[data-testid='bench-evidence-inspector']")
+    expect(inspector).to_be_visible(timeout=20000)
+    expect(inspector.get_by_text("Original vs Replay:", exact=False)).to_be_visible()
+    for heading in (
+        "Retrieval & Ranking",
+        "Agent Plan & State Transitions",
+        "MCP Calls & Outcomes",
+        "Policy Decisions",
+        "Cart Mutations & Transactions",
+    ):
+        expect(inspector.get_by_role("heading", name=heading)).to_be_visible()
+    assert token not in inspector.inner_text()
+    print("PASS Bench evidence inspector displays all five evidence categories and replay comparison")
     close = page.get_by_role("button", name="Close", exact=True)
     close.click()
 

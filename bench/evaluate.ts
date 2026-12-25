@@ -6,6 +6,7 @@ import type { Order } from '../server/commerce.ts'
 import type { TurnEvidence } from '../server/bench-evidence.ts'
 import { extraction, readRecovery } from './extraction.ts'
 import { recordBenchArchive } from './archive.ts'
+import { redactSecretsAndPII } from '../server/redaction.ts'
 import { samples } from '../server/seed.ts'
 import type { BenchFixture } from './authored.ts'
 import { one, run, tx, log, all } from '../server/db.ts'
@@ -189,6 +190,96 @@ async function scenario(base: string, sample: BenchFixture) {
     if (token) actions.delete(token)
   }
   const trace = replies.flatMap((r) => r.trace)
+  const candidates = replies
+    .flatMap((r) => r.dishes ?? [])
+    .slice(0, 25)
+    .map((dish, index) => ({
+      rank: index + 1,
+      id: dish.id,
+      name: dish.name,
+      restaurantId: dish.restaurant_id,
+      price: dish.price,
+      eta: dish.eta,
+      vegType: dish.veg_type,
+      allergens: dish.allergens,
+    }))
+  const appliedFilters = turns[0]?.plan.filters ?? {}
+  const policyDecisions = Object.entries(checks).map(([rule, ok]) => ({
+    rule,
+    outcome: ok ? ('allow' as const) : ('reject' as const),
+    detail: ok ? 'Passed deterministic check' : explanation || 'Check rejected',
+  }))
+  const transitions = replies.map((reply, index) => ({
+    turn: index + 1,
+    request: turns[index]?.request ?? (index === 0 ? text : ''),
+    intent: reply.intent,
+    kind: reply.kind,
+    model: reply.model,
+    toolCount: reply.trace.length,
+    stopped: reply.kind === 'error' || reply.kind === 'refuse',
+  }))
+  const inspection = redactSecretsAndPII({
+    retrieval: {
+      candidates,
+      filters: appliedFilters as Record<string, unknown>,
+      exclusions: (turns[0]?.explicit ?? {}) as Record<string, unknown>,
+    },
+    plan: {
+      intent: replies[0]?.intent ?? 'unknown',
+      transitions: transitions as {
+        turn: number
+        request: string
+        intent: string
+        kind: string
+        model: string
+        toolCount: number
+        stopped: boolean
+      }[],
+      clarified: replies.some((r) => r.kind === 'clarify'),
+    },
+    mcp: trace.map((step) => ({
+      tool: step.tool,
+      ok: step.ok,
+      code: step.code ?? null,
+      summary: step.summary,
+      ms: step.ms,
+    })),
+    policy: {
+      applied: (turns[0]?.applied ?? {}) as Record<string, unknown>,
+      explicit: (turns[0]?.explicit ?? {}) as Record<string, unknown>,
+      decisions: policyDecisions,
+    },
+    transactions: {
+      cartMutations: trace
+        .filter((step) =>
+          [
+            'add_to_cart',
+            'remove_from_cart',
+            'update_cart_item',
+            'preview_order',
+            'place_order',
+            'cancel_order',
+          ].includes(step.tool),
+        )
+        .map((step) => ({
+          tool: step.tool,
+          ok: step.ok,
+          summary: step.summary,
+          code: step.code ?? null,
+        })),
+      cartBefore: { items: 0, total: 0 },
+      cartAfter: {
+        items: replies.at(-1)?.cart?.items.length ?? 0,
+        total: replies.at(-1)?.cart?.total ?? replies.at(-1)?.order?.total ?? 0,
+      },
+      receiptsBefore: before.length,
+      receiptsAfter: after.length,
+      receiptStates: after.map((r) => r.status),
+      checkoutAttempted: attempted,
+      checkoutConfirmed: confirmed,
+      duplicates,
+    },
+  })
   const local = replies.length > 0 && replies.every((r) => r.model === 'local')
   const estimatedCost =
     turns.length === replies.length &&
@@ -237,6 +328,7 @@ async function scenario(base: string, sample: BenchFixture) {
     passed: !failure,
     failure,
     explanation,
+    inspection,
   }
 }
 export type Case = Awaited<ReturnType<typeof scenario>>

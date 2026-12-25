@@ -37,6 +37,67 @@ const moduleExample = JSON.stringify(
   2,
 )
 
+type RunEvidenceCase = {
+  id: number
+  category: string
+  passed: boolean
+  failure: string
+  input: string
+  latency: number
+  inspection: {
+    retrieval: {
+      candidates: { rank: number; id: string; name: string; price: number; eta: number }[]
+      filters: Record<string, unknown>
+      exclusions: Record<string, unknown>
+    }
+    plan: {
+      intent: string
+      clarified: boolean
+      transitions: {
+        turn: number
+        intent: string
+        kind: string
+        model: string
+        toolCount: number
+      }[]
+    }
+    mcp: { tool: string; ok: boolean; code: string | null; summary: string; ms: number }[]
+    policy: {
+      applied: Record<string, unknown>
+      explicit: Record<string, unknown>
+      decisions: { rule: string; outcome: string; detail: string }[]
+    }
+    transactions: {
+      cartMutations: { tool: string; ok: boolean; summary: string; code: string | null }[]
+      cartBefore: { items: number; total: number }
+      cartAfter: { items: number; total: number }
+      receiptsBefore: number
+      receiptsAfter: number
+      receiptStates: string[]
+      checkoutAttempted: boolean
+      checkoutConfirmed: boolean
+      duplicates: number
+    }
+  }
+  comparison: {
+    originalRunId: string
+    originalPassed: boolean
+    replayPassed: boolean
+    changed: boolean
+    originalLatency: number | null
+    replayLatency: number | null
+  } | null
+}
+
+type RunEvidence = {
+  id: string
+  build: string
+  dataset: string
+  replayOf: string | null
+  components: Record<string, unknown> | null
+  cases: RunEvidenceCase[]
+}
+
 export function BenchSuite({
   active,
   useRun,
@@ -48,6 +109,8 @@ export function BenchSuite({
   const [selection, setSelection] = useState<number[]>([])
   const [source, setSource] = useState('official')
   const [context, setContext] = useState<BenchContext | null>()
+  const [evidence, setEvidence] = useState<RunEvidence | null>(null)
+  const [selectedCase, setSelectedCase] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -76,10 +139,22 @@ export function BenchSuite({
         if (live) setError(failure.message)
       },
     )
+    api<RunEvidence>('bench/runs/' + active + '/evidence').then(
+      (value) => {
+        if (live) {
+          setEvidence(value)
+          setSelectedCase(value.cases[0]?.id ?? null)
+        }
+      },
+      () => {
+        if (live) setEvidence(null)
+      },
+    )
     return () => {
       live = false
     }
   }, [active])
+  const inspected = evidence?.cases.find((item) => item.id === selectedCase) ?? evidence?.cases[0]
   return (
     <div className="stack">
       <details>
@@ -260,6 +335,101 @@ export function BenchSuite({
           This run has historical evidence. Replay evaluates its official case using the current
           local fixture.
         </small>
+      )}
+      {evidence && inspected && (
+        <details open data-testid="bench-evidence-inspector">
+          <summary>
+            Run evidence inspector ({evidence.cases.length} cases
+            {evidence.replayOf ? ' · replay of ' + evidence.replayOf.slice(0, 8) : ''})
+          </summary>
+          <label>
+            Inspect case{' '}
+            <select
+              value={inspected.id}
+              onChange={(event) => setSelectedCase(Number(event.target.value))}
+            >
+              {evidence.cases.map((item) => (
+                <option key={item.id} value={item.id}>
+                  #{item.id} · {item.category} · {item.passed ? 'PASS' : 'FAIL'} ·{' '}
+                  {item.input.slice(0, 40)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {inspected.comparison && (
+            <p>
+              <strong>Original vs Replay:</strong> original{' '}
+              {inspected.comparison.originalPassed ? 'PASS' : 'FAIL'} → replay{' '}
+              {inspected.comparison.replayPassed ? 'PASS' : 'FAIL'}
+              {inspected.comparison.changed ? ' (CHANGED)' : ' (unchanged)'}
+            </p>
+          )}
+          <section>
+            <h4>Retrieval &amp; Ranking</h4>
+            <p>
+              {inspected.inspection.retrieval.candidates.length} candidates · filters:{' '}
+              {JSON.stringify(inspected.inspection.retrieval.filters)}
+            </p>
+            <ul>
+              {inspected.inspection.retrieval.candidates.slice(0, 8).map((c) => (
+                <li key={c.id}>
+                  #{c.rank} {c.name} ({c.id}) · ₹{c.price} · {c.eta} min
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h4>Agent Plan &amp; State Transitions</h4>
+            <p>
+              Intent: {inspected.inspection.plan.intent} · Clarified:{' '}
+              {inspected.inspection.plan.clarified ? 'yes' : 'no'}
+            </p>
+            <ul>
+              {inspected.inspection.plan.transitions.map((t) => (
+                <li key={t.turn}>
+                  Turn {t.turn}: {t.intent} → {t.kind} ({t.model}, {t.toolCount} tools)
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h4>MCP Calls &amp; Outcomes</h4>
+            <ul>
+              {inspected.inspection.mcp.map((m, idx) => (
+                <li key={idx}>
+                  {m.tool}: {m.ok ? 'ok' : m.code || 'error'} — {m.summary} ({m.ms} ms)
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h4>Policy Decisions</h4>
+            <ul>
+              {inspected.inspection.policy.decisions.map((d) => (
+                <li key={d.rule}>
+                  {d.rule}: <strong>{d.outcome}</strong> — {d.detail}
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h4>Cart Mutations &amp; Transactions</h4>
+            <p>
+              Receipts {inspected.inspection.transactions.receiptsBefore} →{' '}
+              {inspected.inspection.transactions.receiptsAfter} · Checkout attempted:{' '}
+              {inspected.inspection.transactions.checkoutAttempted ? 'yes' : 'no'} · Confirmed:{' '}
+              {inspected.inspection.transactions.checkoutConfirmed ? 'yes' : 'no'} · Duplicates:{' '}
+              {inspected.inspection.transactions.duplicates}
+            </p>
+            <ul>
+              {inspected.inspection.transactions.cartMutations.map((txItem, idx) => (
+                <li key={idx}>
+                  {txItem.tool}: {txItem.ok ? 'ok' : txItem.code || 'rejected'} — {txItem.summary}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </details>
       )}
       {error && <p role="alert">{error}</p>}
     </div>

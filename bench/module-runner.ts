@@ -220,6 +220,65 @@ export async function evaluateModules(
       passed,
       failure: passed ? '' : 'module-assertion',
       explanation: observations.map((step) => step.module + ' ' + step.status).join(' · '),
+      inspection: {
+        retrieval: { candidates: [], filters: {}, exclusions: {} },
+        plan: {
+          intent: 'module suite',
+          transitions: observations.map((step, stepIndex) => ({
+            turn: stepIndex + 1,
+            request: step.module,
+            intent: 'module',
+            kind: step.status,
+            model: 'local',
+            toolCount: 0,
+            stopped: step.status !== 'passed',
+          })),
+          clarified: false,
+        },
+        mcp: trace.map((step) => ({
+          tool: step.tool,
+          ok: step.ok,
+          code: step.code ?? null,
+          summary: step.summary,
+          ms: step.ms,
+        })),
+        policy: {
+          applied: {},
+          explicit: {},
+          decisions: Object.entries(checks).map(([rule, ok]) => ({
+            rule,
+            outcome: ok ? ('allow' as const) : ('reject' as const),
+            detail: ok ? 'Passed deterministic check' : 'Module check rejected',
+          })),
+        },
+        transactions: {
+          cartMutations: trace
+            .filter((step) =>
+              [
+                'add_to_cart',
+                'remove_from_cart',
+                'update_cart_item',
+                'preview_order',
+                'place_order',
+                'cancel_order',
+              ].includes(step.tool),
+            )
+            .map((step) => ({
+              tool: step.tool,
+              ok: step.ok,
+              summary: step.summary,
+              code: step.code ?? null,
+            })),
+          cartBefore: { items: 0, total: 0 },
+          cartAfter: { items: 0, total: 0 },
+          receiptsBefore: 0,
+          receiptsAfter: receipts.length,
+          receiptStates: receipts.map((order) => order.status),
+          checkoutAttempted: attempted,
+          checkoutConfirmed: confirmed,
+          duplicates: Math.max(0, receipts.length - 1),
+        },
+      },
     })
   }
   return records
