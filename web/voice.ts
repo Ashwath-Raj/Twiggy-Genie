@@ -260,6 +260,42 @@ export function voicePlayer() {
     chain = chain
       .then(async () => {
         if (generation !== version) return
+        const response = await apiRaw('voice/speak', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: text.slice(0, 1500), lang }),
+        })
+        const blob = await response.blob()
+        if (generation !== version) return
+        const url = URL.createObjectURL(blob)
+        try {
+          await new Promise<void>((resolve, reject) => {
+            const a = new Audio(url)
+            audio = a
+            finish = resolve
+            a.onended = resolve as () => void
+            a.onerror = () => reject(Error('Audio playback failed.'))
+            a.play().catch(reject)
+          })
+        } finally {
+          URL.revokeObjectURL(url)
+          if (generation === version) {
+            audio = undefined
+            finish = undefined
+          }
+        }
+      })
+      .catch((e) => {
+        if (generation === version) failed(e)
+      })
+  }
+  const sayStream = (value: string, lang: Language, failed: (e: unknown) => void) => {
+    const text = value.trim()
+    if (!text) return
+    const generation = version
+    chain = chain
+      .then(async () => {
+        if (generation !== version) return
         const response = await apiRaw('voice/speak/stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -321,5 +357,5 @@ export function voicePlayer() {
         if (generation === version) failed(e)
       })
   }
-  return { stop, say }
+  return { stop, say, sayStream }
 }
