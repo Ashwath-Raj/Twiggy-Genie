@@ -421,7 +421,11 @@ export function BenchSuite({
         </small>
       )}
       {evidence && inspected && (
-        <details open data-testid="bench-evidence-inspector">
+        <details
+          open
+          data-testid="bench-evidence-inspector"
+          style={{ overflowWrap: 'anywhere', wordBreak: 'break-word', maxWidth: '100%' }}
+        >
           <summary>
             Run evidence inspector ({evidence.cases.length} cases
             {evidence.replayOf ? ' · replay of ' + evidence.replayOf.slice(0, 8) : ''})
@@ -429,6 +433,7 @@ export function BenchSuite({
           <label>
             Inspect case{' '}
             <select
+              style={{ maxWidth: '100%' }}
               value={inspected.id}
               onChange={(event) => setSelectedCase(Number(event.target.value))}
             >
@@ -513,8 +518,16 @@ export function BenchSuite({
               {inspected.inspection.mcp.map((m, idx) => (
                 <li key={idx}>
                   {m.tool}: {m.ok ? 'ok' : m.code || 'error'} — {m.summary} ({m.ms} ms)
-                  {m.args && <pre>args: {JSON.stringify(m.args)}</pre>}
-                  {m.result && <pre>result: {JSON.stringify(m.result)}</pre>}
+                  {m.args && (
+                    <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                      args: {JSON.stringify(m.args)}
+                    </pre>
+                  )}
+                  {m.result && (
+                    <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                      result: {JSON.stringify(m.result)}
+                    </pre>
+                  )}
                 </li>
               ))}
             </ul>
