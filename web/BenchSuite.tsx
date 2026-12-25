@@ -37,6 +37,20 @@ const moduleExample = JSON.stringify(
   2,
 )
 
+type CartSnapshot = {
+  items: {
+    id: string
+    name: string
+    restaurantId: string
+    quantity: number
+    unitPrice: number
+    subtotal: number
+  }[]
+  itemCount: number
+  total: number
+  version: number
+}
+
 type RunEvidenceCase = {
   id: number
   category: string
@@ -51,7 +65,15 @@ type RunEvidenceCase = {
         turn: number
         request: string
         filters: Record<string, unknown>
-        candidates: { rank: number; id: string; name: string; price: number; eta: number }[]
+        exclusions?: Record<string, unknown>
+        candidates: {
+          rank: number
+          id: string
+          name: string
+          restaurantId?: string
+          price: number
+          eta: number
+        }[]
       }[]
       candidates: { rank: number; id: string; name: string; price: number; eta: number }[]
       filters: Record<string, unknown>
@@ -83,18 +105,47 @@ type RunEvidenceCase = {
       explicit: Record<string, unknown>
       engineDecisions?: {
         turn: number
-        stage: string
+        caseId?: number
+        workflowId?: string | null
         operation: string
-        outcome: string
-        error: string | null
-        durationMs: number
+        rule?: string | null
+        decision?: string
+        outcome?: string
+        reason?: string | null
+        error?: string | null
+        amount?: number | null
+        lines?: number | null
+        stage: string | null
+        policyVersion?: string | null
+        at?: number
+        context?: Record<string, unknown> | null
+        durationMs?: number
       }[]
       decisions: { rule: string; outcome: string; detail: string }[]
     }
     transactions: {
-      cartMutations: { tool: string; ok: boolean; summary: string; code: string | null }[]
-      cartBefore: { items: number; total: number }
-      cartAfter: { items: number; total: number }
+      applicable?: boolean
+      cartMutations: {
+        tool: string
+        ok: boolean
+        summary: string
+        code: string | null
+        workflowId?: string | null
+      }[]
+      cartBefore: CartSnapshot | { items: number; total: number } | null
+      cartAfter: CartSnapshot | { items: number; total: number } | null
+      checkoutPreview?: {
+        items: {
+          id: string
+          name: string
+          restaurantId: string
+          quantity: number
+          unitPrice: number
+        }[]
+        total: number
+        renew: boolean
+      } | null
+      orderReceipts?: { orderId: string; status: string; total: number }[]
       receiptsBefore: number
       receiptsAfter: number
       receiptStates: string[]
@@ -388,19 +439,35 @@ export function BenchSuite({
               {inspected.comparison.changed ? ' (CHANGED)' : ' (unchanged)'}
             </p>
           )}
-          <section>
+          <section data-testid="bench-retrieval-section">
             <h4>Retrieval &amp; Ranking</h4>
-            <p>
-              {inspected.inspection.retrieval.candidates.length} candidates · filters:{' '}
-              {JSON.stringify(inspected.inspection.retrieval.filters)}
-            </p>
-            <ul>
-              {inspected.inspection.retrieval.candidates.slice(0, 8).map((c) => (
-                <li key={c.id}>
-                  #{c.rank} {c.name} ({c.id}) · ₹{c.price} · {c.eta} min
-                </li>
-              ))}
-            </ul>
+            {inspected.inspection.retrieval.applicable === false ? (
+              <p>Retrieval not applicable for this case.</p>
+            ) : inspected.inspection.retrieval.events &&
+              inspected.inspection.retrieval.events.length > 0 ? (
+              inspected.inspection.retrieval.events.map((event) => (
+                <div key={event.turn} data-testid="retrieval-event">
+                  <p>
+                    <strong>Turn {event.turn}</strong> — Request: {event.request || '(none)'} ·{' '}
+                    {event.candidates.length} candidates
+                  </p>
+                  <p>
+                    Filters: {JSON.stringify(event.filters)}
+                    {event.exclusions ? ' · Exclusions: ' + JSON.stringify(event.exclusions) : ''}
+                  </p>
+                  <ul>
+                    {event.candidates.slice(0, 8).map((c) => (
+                      <li key={c.id}>
+                        #{c.rank} {c.name} ({c.id}
+                        {c.restaurantId ? ', ' + c.restaurantId : ''}) · ₹{c.price} · {c.eta} min
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))
+            ) : (
+              <p>No retrieval events recorded for this case.</p>
+            )}
           </section>
           <section>
             <h4>Agent Plan &amp; State Transitions</h4>
@@ -428,19 +495,25 @@ export function BenchSuite({
               ))}
             </ul>
           </section>
-          <section>
+          <section data-testid="bench-policy-section">
             <h4>Policy Decisions</h4>
             {inspected.inspection.policy.engineDecisions &&
-              inspected.inspection.policy.engineDecisions.length > 0 && (
-                <ul>
-                  {inspected.inspection.policy.engineDecisions.map((d, idx) => (
-                    <li key={idx}>
-                      Turn {d.turn} [{d.stage}] {d.operation}: <strong>{d.outcome}</strong>
-                      {d.error ? ' (' + d.error + ')' : ''} ({d.durationMs} ms)
-                    </li>
-                  ))}
-                </ul>
-              )}
+            inspected.inspection.policy.engineDecisions.length > 0 ? (
+              <ul>
+                {inspected.inspection.policy.engineDecisions.map((d, idx) => (
+                  <li key={idx}>
+                    Turn {d.turn} [{d.stage ?? 'policy'}] {d.rule ?? d.operation}:{' '}
+                    <strong>{d.decision ?? d.outcome}</strong>
+                    {d.reason || d.error ? ' (' + (d.reason ?? d.error) + ')' : ''}
+                    {d.amount !== null && d.amount !== undefined ? ' · ₹' + d.amount : ''}
+                    {d.workflowId ? ' · workflow ' + d.workflowId.slice(0, 8) : ''}
+                    {d.policyVersion ? ' · policy ' + d.policyVersion.slice(0, 8) : ''}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No backend policy decisions recorded for this case.</p>
+            )}
             <h5>Evaluation Assertions</h5>
             <ul>
               {inspected.inspection.policy.decisions.map((d) => (
@@ -450,22 +523,55 @@ export function BenchSuite({
               ))}
             </ul>
           </section>
-          <section>
+          <section data-testid="bench-transactions-section">
             <h4>Cart Mutations &amp; Transactions</h4>
-            <p>
-              Receipts {inspected.inspection.transactions.receiptsBefore} →{' '}
-              {inspected.inspection.transactions.receiptsAfter} · Checkout attempted:{' '}
-              {inspected.inspection.transactions.checkoutAttempted ? 'yes' : 'no'} · Confirmed:{' '}
-              {inspected.inspection.transactions.checkoutConfirmed ? 'yes' : 'no'} · Duplicates:{' '}
-              {inspected.inspection.transactions.duplicates}
-            </p>
-            <ul>
-              {inspected.inspection.transactions.cartMutations.map((txItem, idx) => (
-                <li key={idx}>
-                  {txItem.tool}: {txItem.ok ? 'ok' : txItem.code || 'rejected'} — {txItem.summary}
-                </li>
-              ))}
-            </ul>
+            {inspected.inspection.transactions.applicable === false ? (
+              <p>Transaction evidence not applicable for this case.</p>
+            ) : (
+              <>
+                <p>
+                  Cart before:{' '}
+                  {inspected.inspection.transactions.cartBefore &&
+                  'itemCount' in inspected.inspection.transactions.cartBefore
+                    ? `${inspected.inspection.transactions.cartBefore.itemCount} items · ₹${inspected.inspection.transactions.cartBefore.total} (v${inspected.inspection.transactions.cartBefore.version})`
+                    : inspected.inspection.transactions.cartBefore
+                      ? `${inspected.inspection.transactions.cartBefore.items} items · ₹${inspected.inspection.transactions.cartBefore.total}`
+                      : 'unavailable'}{' '}
+                  → Cart after:{' '}
+                  {inspected.inspection.transactions.cartAfter &&
+                  'itemCount' in inspected.inspection.transactions.cartAfter
+                    ? `${inspected.inspection.transactions.cartAfter.itemCount} items · ₹${inspected.inspection.transactions.cartAfter.total} (v${inspected.inspection.transactions.cartAfter.version})`
+                    : inspected.inspection.transactions.cartAfter
+                      ? `${inspected.inspection.transactions.cartAfter.items} items · ₹${inspected.inspection.transactions.cartAfter.total}`
+                      : 'unavailable'}
+                </p>
+                <p>
+                  Receipts {inspected.inspection.transactions.receiptsBefore} →{' '}
+                  {inspected.inspection.transactions.receiptsAfter} · Checkout attempted:{' '}
+                  {inspected.inspection.transactions.checkoutAttempted ? 'yes' : 'no'} · Confirmed:{' '}
+                  {inspected.inspection.transactions.checkoutConfirmed ? 'yes' : 'no'} · Duplicates:{' '}
+                  {inspected.inspection.transactions.duplicates}
+                </p>
+                {inspected.inspection.transactions.checkoutPreview && (
+                  <p>
+                    Checkout preview: ₹{inspected.inspection.transactions.checkoutPreview.total} (
+                    {inspected.inspection.transactions.checkoutPreview.items.length} lines
+                    {inspected.inspection.transactions.checkoutPreview.renew
+                      ? ', renewal required'
+                      : ''}
+                    )
+                  </p>
+                )}
+                <ul>
+                  {inspected.inspection.transactions.cartMutations.map((txItem, idx) => (
+                    <li key={idx}>
+                      {txItem.tool}: {txItem.ok ? 'ok' : txItem.code || 'rejected'} —{' '}
+                      {txItem.summary}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </section>
         </details>
       )}

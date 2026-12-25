@@ -178,7 +178,7 @@ export async function chat(req: Request, res: Response) {
       const traces: Trace[] = []
       send('intent', plan.intent)
       log('decision', { uid, intent: plan.intent, model: plan.model })
-      const client = await connect('http://127.0.0.1:' + req.socket.localPort, token)
+      const client = await connect('http://127.0.0.1:' + req.socket.localPort, token, workflow.id)
       async function call<K extends Tool>(
         tool: K,
         args: Record<string, unknown> = {},

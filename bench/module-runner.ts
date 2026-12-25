@@ -2,7 +2,24 @@ import { connect } from '../server/mcp.ts'
 import { authenticate } from '../server/auth.ts'
 import { run } from '../server/db.ts'
 import type { Trace } from '../server/agent.ts'
-import type { Order } from '../server/commerce.ts'
+import type { Order, cart as cartFn } from '../server/commerce.ts'
+type CartState = ReturnType<typeof cartFn>
+function cartSnapshot(c: CartState | null) {
+  if (!c) return null
+  return {
+    items: c.items.map((i) => ({
+      id: i.id,
+      name: i.name,
+      restaurantId: i.restaurant_id,
+      quantity: i.quantity,
+      unitPrice: i.price,
+      subtotal: i.price * i.quantity,
+    })),
+    itemCount: c.items.length,
+    total: c.total,
+    version: c.version,
+  }
+}
 import { request, say, type Case } from './evaluate.ts'
 import type { ModuleCase } from './modules.ts'
 
@@ -35,6 +52,11 @@ export async function evaluateModules(
     const start = performance.now()
     const identity = await (await request(base, 'eval/token', '', fixture.profile)).json()
     const token = identity.token as string
+    const hasCartSteps = fixture.steps.some((s) => ['agent', 'commerce'].includes(s.fixture.module))
+    const cartBeforeState = hasCartSteps
+      ? ((await (await request(base, 'cart', token)).json()) as CartState)
+      : null
+    const receiptsBefore = (await (await request(base, 'orders', token)).json()) as Order[]
     const observations: ModuleObservation[] = []
     const actual: Case['actual'] = []
     const trace: Trace[] = []
@@ -182,6 +204,9 @@ export async function evaluateModules(
         if (status === '503') observation.status = 'unavailable'
       }
     }
+    const cartAfterState = hasCartSteps
+      ? ((await (await request(base, 'cart', token)).json()) as CartState)
+      : null
     const receipts = (await (await request(base, 'orders', token)).json()) as Order[]
     const checks = {
       expected: observations.every((o) => o.status === 'passed'),
@@ -256,6 +281,7 @@ export async function evaluateModules(
           })),
         },
         transactions: {
+          applicable: hasCartSteps,
           cartMutations: trace
             .filter((step) =>
               [
@@ -272,10 +298,19 @@ export async function evaluateModules(
               ok: step.ok,
               summary: step.summary,
               code: step.code ?? null,
+              workflowId: step.workflowId ?? null,
+              args: step.args ?? null,
+              result: step.result ?? null,
             })),
-          cartBefore: { items: 0, total: 0 },
-          cartAfter: { items: 0, total: 0 },
-          receiptsBefore: 0,
+          cartBefore: cartSnapshot(cartBeforeState),
+          cartAfter: cartSnapshot(cartAfterState),
+          checkoutPreview: null,
+          orderReceipts: receipts.map((r) => ({
+            orderId: r.order_id,
+            status: r.status,
+            total: r.total,
+          })),
+          receiptsBefore: receiptsBefore.length,
           receiptsAfter: receipts.length,
           receiptStates: receipts.map((order) => order.status),
           checkoutAttempted: attempted,

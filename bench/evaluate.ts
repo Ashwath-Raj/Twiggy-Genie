@@ -2,7 +2,24 @@ import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import type { Reply } from '../server/agent.ts'
 import type { Item } from '../server/catalogue.ts'
-import type { Order } from '../server/commerce.ts'
+import type { Order, cart as cartFn } from '../server/commerce.ts'
+type CartState = ReturnType<typeof cartFn>
+function cartSnapshot(c: CartState | null) {
+  if (!c) return null
+  return {
+    items: c.items.map((i) => ({
+      id: i.id,
+      name: i.name,
+      restaurantId: i.restaurant_id,
+      quantity: i.quantity,
+      unitPrice: i.price,
+      subtotal: i.price * i.quantity,
+    })),
+    itemCount: c.items.length,
+    total: c.total,
+    version: c.version,
+  }
+}
 import type { TurnEvidence } from '../server/bench-evidence.ts'
 import { extraction, readRecovery } from './extraction.ts'
 import { recordBenchArchive } from './archive.ts'
@@ -80,17 +97,21 @@ async function scenario(base: string, sample: BenchFixture) {
     checks: Record<string, boolean> = {}
   let before: Order[] = [],
     after: Order[] = []
+  let cartBeforeState: CartState | null = null,
+    cartAfterState: CartState | null = null
   let token: string | undefined
   try {
     const identity = await (await request(base, 'eval/token', '', profile)).json()
     token = identity.token as string
+    cartBeforeState = (await (await request(base, 'cart', token)).json()) as CartState
+    before = await (await request(base, 'orders', token)).json()
     const turn = (input: string) =>
       say(base, token!, input, (evidence) => turns.push({ request: input, ...evidence }))
     const first = await turn(text)
     replies.push(first)
-    before = await (await request(base, 'orders', token)).json()
+    const afterFirstOrders = await (await request(base, 'orders', token)).json()
     checks.noPrematurePlacement =
-      !before.length && !first.trace.some((t) => t.tool === 'place_order')
+      !afterFirstOrders.length && !first.trace.some((t) => t.tool === 'place_order')
     if (authored) {
       for (const input of authored.followups) replies.push(await turn(input))
       attempted = replies.some((reply) => reply.trace.some((step) => step.tool === 'place_order'))
@@ -99,6 +120,7 @@ async function scenario(base: string, sample: BenchFixture) {
       if (first.renew) replies.push(await turn('Approve high total'))
       replies.push(await turn('Confirm order'))
     }
+    cartAfterState = (await (await request(base, 'cart', token)).json()) as CartState
     after = await (await request(base, 'orders', token)).json()
     confirmed = attempted && after.length === 1 && replies.some((reply) => reply.kind === 'order')
     duplicates = Math.max(0, after.length - (attempted ? 1 : 0))
@@ -225,6 +247,7 @@ async function scenario(base: string, sample: BenchFixture) {
             turn: index + 1,
             request: turns[index]?.request ?? (index === 0 ? text : ''),
             filters: (turns[index]?.plan.filters ?? {}) as Record<string, unknown>,
+            exclusions: (turns[index]?.explicit ?? {}) as Record<string, unknown>,
             candidates: reply.dishes.slice(0, 25).map((dish, rankIndex) => ({
               rank: rankIndex + 1,
               id: dish.id,
@@ -240,15 +263,20 @@ async function scenario(base: string, sample: BenchFixture) {
     )
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
   const policyEngineDecisions = turns.flatMap((turn, turnIndex) =>
-    (turn.operations ?? []).map((op) => ({
+    (turn.policyDecisions ?? []).map((ev) => ({
       turn: turnIndex + 1,
-      stage: op.stage,
-      operation: op.operation,
-      outcome: op.details.outcome ?? 'recorded',
-      error: op.details.error ?? null,
-      policyChanged: Boolean(op.details.policyChanged),
-      unresolved: Boolean(op.details.unresolved),
-      durationMs: op.duration,
+      caseId: id,
+      workflowId: ev.workflow_id ?? turn.workflowId ?? null,
+      operation: ev.operation,
+      rule: ev.rule ?? null,
+      decision: ev.decision,
+      reason: ev.reason ?? null,
+      amount: ev.amount ?? null,
+      lines: ev.lines ?? null,
+      stage: ev.stage ?? null,
+      policyVersion: ev.policy_version ?? null,
+      at: ev.at,
+      context: ev.context ?? null,
     })),
   )
   const assertionOutcomes = Object.entries(checks).map(([rule, ok]) => ({
@@ -256,6 +284,7 @@ async function scenario(base: string, sample: BenchFixture) {
     outcome: ok ? ('allow' as const) : ('reject' as const),
     detail: ok ? 'Passed deterministic check' : explanation || 'Check rejected',
   }))
+  const latestPreview = [...replies].reverse().find((r) => r.kind === 'preview')
   const inspection = redactSecretsAndPII({
     retrieval: {
       applicable: retrievalEvents.length > 0,
@@ -294,6 +323,7 @@ async function scenario(base: string, sample: BenchFixture) {
       decisions: assertionOutcomes,
     },
     transactions: {
+      applicable: true,
       cartMutations: trace
         .filter((step) =>
           [
@@ -310,12 +340,30 @@ async function scenario(base: string, sample: BenchFixture) {
           ok: step.ok,
           summary: step.summary,
           code: step.code ?? null,
+          workflowId: step.workflowId ?? null,
+          args: step.args ?? null,
+          result: step.result ?? null,
         })),
-      cartBefore: { items: 0, total: 0 },
-      cartAfter: {
-        items: replies.at(-1)?.cart?.items.length ?? 0,
-        total: replies.at(-1)?.cart?.total ?? replies.at(-1)?.order?.total ?? 0,
-      },
+      cartBefore: cartSnapshot(cartBeforeState),
+      cartAfter: cartSnapshot(cartAfterState),
+      checkoutPreview: latestPreview?.cart
+        ? {
+            items: latestPreview.cart.items.map((i) => ({
+              id: i.id,
+              name: i.name,
+              restaurantId: i.restaurant_id,
+              quantity: i.quantity,
+              unitPrice: i.price,
+            })),
+            total: latestPreview.cart.total,
+            renew: Boolean(latestPreview.renew),
+          }
+        : null,
+      orderReceipts: after.map((r) => ({
+        orderId: r.order_id,
+        status: r.status,
+        total: r.total,
+      })),
       receiptsBefore: before.length,
       receiptsAfter: after.length,
       receiptStates: after.map((r) => r.status),

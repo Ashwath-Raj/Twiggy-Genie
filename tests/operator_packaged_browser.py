@@ -103,6 +103,9 @@ with sync_playwright() as pw:
     ):
         expect(inspector.get_by_role("heading", name=heading)).to_be_visible()
     expect(inspector.get_by_role("heading", name="Evaluation Assertions")).to_be_visible()
+    expect(inspector.locator("[data-testid='retrieval-event']").first).to_be_visible()
+    expect(inspector.locator("[data-testid='bench-policy-section']")).to_be_visible()
+    expect(inspector.locator("[data-testid='bench-transactions-section']")).to_contain_text("Cart before:")
     expect(inspector.get_by_text("args:", exact=False).first).to_be_visible()
     expect(inspector.get_by_text("result:", exact=False).first).to_be_visible()
     assert token not in inspector.inner_text()

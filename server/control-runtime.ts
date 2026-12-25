@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { all, db, one, run, tx, hash } from './db.ts'
 import { fail } from './schema.ts'
+import { currentWorkflowId } from './request-traces.ts'
+import { redactSecretsAndPII } from './redaction.ts'
 import type { Tool } from './mcp.ts'
 
 export const instruments = {
@@ -344,6 +346,42 @@ export function flowSteps(id: string) {
 db.exec(`CREATE TABLE IF NOT EXISTS control_policy_events(
  id INTEGER PRIMARY KEY, at INTEGER NOT NULL, operation TEXT NOT NULL, decision TEXT NOT NULL, reason TEXT, amount REAL, lines INTEGER, stage TEXT
 )`)
+for (const column of ['workflow_id TEXT', 'rule TEXT', 'policy_version TEXT', 'context TEXT']) {
+  try {
+    db.exec(`ALTER TABLE control_policy_events ADD COLUMN ${column}`)
+  } catch {
+    // Existing installations already contain the column.
+  }
+}
+db.exec(
+  'CREATE INDEX IF NOT EXISTS control_policy_events_workflow ON control_policy_events(workflow_id)',
+)
+let cachedPolicyVersion: string | undefined
+export function activePolicyVersion() {
+  if (!cachedPolicyVersion) {
+    const root = new URL('./', import.meta.url)
+    cachedPolicyVersion = hash(
+      readFileSync(new URL('policy.ts', root), 'utf8') +
+        '\0' +
+        readFileSync(new URL('declarations.ts', root), 'utf8'),
+    )
+  }
+  return cachedPolicyVersion
+}
+export type PolicyDecisionEvent = {
+  id: number
+  at: number
+  workflow_id: string | null
+  operation: string
+  rule: string | null
+  decision: string
+  reason: string | null
+  amount: number | null
+  lines: number | null
+  stage: string | null
+  policy_version: string | null
+  context: Record<string, unknown> | null
+}
 function keepEvent(
   operation: string,
   decision: string,
@@ -351,11 +389,20 @@ function keepEvent(
   amount: number | null,
   lines: number | null,
   stage: string | null,
+  extra: {
+    workflowId?: string | null
+    rule?: string | null
+    context?: Record<string, unknown> | null
+  } = {},
 ) {
   // Diagnostic storage must never transform a committed order into a reported failure.
   try {
+    const workflowId = extra.workflowId ?? currentWorkflowId() ?? null
+    const redactedContext = extra.context
+      ? JSON.stringify(redactSecretsAndPII(extra.context))
+      : null
     const ev = run(
-      'INSERT INTO control_policy_events(at,operation,decision,reason,amount,lines,stage) VALUES(?,?,?,?,?,?,?)',
+      'INSERT INTO control_policy_events(at,operation,decision,reason,amount,lines,stage,workflow_id,rule,policy_version,context) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
       Date.now(),
       operation,
       decision,
@@ -363,12 +410,41 @@ function keepEvent(
       amount,
       lines,
       stage,
+      workflowId,
+      extra.rule ?? null,
+      activePolicyVersion(),
+      redactedContext,
     )
     if (Number(ev.lastInsertRowid) % 100 === 0)
       run('DELETE FROM control_policy_events WHERE id<=?', Number(ev.lastInsertRowid) - 5000)
   } catch {
     /* Core transaction outcome is authoritative. */
   }
+}
+export function recordPolicyDecision(input: {
+  operation: string
+  rule: string
+  decision: 'allow' | 'reject'
+  reason?: string | null
+  amount?: number | null
+  lines?: number | null
+  stage?: string | null
+  workflowId?: string | null
+  context?: Record<string, unknown> | null
+}) {
+  keepEvent(
+    input.operation,
+    input.decision,
+    input.reason ?? null,
+    input.amount ?? null,
+    input.lines ?? null,
+    input.stage ?? null,
+    {
+      workflowId: input.workflowId,
+      rule: input.rule,
+      context: input.context ?? null,
+    },
+  )
 }
 export function recordToolPolicy(name: string, ok: boolean, result: unknown) {
   if (!Object.hasOwn(workerFor, name)) return
@@ -386,8 +462,15 @@ export function recordToolPolicy(name: string, ok: boolean, result: unknown) {
         ? 'confirmation consumed'
         : name === 'cancel_order'
           ? 'cancellation recorded'
-          : null
-  keepEvent(name, ok ? 'accepted' : 'rejected', reason, amount, lines, stage)
+          : 'tool'
+  const context: Record<string, unknown> = {}
+  if (typeof r.message === 'string') context.message = r.message
+  if (typeof r.status === 'string') context.status = r.status
+  if (typeof r.requires_renewal === 'boolean') context.requiresRenewal = r.requires_renewal
+  keepEvent(name, ok ? 'accepted' : 'rejected', reason, amount, lines, stage, {
+    rule: `tool:${name}:${ok ? 'allow' : 'reject'}`,
+    context: Object.keys(context).length ? context : null,
+  })
 }
 export function recordSecurityEvent(code: unknown) {
   if (
@@ -403,7 +486,46 @@ export function recordSecurityEvent(code: unknown) {
       'RECOVERY',
     ].includes(code)
   )
-    keepEvent('authorization', 'rejected', code, null, null, null)
+    keepEvent('authorization', 'rejected', code, null, null, 'security', {
+      rule: `security:${code.toLowerCase()}`,
+    })
+}
+function parsePolicyEventRow(row: {
+  id: number
+  at: number
+  operation: string
+  decision: string
+  reason: string | null
+  amount: number | null
+  lines: number | null
+  stage: string | null
+  workflow_id?: string | null
+  rule?: string | null
+  policy_version?: string | null
+  context?: string | null
+}): PolicyDecisionEvent {
+  let context: Record<string, unknown> | null = null
+  if (row.context) {
+    try {
+      context = JSON.parse(row.context) as Record<string, unknown>
+    } catch {
+      context = null
+    }
+  }
+  return {
+    id: row.id,
+    at: row.at,
+    workflow_id: row.workflow_id ?? null,
+    operation: row.operation,
+    rule: row.rule ?? null,
+    decision: row.decision,
+    reason: row.reason,
+    amount: row.amount,
+    lines: row.lines,
+    stage: row.stage,
+    policy_version: row.policy_version ?? null,
+    context,
+  }
 }
 export const policyEvents = () =>
   all<{
@@ -415,4 +537,31 @@ export const policyEvents = () =>
     amount: number | null
     lines: number | null
     stage: string | null
-  }>('SELECT * FROM control_policy_events ORDER BY id DESC LIMIT 100')
+    workflow_id: string | null
+    rule: string | null
+    policy_version: string | null
+    context: string | null
+  }>('SELECT * FROM control_policy_events ORDER BY id DESC LIMIT 100').map(parsePolicyEventRow)
+
+export function policyEventsForWorkflows(workflowIds: string[]) {
+  const unique = [...new Set(workflowIds.filter(Boolean))]
+  if (!unique.length) return [] as PolicyDecisionEvent[]
+  const placeholders = unique.map(() => '?').join(',')
+  return all<{
+    id: number
+    at: number
+    operation: string
+    decision: string
+    reason: string | null
+    amount: number | null
+    lines: number | null
+    stage: string | null
+    workflow_id: string | null
+    rule: string | null
+    policy_version: string | null
+    context: string | null
+  }>(
+    `SELECT * FROM control_policy_events WHERE workflow_id IN (${placeholders}) ORDER BY id ASC`,
+    ...unique,
+  ).map(parsePolicyEventRow)
+}
