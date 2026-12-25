@@ -10,6 +10,7 @@ import { all, one, run, tx } from './db.ts'
 import {
   activeVariant,
   buildVersion,
+  componentVersions,
   datasetVersion,
   instruments,
   modelSettings,
@@ -38,9 +39,18 @@ const cases = [
   { id: 'exclusion', text: 'Find dosa without peanuts', target: 'dosa', avoid: 'peanut' },
   { id: 'underspecified', text: 'Find something for my lunch break', target: '' },
 ]
-const suites = {
-  discovery: ['literal', 'alias', 'spelling', 'underspecified'],
-  constraints: ['budget', 'exclusion'],
+const registeredSuites = new Map<string, string[]>([
+  ['discovery', ['literal', 'alias', 'spelling', 'underspecified']],
+  ['constraints', ['budget', 'exclusion']],
+])
+
+export function registerExperimentSuite(name: string, caseIds: string[]) {
+  if (!name.trim() || !caseIds.length) fail('INVALID_SUITE', 'Suite name and case IDs required.')
+  registeredSuites.set(name.trim(), [...new Set(caseIds)])
+}
+
+export function listExperimentSuites() {
+  return Object.fromEntries(registeredSuites.entries())
 }
 type Pick = { id: string; name: string; allergens: string[]; veg_type: string; price: number }
 async function measure(configuration: Arm, base: string) {
@@ -125,6 +135,7 @@ async function measure(configuration: Arm, base: string) {
   return {
     configuration,
     snapshot: modelSnapshot(configuration.variant),
+    components: componentVersions(configuration.variant),
     samples,
     passed: samples.filter((x) => x.hit && !x.violations).length,
     violations: samples.reduce((a, b) => a + b.violations, 0),
@@ -135,7 +146,7 @@ async function measure(configuration: Arm, base: string) {
 }
 type Measurement = Awaited<ReturnType<typeof measure>>
 function promotionSuites(baseline: Measurement, candidate: Measurement) {
-  return Object.entries(suites).map(([name, ids]) => {
+  return [...registeredSuites.entries()].map(([name, ids]) => {
     const pairs = ids.map((id) => ({
       baseline: baseline.samples.find((s) => s.id === id),
       candidate: candidate.samples.find((s) => s.id === id),
@@ -255,6 +266,12 @@ export function promote(uid: number, id: string, key?: string) {
       datasetVersion() !== row.dataset ||
       result.baseline.snapshot?.fingerprint !== modelSnapshot(row.baseline).fingerprint ||
       result.candidate.snapshot?.fingerprint !== modelSnapshot(row.candidate).fingerprint ||
+      (result.baseline.components &&
+        result.baseline.components.compatibility !==
+          componentVersions(row.baseline).compatibility) ||
+      (result.candidate.components &&
+        result.candidate.components.compatibility !==
+          componentVersions(row.candidate).compatibility) ||
       activeVariant() !== row.baseline ||
       row.baseline === row.candidate
     )

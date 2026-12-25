@@ -139,6 +139,44 @@ export function modelSnapshot(key: ProfileKey) {
     prompt: instruments[key].prompt,
   }
 }
+
+export type ComponentVersions = {
+  prompt: string
+  orchestration: string
+  retrieval: string
+  policy: string
+  provider: string
+  mcpSchema: string
+  compatibility: string
+}
+
+/**
+ * Deterministic, credential-free version fingerprints for each independently
+ * configurable module participating in an experiment or promotion.
+ */
+export function componentVersions(key: ProfileKey): ComponentVersions {
+  const root = new URL('./', import.meta.url)
+  const read = (file: string) => readFileSync(new URL(file, root), 'utf8')
+  const settings = modelSettings(key)
+  const local = instruments[key].provider === 'local'
+  const prompt = hash(instruments[key].prompt)
+  const orchestration = hash(JSON.stringify({ approximate: instruments[key].approximate, budgets }))
+  const retrieval = hash(read('retrieval-hybrid.ts') + '\0' + read('retrieval-ontology.ts'))
+  const policy = hash(read('policy.ts') + '\0' + read('declarations.ts'))
+  const provider = hash(
+    JSON.stringify([
+      instruments[key].provider,
+      local ? 'local' : settings.model,
+      local ? '' : (settings.baseURL ?? 'primary'),
+      local ? null : settings.reasoning,
+    ]),
+  )
+  const mcpSchema = hash(JSON.stringify(Object.keys(workerFor).sort()))
+  const compatibility = hash(
+    JSON.stringify({ prompt, orchestration, retrieval, policy, provider, mcpSchema }),
+  )
+  return { prompt, orchestration, retrieval, policy, provider, mcpSchema, compatibility }
+}
 export function activeVariant(): ProfileKey {
   return (
     one<{ variant: ProfileKey }>('SELECT variant FROM control_versions ORDER BY id DESC LIMIT 1')

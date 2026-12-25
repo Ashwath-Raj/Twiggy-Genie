@@ -95,6 +95,7 @@ const routes = {
     'POST /api/group',
     'POST /api/voice/transcribe',
     'POST /api/voice/speak',
+    'POST /api/voice/speak/stream',
   ],
   credentialIssuanceOrRevocation: [
     'POST /api/eval/token',

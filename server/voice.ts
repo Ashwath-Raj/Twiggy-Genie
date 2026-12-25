@@ -127,6 +127,41 @@ const whisper: SpeechAdapter = {
 const voiceCapture = voiceSessions(whisper)
 setInterval(voiceCapture.prune, 15_000).unref()
 
+export function splitSpeakableSegments(input: string, maxSegmentChars = 180): string[] {
+  const cleaned = input.replace(/\s+/g, ' ').trim()
+  if (!cleaned) return []
+  const sentences = cleaned.split(/(?<=[.!?।])\s+/)
+  const segments: string[] = []
+  let current = ''
+  for (const sentence of sentences) {
+    if (!sentence) continue
+    if (sentence.length > maxSegmentChars) {
+      if (current) {
+        segments.push(current)
+        current = ''
+      }
+      const words = sentence.split(' ')
+      for (const word of words) {
+        if ((current + ' ' + word).trim().length > maxSegmentChars) {
+          if (current) segments.push(current)
+          current = word.slice(0, maxSegmentChars)
+        } else {
+          current = (current + ' ' + word).trim()
+        }
+      }
+      continue
+    }
+    if ((current + ' ' + sentence).trim().length > maxSegmentChars) {
+      if (current) segments.push(current)
+      current = sentence
+    } else {
+      current = (current + ' ' + sentence).trim()
+    }
+  }
+  if (current) segments.push(current)
+  return segments
+}
+
 export function mountVoice(app: Express) {
   // 30-second sessions upload one chunk per second and can poll for partial updates.
   app.use(
@@ -186,6 +221,53 @@ export function mountVoice(app: Express) {
       res.type('audio/wav').send(await synthesize(text, lang))
     } catch {
       fail('VOICE_SETUP', 'Local speech output is unavailable.', 503)
+    }
+  })
+  app.post('/api/voice/speak/stream', async (req, res) => {
+    const { text, lang } = z
+      .strictObject({ text: z.string().trim().min(1).max(1500), lang: language })
+      .parse(req.body)
+    const segments = splitSpeakableSegments(text)
+    let aborted = false
+    req.on('close', () => {
+      aborted = true
+    })
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-cache')
+    res.setHeader('X-Accel-Buffering', 'no')
+    res.flushHeaders()
+    let delivered = 0
+    for (let index = 0; index < segments.length; index++) {
+      if (aborted) break
+      const segment = segments[index]
+      try {
+        const audio = await synthesize(segment, lang)
+        if (aborted) break
+        delivered++
+        res.write(
+          JSON.stringify({
+            type: 'segment',
+            index,
+            text: segment,
+            mimeType: 'audio/wav',
+            audioBase64: audio.toString('base64'),
+          }) + '\n',
+        )
+      } catch {
+        if (!aborted) {
+          res.write(
+            JSON.stringify({
+              type: 'error',
+              index,
+              message: 'Local speech segment unavailable.',
+            }) + '\n',
+          )
+        }
+      }
+    }
+    if (!aborted) {
+      res.write(JSON.stringify({ type: 'done', count: delivered }) + '\n')
+      res.end()
     }
   })
 }

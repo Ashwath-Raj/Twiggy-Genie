@@ -12,7 +12,7 @@
 ![MCP](https://img.shields.io/badge/MCP-Streamable%20HTTP-6B4FBB)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 
-> **Project status:** **Local Docker product integrated on `main`; full 20-section specification remains incomplete** (`375` verified, `187` verification gaps, `45` partial, `0` missing, `5` external qualification, `7` out of scope). Payments and delivery are simulated. Public hosting and billing are deferred. See [Current Status](docs/quality/STATUS.md) and the [Specification Ledger](docs/quality/SPECIFICATION_LEDGER.md).
+> **Project status:** **Local Docker product integrated on `main`; full 20-section specification remains incomplete** (`390` verified, `206` verification gaps, `11` partial, `0` missing, `5` external qualification, `7` out of scope). Payments and delivery are simulated. Public hosting and billing are deferred. See [Current Status](docs/quality/STATUS.md) and the [Specification Ledger](docs/quality/SPECIFICATION_LEDGER.md).
 
 ---
 

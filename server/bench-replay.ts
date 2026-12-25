@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { authoredDataset, type BenchFixture } from '../bench/authored.ts'
 import { moduleDataset, type ModuleCase } from '../bench/modules.ts'
 import { indexReport } from '../bench/evaluate.ts'
-import { datasetVersion, buildVersion } from './control-runtime.ts'
+import { datasetVersion, buildVersion, instruments, budgets } from './control-runtime.ts'
 import { samples } from './seed.ts'
 import { all, db, hash, one, run } from './db.ts'
 import { fail } from './schema.ts'
@@ -51,6 +51,25 @@ async function replayComponents() {
       model.update(path + ':missing\n')
     }
   }
+  const visionModel = createHash('sha256')
+  for (const { path } of files.filter((file) => file.path.startsWith('vision/'))) {
+    const asset = createHash('sha256')
+    try {
+      for await (const chunk of createReadStream(
+        resolve(process.env.DISCOVERY_MODELS || 'var/discovery-model', path),
+      )) {
+        asset.update(chunk)
+      }
+      visionModel.update(path + ':' + asset.digest('hex') + '\n')
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      visionModel.update(path + ':missing\n')
+    }
+  }
+  const featureFlags = {
+    requireReviewed: process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1',
+    syntheticEvidence: process.env.FOOD_KNOWLEDGE_SYNTHETIC === '1',
+  }
   const sources = readdirSync(root)
     .filter((name) => name.endsWith('.ts'))
     .sort()
@@ -58,6 +77,18 @@ async function replayComponents() {
     application: hash(sources.map((name) => name + '\0' + source(name)).join('\0')),
     dependencies: hash(source('../package-lock.json')),
     textEncoder: model.digest('hex'),
+    visionEncoder: visionModel.digest('hex'),
+    runtime: process.version,
+    promptConfig: hash(JSON.stringify({ instruments, budgets })),
+    retrievalConfig: hash(
+      source('retrieval-hybrid.ts') +
+        '\0' +
+        source('retrieval-model.ts') +
+        '\0' +
+        source('retrieval-ontology.ts'),
+    ),
+    policyVersion: hash(source('policy.ts') + '\0' + source('declarations.ts')),
+    featureFlags,
   }
 }
 const profiles = z.enum(['classic', 'catalogue'])
@@ -323,6 +354,13 @@ export function mountBenchReplay(app: Express) {
             captured.components.application !== components.application ||
             captured.components.dependencies !== components.dependencies ||
             captured.components.textEncoder !== components.textEncoder ||
+            captured.components.visionEncoder !== components.visionEncoder ||
+            captured.components.runtime !== components.runtime ||
+            captured.components.promptConfig !== components.promptConfig ||
+            captured.components.retrievalConfig !== components.retrievalConfig ||
+            captured.components.policyVersion !== components.policyVersion ||
+            JSON.stringify(captured.components.featureFlags) !==
+              JSON.stringify(components.featureFlags) ||
             captured.build !== buildVersion() ||
             captured.dataset !== datasetVersion() ||
             captured.environment.node !== process.versions.node ||
@@ -330,7 +368,7 @@ export function mountBenchReplay(app: Express) {
           )
             fail(
               'REPLAY_CONTEXT',
-              'An exact replay requires the original application, dependencies, text encoder, Node version and catalogue.',
+              'An exact replay requires the original application, dependencies, encoders, prompts, retrieval/policy config, feature flags, Node version and catalogue.',
             )
           const fixtures =
             id === undefined

@@ -1,21 +1,46 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import type { RequestHandler } from 'express'
-import { all, db, requestStorage, run } from './db.ts'
+import { all, db, one, requestStorage, run } from './db.ts'
+import { redactSecretsAndPII } from './redaction.ts'
 
-const traces = new AsyncLocalStorage<{ id: string; workflow?: string }>()
+export type TraceSpan = {
+  spanId: string
+  parentId: string | null
+  component: string
+  operation: string
+  started: number
+  duration: number
+  outcome: 'ok' | 'error' | 'blocked' | 'recovered'
+  errorCode?: string
+  meta?: Record<string, unknown>
+}
+
+const traces = new AsyncLocalStorage<{ id: string; workflow?: string; spans: TraceSpan[] }>()
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS request_traces(
     id TEXT PRIMARY KEY, created INTEGER NOT NULL, route TEXT NOT NULL, method TEXT NOT NULL,
     status INTEGER NOT NULL, duration INTEGER NOT NULL, workflow TEXT,
-    reads INTEGER NOT NULL, writes INTEGER NOT NULL, transactions INTEGER NOT NULL, rollbacks INTEGER NOT NULL
+    reads INTEGER NOT NULL, writes INTEGER NOT NULL, transactions INTEGER NOT NULL, rollbacks INTEGER NOT NULL,
+    spans TEXT NOT NULL DEFAULT '[]'
   );
   CREATE INDEX IF NOT EXISTS request_traces_time ON request_traces(created);
 `)
+try {
+  db.exec("ALTER TABLE request_traces ADD COLUMN spans TEXT NOT NULL DEFAULT '[]'")
+} catch {
+  // Existing installations already contain the spans column.
+}
 
 export const captureRequestTrace: RequestHandler = (req, res, next) => {
-  const trace = { id: randomUUID(), workflow: undefined as string | undefined }
+  const incoming = req.get('X-Request-Id')
+  const validIncoming = incoming && /^[A-Za-z0-9._-]{8,64}$/.test(incoming) ? incoming : undefined
+  const trace = {
+    id: validIncoming ?? randomUUID(),
+    workflow: undefined as string | undefined,
+    spans: [] as TraceSpan[],
+  }
   const operations = { reads: 0, writes: 0, transactions: 0, rollbacks: 0 }
   const started = Date.now()
   res.set('X-Request-Id', trace.id)
@@ -24,10 +49,11 @@ export const captureRequestTrace: RequestHandler = (req, res, next) => {
     const pattern: unknown = req.route?.path
     const route = Array.isArray(pattern) ? pattern.join(' | ') : pattern
     if (typeof route !== 'string' || res.locals.uid === undefined) return
-    if (!trace.workflow && res.statusCode < 400 && req.method === 'GET') return
+    if (!trace.workflow && !trace.spans.length && res.statusCode < 400 && req.method === 'GET')
+      return
     try {
       run(
-        'INSERT INTO request_traces VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT OR REPLACE INTO request_traces VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         trace.id,
         started,
         route,
@@ -39,6 +65,7 @@ export const captureRequestTrace: RequestHandler = (req, res, next) => {
         operations.writes,
         operations.transactions,
         operations.rollbacks,
+        JSON.stringify(redactSecretsAndPII(trace.spans.slice(0, 80))),
       )
       run(
         'DELETE FROM request_traces WHERE id IN (SELECT id FROM request_traces ORDER BY created DESC,rowid DESC LIMIT -1 OFFSET 400)',
@@ -50,9 +77,31 @@ export const captureRequestTrace: RequestHandler = (req, res, next) => {
   traces.run(trace, () => requestStorage.run(operations, next))
 }
 
+export function currentTraceId(): string | undefined {
+  return traces.getStore()?.id
+}
+
 export function correlateWorkflow(workflow: string) {
   const context = traces.getStore()
   if (context) context.workflow = workflow
+}
+
+export function recordTraceSpan(
+  span: Omit<TraceSpan, 'spanId' | 'parentId'> & { parentId?: string | null },
+) {
+  const context = traces.getStore()
+  if (!context || context.spans.length >= 80) return
+  context.spans.push({
+    spanId: randomUUID(),
+    parentId: span.parentId ?? null,
+    component: span.component,
+    operation: span.operation,
+    started: span.started,
+    duration: Math.max(0, Math.round(span.duration)),
+    outcome: span.outcome,
+    errorCode: span.errorCode,
+    meta: span.meta ? redactSecretsAndPII(span.meta) : undefined,
+  })
 }
 
 type Summary = {
@@ -67,7 +116,23 @@ type Summary = {
   writes: number
   transactions: number
   rollbacks: number
+  spans: TraceSpan[]
 }
 
+const parseRow = (row: Omit<Summary, 'spans'> & { spans?: string }): Summary => ({
+  ...row,
+  spans: row.spans ? (JSON.parse(row.spans) as TraceSpan[]) : [],
+})
+
 export const recentRequestTraces = () =>
-  all<Summary>('SELECT * FROM request_traces ORDER BY created DESC,rowid DESC LIMIT 30')
+  all<Omit<Summary, 'spans'> & { spans?: string }>(
+    'SELECT * FROM request_traces ORDER BY created DESC,rowid DESC LIMIT 30',
+  ).map(parseRow)
+
+export function requestTraceById(id: string): Summary | undefined {
+  const row = one<Omit<Summary, 'spans'> & { spans?: string }>(
+    'SELECT * FROM request_traces WHERE id=?',
+    id,
+  )
+  return row ? parseRow(row) : undefined
+}
