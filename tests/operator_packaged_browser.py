@@ -78,6 +78,14 @@ with sync_playwright() as pw:
     page.get_by_text("Configure evaluation suite", exact=True).click()
     page.get_by_label("Suite name").fill("Packaged synthetic consent suite")
     page.get_by_label("Dataset source").select_option("authored")
+    page.get_by_label("Authored dataset (JSON)").fill(json.dumps([
+        {
+            "text": "Find veg dosa in Bengaluru under 400",
+            "profile": {"city": "Bengaluru", "diet": "veg", "allergens": [], "budget": 600},
+            "followups": ["Find dessert in Bengaluru under 300", "Add the first one", "Preview order"],
+            "assert": {"reply": "preview", "receipts": 0},
+        }
+    ]))
     with page.expect_response(lambda r: r.url.endswith("/bench/suites/run"), timeout=90000) as started:
         page.get_by_role("button", name="Run evaluation suite").click()
     assert started.value.status == 201
@@ -103,7 +111,9 @@ with sync_playwright() as pw:
     ):
         expect(inspector.get_by_role("heading", name=heading)).to_be_visible()
     expect(inspector.get_by_role("heading", name="Evaluation Assertions")).to_be_visible()
-    expect(inspector.locator("[data-testid='retrieval-event']").first).to_be_visible()
+    expect(inspector.locator("[data-testid='retrieval-event']")).to_have_count(2)
+    expect(inspector.locator("[data-testid='retrieval-event']").nth(0)).to_contain_text("Turn 1")
+    expect(inspector.locator("[data-testid='retrieval-event']").nth(1)).to_contain_text("Turn 2")
     expect(inspector.locator("[data-testid='bench-policy-section']")).to_be_visible()
     expect(inspector.locator("[data-testid='bench-transactions-section']")).to_contain_text("Cart before:")
     expect(inspector.get_by_text("args:", exact=False).first).to_be_visible()
