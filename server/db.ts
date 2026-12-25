@@ -54,16 +54,31 @@ export const run = (sql: string, ...args: SQLInputValue[]) => {
   counted('writes')
   return db.prepare(sql).run(...args)
 }
+let rollbackCallbacks: (() => void)[] | null = null
+export function onTxRollback(cb: () => void) {
+  if (rollbackCallbacks) rollbackCallbacks.push(cb)
+}
 export function tx<T>(fn: () => T): T {
   db.exec('BEGIN IMMEDIATE')
   counted('transactions')
+  const pending: (() => void)[] = []
+  rollbackCallbacks = pending
   try {
     const value = fn()
+    rollbackCallbacks = null
     db.exec('COMMIT')
     return value
   } catch (e) {
+    rollbackCallbacks = null
     db.exec('ROLLBACK')
     counted('rollbacks')
+    for (const cb of pending) {
+      try {
+        cb()
+      } catch {
+        // Diagnostic callbacks must never mask the authoritative transaction error.
+      }
+    }
     throw e
   }
 }

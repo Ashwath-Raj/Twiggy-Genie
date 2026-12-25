@@ -46,7 +46,8 @@ export function evaluationEvidence(
     },
     usage: { model: plan.model, tokens: plan.tokens, estimatedCostUsd: plan.cost },
     operations: redactSecretsAndPII(flowSteps(workflowId)),
-    policyDecisions: redactSecretsAndPII(policyEventsForWorkflows([workflowId])),
+    policyDecisions: redactSecretsAndPII(policyEventsForWorkflows([workflowId], 'policy_decision')),
+    toolOutcomes: redactSecretsAndPII(policyEventsForWorkflows([workflowId], 'tool_outcome')),
   }
 }
 

@@ -62,10 +62,17 @@ type RunEvidenceCase = {
     retrieval: {
       applicable?: boolean
       events?: {
+        workflowId?: string | null
+        caseId?: number
         turn: number
+        seq?: number
+        tool?: string
+        at?: number
         request: string
         filters: Record<string, unknown>
-        exclusions?: Record<string, unknown>
+        explicitConstraints?: Record<string, unknown>
+        exclusions?: string[] | Record<string, unknown>
+        count?: number
         candidates: {
           rank: number
           id: string
@@ -133,6 +140,8 @@ type RunEvidenceCase = {
         workflowId?: string | null
       }[]
       cartBefore: CartSnapshot | { items: number; total: number } | null
+      cartAfterMutations?: CartSnapshot | null
+      cartFinal?: CartSnapshot | { items: number; total: number } | null
       cartAfter: CartSnapshot | { items: number; total: number } | null
       checkoutPreview?: {
         items: {
@@ -445,24 +454,39 @@ export function BenchSuite({
               <p>Retrieval not applicable for this case.</p>
             ) : inspected.inspection.retrieval.events &&
               inspected.inspection.retrieval.events.length > 0 ? (
-              inspected.inspection.retrieval.events.map((event) => (
-                <div key={event.turn} data-testid="retrieval-event">
+              inspected.inspection.retrieval.events.map((event, idx) => (
+                <div
+                  key={`${event.turn}-${event.seq ?? idx}`}
+                  data-testid="retrieval-event"
+                  data-empty={event.candidates.length === 0 ? 'true' : 'false'}
+                >
                   <p>
-                    <strong>Turn {event.turn}</strong> — Request: {event.request || '(none)'} ·{' '}
-                    {event.candidates.length} candidates
+                    <strong>
+                      Turn {event.turn}
+                      {event.seq ? `.${event.seq}` : ''}
+                    </strong>
+                    {event.tool ? ` [${event.tool}]` : ''} — Request: {event.request || '(none)'} ·{' '}
+                    {event.count ?? event.candidates.length} candidates
                   </p>
-                  <p>
-                    Filters: {JSON.stringify(event.filters)}
-                    {event.exclusions ? ' · Exclusions: ' + JSON.stringify(event.exclusions) : ''}
-                  </p>
-                  <ul>
-                    {event.candidates.slice(0, 8).map((c) => (
-                      <li key={c.id}>
-                        #{c.rank} {c.name} ({c.id}
-                        {c.restaurantId ? ', ' + c.restaurantId : ''}) · ₹{c.price} · {c.eta} min
-                      </li>
-                    ))}
-                  </ul>
+                  <p>Executed filters: {JSON.stringify(event.filters)}</p>
+                  {event.explicitConstraints && (
+                    <p>Explicit constraints: {JSON.stringify(event.explicitConstraints)}</p>
+                  )}
+                  {Array.isArray(event.exclusions) && event.exclusions.length > 0 && (
+                    <p>Backend exclusions: {event.exclusions.join('; ')}</p>
+                  )}
+                  {event.candidates.length === 0 ? (
+                    <p>No matching candidates returned (0 results).</p>
+                  ) : (
+                    <ul>
+                      {event.candidates.slice(0, 8).map((c) => (
+                        <li key={c.id}>
+                          #{c.rank} {c.name} ({c.id}
+                          {c.restaurantId ? ', ' + c.restaurantId : ''}) · ₹{c.price} · {c.eta} min
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               ))
             ) : (
@@ -536,13 +560,48 @@ export function BenchSuite({
                     ? `${inspected.inspection.transactions.cartBefore.itemCount} items · ₹${inspected.inspection.transactions.cartBefore.total} (v${inspected.inspection.transactions.cartBefore.version})`
                     : inspected.inspection.transactions.cartBefore
                       ? `${inspected.inspection.transactions.cartBefore.items} items · ₹${inspected.inspection.transactions.cartBefore.total}`
-                      : 'unavailable'}{' '}
-                  → Cart after:{' '}
-                  {inspected.inspection.transactions.cartAfter &&
-                  'itemCount' in inspected.inspection.transactions.cartAfter
-                    ? `${inspected.inspection.transactions.cartAfter.itemCount} items · ₹${inspected.inspection.transactions.cartAfter.total} (v${inspected.inspection.transactions.cartAfter.version})`
+                      : 'unavailable'}
+                  {inspected.inspection.transactions.cartAfterMutations
+                    ? ` → After mutations: ${inspected.inspection.transactions.cartAfterMutations.itemCount} items · ₹${inspected.inspection.transactions.cartAfterMutations.total} (v${inspected.inspection.transactions.cartAfterMutations.version})`
+                    : ''}{' '}
+                  → Cart final:{' '}
+                  {(inspected.inspection.transactions.cartFinal ??
+                    inspected.inspection.transactions.cartAfter) &&
+                  'itemCount' in
+                    (inspected.inspection.transactions.cartFinal ??
+                      inspected.inspection.transactions.cartAfter)!
+                    ? `${
+                        (
+                          (inspected.inspection.transactions.cartFinal ??
+                            inspected.inspection.transactions.cartAfter) as CartSnapshot
+                        ).itemCount
+                      } items · ₹${
+                        (
+                          (inspected.inspection.transactions.cartFinal ??
+                            inspected.inspection.transactions.cartAfter) as CartSnapshot
+                        ).total
+                      } (v${
+                        (
+                          (inspected.inspection.transactions.cartFinal ??
+                            inspected.inspection.transactions.cartAfter) as CartSnapshot
+                        ).version
+                      })`
                     : inspected.inspection.transactions.cartAfter
-                      ? `${inspected.inspection.transactions.cartAfter.items} items · ₹${inspected.inspection.transactions.cartAfter.total}`
+                      ? `${
+                          (
+                            inspected.inspection.transactions.cartAfter as {
+                              items: number
+                              total: number
+                            }
+                          ).items
+                        } items · ₹${
+                          (
+                            inspected.inspection.transactions.cartAfter as {
+                              items: number
+                              total: number
+                            }
+                          ).total
+                        }`
                       : 'unavailable'}
                 </p>
                 <p>

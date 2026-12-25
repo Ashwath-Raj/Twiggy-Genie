@@ -303,6 +303,8 @@ export async function evaluateModules(
               result: step.result ?? null,
             })),
           cartBefore: cartSnapshot(cartBeforeState),
+          cartAfterMutations: null,
+          cartFinal: cartSnapshot(cartAfterState),
           cartAfter: cartSnapshot(cartAfterState),
           checkoutPreview: null,
           orderReceipts: receipts.map((r) => ({

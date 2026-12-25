@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { all, db, one, run, tx, hash } from './db.ts'
+import { all, db, one, run, tx, hash, onTxRollback } from './db.ts'
 import { fail } from './schema.ts'
 import { currentWorkflowId } from './request-traces.ts'
 import { redactSecretsAndPII } from './redaction.ts'
@@ -346,7 +346,13 @@ export function flowSteps(id: string) {
 db.exec(`CREATE TABLE IF NOT EXISTS control_policy_events(
  id INTEGER PRIMARY KEY, at INTEGER NOT NULL, operation TEXT NOT NULL, decision TEXT NOT NULL, reason TEXT, amount REAL, lines INTEGER, stage TEXT
 )`)
-for (const column of ['workflow_id TEXT', 'rule TEXT', 'policy_version TEXT', 'context TEXT']) {
+for (const column of [
+  'workflow_id TEXT',
+  'rule TEXT',
+  'policy_version TEXT',
+  'context TEXT',
+  'event_kind TEXT',
+]) {
   try {
     db.exec(`ALTER TABLE control_policy_events ADD COLUMN ${column}`)
   } catch {
@@ -356,6 +362,22 @@ for (const column of ['workflow_id TEXT', 'rule TEXT', 'policy_version TEXT', 'c
 db.exec(
   'CREATE INDEX IF NOT EXISTS control_policy_events_workflow ON control_policy_events(workflow_id)',
 )
+try {
+  db.exec(`
+    UPDATE control_policy_events
+    SET event_kind = CASE
+      WHEN rule LIKE 'tool:%' THEN 'tool_outcome'
+      WHEN rule LIKE 'security:%' THEN 'security_event'
+      WHEN operation = 'authorization' THEN 'security_event'
+      WHEN rule LIKE 'eligibility:%' THEN 'policy_decision'
+      ELSE 'tool_outcome'
+    END
+    WHERE event_kind IS NULL
+  `)
+} catch {
+  // Backfill is best-effort for legacy diagnostic rows.
+}
+export type PolicyEventKind = 'policy_decision' | 'tool_outcome' | 'security_event'
 let cachedPolicyVersion: string | undefined
 export function activePolicyVersion() {
   if (!cachedPolicyVersion) {
@@ -372,6 +394,7 @@ export type PolicyDecisionEvent = {
   id: number
   at: number
   workflow_id: string | null
+  event_kind: PolicyEventKind
   operation: string
   rule: string | null
   decision: string
@@ -392,6 +415,7 @@ function keepEvent(
   extra: {
     workflowId?: string | null
     rule?: string | null
+    eventKind?: PolicyEventKind
     context?: Record<string, unknown> | null
   } = {},
 ) {
@@ -401,22 +425,29 @@ function keepEvent(
     const redactedContext = extra.context
       ? JSON.stringify(redactSecretsAndPII(extra.context))
       : null
-    const ev = run(
-      'INSERT INTO control_policy_events(at,operation,decision,reason,amount,lines,stage,workflow_id,rule,policy_version,context) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-      Date.now(),
-      operation,
-      decision,
-      reason,
-      amount,
-      lines,
-      stage,
-      workflowId,
-      extra.rule ?? null,
-      activePolicyVersion(),
-      redactedContext,
-    )
-    if (Number(ev.lastInsertRowid) % 100 === 0)
-      run('DELETE FROM control_policy_events WHERE id<=?', Number(ev.lastInsertRowid) - 5000)
+    const eventKind: PolicyEventKind = extra.eventKind ?? 'tool_outcome'
+    const now = Date.now()
+    const persist = () => {
+      const ev = run(
+        'INSERT INTO control_policy_events(at,operation,decision,reason,amount,lines,stage,workflow_id,rule,policy_version,context,event_kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+        now,
+        operation,
+        decision,
+        reason,
+        amount,
+        lines,
+        stage,
+        workflowId,
+        extra.rule ?? null,
+        activePolicyVersion(),
+        redactedContext,
+        eventKind,
+      )
+      if (Number(ev.lastInsertRowid) % 100 === 0)
+        run('DELETE FROM control_policy_events WHERE id<=?', Number(ev.lastInsertRowid) - 5000)
+    }
+    persist()
+    if (eventKind === 'policy_decision' && decision === 'reject') onTxRollback(persist)
   } catch {
     /* Core transaction outcome is authoritative. */
   }
@@ -442,6 +473,7 @@ export function recordPolicyDecision(input: {
     {
       workflowId: input.workflowId,
       rule: input.rule,
+      eventKind: 'policy_decision',
       context: input.context ?? null,
     },
   )
@@ -469,6 +501,7 @@ export function recordToolPolicy(name: string, ok: boolean, result: unknown) {
   if (typeof r.requires_renewal === 'boolean') context.requiresRenewal = r.requires_renewal
   keepEvent(name, ok ? 'accepted' : 'rejected', reason, amount, lines, stage, {
     rule: `tool:${name}:${ok ? 'allow' : 'reject'}`,
+    eventKind: 'tool_outcome',
     context: Object.keys(context).length ? context : null,
   })
 }
@@ -488,6 +521,7 @@ export function recordSecurityEvent(code: unknown) {
   )
     keepEvent('authorization', 'rejected', code, null, null, 'security', {
       rule: `security:${code.toLowerCase()}`,
+      eventKind: 'security_event',
     })
 }
 function parsePolicyEventRow(row: {
@@ -500,6 +534,7 @@ function parsePolicyEventRow(row: {
   lines: number | null
   stage: string | null
   workflow_id?: string | null
+  event_kind?: string | null
   rule?: string | null
   policy_version?: string | null
   context?: string | null
@@ -512,10 +547,21 @@ function parsePolicyEventRow(row: {
       context = null
     }
   }
+  const event_kind: PolicyEventKind =
+    row.event_kind === 'policy_decision' ||
+    row.event_kind === 'tool_outcome' ||
+    row.event_kind === 'security_event'
+      ? row.event_kind
+      : row.rule?.startsWith('eligibility:')
+        ? 'policy_decision'
+        : row.rule?.startsWith('security:') || row.operation === 'authorization'
+          ? 'security_event'
+          : 'tool_outcome'
   return {
     id: row.id,
     at: row.at,
     workflow_id: row.workflow_id ?? null,
+    event_kind,
     operation: row.operation,
     rule: row.rule ?? null,
     decision: row.decision,
@@ -538,15 +584,18 @@ export const policyEvents = () =>
     lines: number | null
     stage: string | null
     workflow_id: string | null
+    event_kind: string | null
     rule: string | null
     policy_version: string | null
     context: string | null
   }>('SELECT * FROM control_policy_events ORDER BY id DESC LIMIT 100').map(parsePolicyEventRow)
 
-export function policyEventsForWorkflows(workflowIds: string[]) {
+export function policyEventsForWorkflows(workflowIds: string[], eventKind?: PolicyEventKind) {
   const unique = [...new Set(workflowIds.filter(Boolean))]
   if (!unique.length) return [] as PolicyDecisionEvent[]
   const placeholders = unique.map(() => '?').join(',')
+  const kindClause = eventKind ? ' AND event_kind = ?' : ''
+  const params = eventKind ? [...unique, eventKind] : unique
   return all<{
     id: number
     at: number
@@ -557,11 +606,12 @@ export function policyEventsForWorkflows(workflowIds: string[]) {
     lines: number | null
     stage: string | null
     workflow_id: string | null
+    event_kind: string | null
     rule: string | null
     policy_version: string | null
     context: string | null
   }>(
-    `SELECT * FROM control_policy_events WHERE workflow_id IN (${placeholders}) ORDER BY id ASC`,
-    ...unique,
+    `SELECT * FROM control_policy_events WHERE workflow_id IN (${placeholders})${kindClause} ORDER BY id ASC`,
+    ...params,
   ).map(parsePolicyEventRow)
 }

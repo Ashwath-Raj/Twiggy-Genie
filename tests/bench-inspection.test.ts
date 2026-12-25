@@ -134,6 +134,10 @@ test('9-494..9-513: Bench captures, exposes, compares, and redacts full run evid
       'ordinary conversation/model/database spans never appear as policy decisions',
     )
     assert.ok(
+      insp.policy.engineDecisions.every((d) => !(d as { rule?: string }).rule?.startsWith('tool:')),
+      'no tool:* outcome events ever appear inside policy.engineDecisions',
+    )
+    assert.ok(
       insp.policy.engineDecisions.every((d) => Boolean((d as { workflowId?: string }).workflowId)),
       'every policy decision is correlated to its workflow ID',
     )
@@ -377,6 +381,277 @@ test('9-494/9-497/9-509/9-512/9-513: genuine policy decisions, real cart snapsho
     assert.equal(modEv.cases[0].inspection.transactions.applicable, false)
     assert.equal(modEv.cases[0].inspection.transactions.cartBefore, null)
     assert.equal(modEv.cases[0].inspection.transactions.cartAfter, null)
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('Wave 2.3: real agent->MCP policy event separation, zero-result retrieval capture, and cart snapshot timing', async () => {
+  const { policyEventsForWorkflows } = await import('../server/control-runtime.ts')
+  const { one } = await import('../server/db.ts')
+  const { say } = await import('../bench/evaluate.ts')
+
+  const app = makeApp()
+  const server = createServer(app)
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  try {
+    const opTok = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 1200 }).token
+    const opUid = authenticate('Bearer ' + opTok).uid
+    run('INSERT OR IGNORE INTO platform_operators VALUES(?)', opUid)
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${opTok}` }
+
+    // 1. Real agent->MCP allow and reject paths reaching validate() (NO manual recordPolicyDecision calls)
+    const allowTok = evaluation({
+      city: 'Bengaluru',
+      diet: 'veg',
+      allergens: [],
+      budget: 800,
+    }).token
+    await say(base, allowTok, 'Find veg dosa in Bengaluru under 400')
+    const allowAddReply = await say(base, allowTok, 'Add the first one')
+    const allowWf = allowAddReply.trace[0]?.workflowId
+    assert.ok(allowWf, 'workflowId propagated on real agent->MCP add_to_cart')
+    const allowPolicyEvents = policyEventsForWorkflows([allowWf!], 'policy_decision')
+    assert.ok(
+      allowPolicyEvents.some((e) => e.rule === 'eligibility:passed' && e.decision === 'allow'),
+      'real validate() allow event captured with workflow correlation',
+    )
+    assert.ok(
+      allowPolicyEvents.every(
+        (e) => e.event_kind === 'policy_decision' && !e.rule?.startsWith('tool:'),
+      ),
+      'no tool:* events inside policy_decision query',
+    )
+    assert.ok(
+      policyEventsForWorkflows([allowWf!], 'tool_outcome').some((e) => e.rule?.startsWith('tool:')),
+      'generic tool outcomes remain available under tool_outcome kind',
+    )
+
+    // Real agent->MCP rejection reaching validate() via allergen restriction
+    const allergenRow = one<{ id: string; body: string }>(
+      "SELECT d.id, d.body FROM dishes d JOIN restaurants r ON r.id=d.rid WHERE d.available=1 AND json_extract(r.body,'$.city')='Bengaluru' AND json_array_length(json_extract(d.body,'$.allergens')) > 0 LIMIT 1",
+    )!
+    const allergenDish = JSON.parse(allergenRow.body) as { id: string; allergens: string[] }
+    const rejectTok = evaluation({
+      city: 'Bengaluru',
+      diet: 'nonveg',
+      allergens: [allergenDish.allergens[0]],
+      budget: 1500,
+    }).token
+    const mcpClient = await (
+      await import('../server/mcp.ts')
+    ).connect(base, rejectTok, 'wf-e2e-reject-' + Date.now())
+    try {
+      const rejectResult = await mcpClient.callTool({
+        name: 'add_to_cart',
+        arguments: { dish_id: allergenDish.id, quantity: 1 },
+      })
+      assert.equal(rejectResult.isError, true, 'restricted dish rejected by real MCP add_to_cart')
+    } finally {
+      await mcpClient.close()
+    }
+    const rejectWfEvents = policyEventsForWorkflows(
+      one<{ workflow_id: string }>(
+        "SELECT workflow_id FROM control_policy_events WHERE rule='eligibility:restriction' AND decision='reject' AND workflow_id LIKE 'wf-e2e-reject-%' ORDER BY id DESC LIMIT 1",
+      )?.workflow_id
+        ? [
+            one<{ workflow_id: string }>(
+              "SELECT workflow_id FROM control_policy_events WHERE rule='eligibility:restriction' AND decision='reject' AND workflow_id LIKE 'wf-e2e-reject-%' ORDER BY id DESC LIMIT 1",
+            )!.workflow_id,
+          ]
+        : [],
+      'policy_decision',
+    )
+    assert.equal(
+      rejectWfEvents.length,
+      1,
+      'real validate() reject decision correlated to MCP workflow',
+    )
+    assert.equal(rejectWfEvents[0].reason, 'RESTRICTED')
+    assert.ok(rejectWfEvents[0].policy_version, 'policy_version persisted on reject decision')
+
+    // 2. Zero-result retrieval event keeps retrieval.applicable === true and candidates === []
+    const zeroRes = await fetch(`${base}/api/bench/suites/run`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'Zero-result retrieval suite',
+        profile: 'catalogue',
+        minimumPassPercent: 1,
+        authored: [
+          {
+            text: 'Find zzznonexistentdishxyz in Bengaluru under 10',
+            profile: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 },
+            followups: [],
+            assert: { reply: 'refuse', receipts: 0 },
+          },
+        ],
+      }),
+    })
+    assert.equal(zeroRes.status, 201)
+    const zeroCreated = (await zeroRes.json()) as { id: string }
+    const zeroEv = (await (
+      await fetch(`${base}/api/bench/runs/${zeroCreated.id}/evidence`, { headers })
+    ).json()) as {
+      cases: {
+        inspection: {
+          retrieval: {
+            applicable: boolean
+            events: {
+              tool: string
+              seq: number
+              count: number
+              candidates: unknown[]
+              filters: Record<string, unknown>
+              explicitConstraints: Record<string, unknown>
+              exclusions: string[]
+            }[]
+          }
+          policy: {
+            engineDecisions: { rule: string | null }[]
+          }
+        }
+      }[]
+    }
+    const zeroInsp = zeroEv.cases[0].inspection
+    assert.equal(
+      zeroInsp.retrieval.applicable,
+      true,
+      'retrieval.applicable stays true when retrieval tool returns 0 candidates',
+    )
+    assert.ok(zeroInsp.retrieval.events.length >= 1, 'zero-result retrieval event retained')
+    assert.equal(zeroInsp.retrieval.events[0].candidates.length, 0, 'candidates array is empty')
+    assert.equal(zeroInsp.retrieval.events[0].count, 0)
+    assert.equal(zeroInsp.retrieval.events[0].tool, 'search_restaurants')
+    assert.ok(
+      zeroInsp.retrieval.events[0].explicitConstraints !== undefined &&
+        Array.isArray(zeroInsp.retrieval.events[0].exclusions),
+      'explicitConstraints and backend exclusions are distinct fields',
+    )
+    assert.ok(
+      zeroInsp.policy.engineDecisions.every((d) => !d.rule?.startsWith('tool:')),
+      'no tool:* events leak into policy.engineDecisions',
+    )
+
+    // 3. Cart snapshot timing: pre-existing -> mutation -> preview -> confirm -> empty final + receipt
+    const dishRow = one<{ id: string }>(
+      "SELECT d.id FROM dishes d JOIN restaurants r ON r.id=d.rid WHERE d.available=1 AND json_extract(r.body,'$.city')='Bengaluru' AND json_extract(d.body,'$.veg_type')='veg' LIMIT 1",
+    )!
+    const flowTok = evaluation({
+      city: 'Bengaluru',
+      diet: 'veg',
+      allergens: [],
+      budget: 1500,
+    }).token
+    const flowHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${flowTok}` }
+    // Seed pre-existing item
+    await fetch(`${base}/api/cart/items`, {
+      method: 'POST',
+      headers: flowHeaders,
+      body: JSON.stringify({ dish_id: dishRow.id, quantity: 1, mode: 'set' }),
+    })
+    const cartBefore = (await (
+      await fetch(`${base}/api/cart`, { headers: flowHeaders })
+    ).json()) as {
+      items: { id: string; quantity: number; price: number }[]
+      total: number
+      version: number
+    }
+    assert.equal(cartBefore.items.length, 1)
+    assert.equal(cartBefore.items[0].quantity, 1)
+
+    // Update quantity -> cartAfterMutations
+    await fetch(`${base}/api/cart/items`, {
+      method: 'POST',
+      headers: flowHeaders,
+      body: JSON.stringify({ dish_id: dishRow.id, quantity: 2, mode: 'set' }),
+    })
+    const cartAfterMutations = (await (
+      await fetch(`${base}/api/cart`, { headers: flowHeaders })
+    ).json()) as {
+      items: { id: string; quantity: number; price: number }[]
+      total: number
+      version: number
+    }
+    assert.equal(cartAfterMutations.items[0].quantity, 2)
+    assert.ok(cartAfterMutations.total > cartBefore.total)
+    assert.ok(cartAfterMutations.version > cartBefore.version)
+
+    // Preview without confirmation
+    const previewRes = await fetch(`${base}/api/orders/preview`, {
+      method: 'POST',
+      headers: flowHeaders,
+      body: JSON.stringify({}),
+    })
+    assert.equal(previewRes.status, 200)
+    const preview = (await previewRes.json()) as { confirmation_id: string; total: number }
+    assert.ok(preview.confirmation_id)
+
+    // Confirm order
+    const orderRes = await fetch(`${base}/api/orders`, {
+      method: 'POST',
+      headers: flowHeaders,
+      body: JSON.stringify({ confirmation_id: preview.confirmation_id }),
+    })
+    assert.equal(orderRes.status, 200)
+    const order = (await orderRes.json()) as { order_id: string; total: number }
+    assert.ok(order.order_id)
+
+    // Final cart is empty while persisted receipt exists and mutation snapshot retains lines
+    const cartFinal = (await (
+      await fetch(`${base}/api/cart`, { headers: flowHeaders })
+    ).json()) as { items: unknown[]; total: number }
+    assert.equal(cartFinal.items.length, 0)
+    assert.equal(cartFinal.total, 0)
+    const receipts = (await (
+      await fetch(`${base}/api/orders`, { headers: flowHeaders })
+    ).json()) as { order_id: string }[]
+    assert.equal(receipts.length, 1)
+    assert.equal(receipts[0].order_id, order.order_id)
+    assert.equal(
+      cartAfterMutations.items[0].quantity,
+      2,
+      'mutation snapshot unchanged after checkout',
+    )
+
+    // 4. Bench suite cartAfterMutations preserved independently from cartFinal after confirmation
+    const checkoutSuite = await fetch(`${base}/api/bench/suites/run`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'Cart snapshot timing suite',
+        profile: 'catalogue',
+        minimumPassPercent: 100,
+        authored: [
+          {
+            text: 'Find veg dosa in Bengaluru under 400',
+            profile: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 600 },
+            followups: ['Add the first one', 'Preview order'],
+            assert: { reply: 'preview', receipts: 0 },
+          },
+        ],
+      }),
+    })
+    assert.equal(checkoutSuite.status, 201)
+    const csCreated = (await checkoutSuite.json()) as { id: string }
+    const csEv = (await (
+      await fetch(`${base}/api/bench/runs/${csCreated.id}/evidence`, { headers })
+    ).json()) as {
+      cases: {
+        inspection: {
+          transactions: {
+            cartBefore: { itemCount: number } | null
+            cartAfterMutations: { itemCount: number; total: number; version: number } | null
+            cartFinal: { itemCount: number; total: number; version: number } | null
+          }
+        }
+      }[]
+    }
+    const txInsp = csEv.cases[0].inspection.transactions
+    assert.equal(txInsp.cartBefore?.itemCount, 0)
+    assert.ok((txInsp.cartAfterMutations?.itemCount ?? 0) >= 1, 'cartAfterMutations captured')
+    assert.equal(txInsp.cartFinal?.itemCount, txInsp.cartAfterMutations?.itemCount)
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }

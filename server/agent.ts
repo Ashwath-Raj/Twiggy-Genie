@@ -29,6 +29,22 @@ import { history, type Order, type Cart } from './commerce.ts'
 import { interpret, normalize } from './intent.ts'
 import { Fault, fail, errorResult, type Filters, type Restaurant } from './schema.ts'
 
+export type RetrievalTrace = {
+  seq: number
+  at: number
+  count: number
+  candidates: {
+    rank: number
+    id: string
+    name: string
+    restaurantId: string
+    price: number
+    eta: number
+    vegType: string
+    allergens: string[]
+  }[]
+  exclusions: string[]
+}
 export type Trace = {
   tool: Tool
   ms: number
@@ -40,6 +56,7 @@ export type Trace = {
   workflowId?: string
   args?: Record<string, unknown>
   result?: Record<string, unknown>
+  retrieval?: RetrievalTrace
 }
 export type Reply = {
   kind: 'clarify' | 'refuse' | 'results' | 'cart' | 'preview' | 'order' | 'cancel' | 'error'
@@ -176,6 +193,7 @@ export async function chat(req: Request, res: Response) {
       const p = effective(uid)
       let action: string | undefined
       const traces: Trace[] = []
+      let retrievalSeq = 0
       send('intent', plan.intent)
       log('decision', { uid, intent: plan.intent, model: plan.model })
       const client = await connect('http://127.0.0.1:' + req.socket.localPort, token, workflow.id)
@@ -207,6 +225,7 @@ export async function chat(req: Request, res: Response) {
               error?: { message: string; code: string }
               items?: Item[]
               dishes?: Item[]
+              excluded?: string[]
               total?: number
               status?: string
               count?: number
@@ -248,6 +267,27 @@ export async function chat(req: Request, res: Response) {
               ].includes(key),
           ),
         )
+        const retrieval: RetrievalTrace | undefined =
+          tool === 'search_restaurants' || tool === 'get_menu'
+            ? {
+                seq: ++retrievalSeq,
+                at: Date.now(),
+                count: body?.count ?? body?.dishes?.length ?? 0,
+                candidates: (body?.dishes ?? []).slice(0, 25).map((dish, rankIndex) => ({
+                  rank: rankIndex + 1,
+                  id: dish.id,
+                  name: dish.name,
+                  restaurantId: dish.restaurant_id,
+                  price: dish.price,
+                  eta: dish.eta,
+                  vegType: dish.veg_type,
+                  allergens: dish.allergens,
+                })),
+                exclusions: Array.isArray(body?.excluded)
+                  ? body.excluded.filter((entry): entry is string => typeof entry === 'string')
+                  : [],
+              }
+            : undefined
         const trace: Trace = {
           tool,
           summary,
@@ -259,6 +299,7 @@ export async function chat(req: Request, res: Response) {
           workflowId: workflow.id,
           args: safeArgs,
           result: redactSecretsAndPII(boundedResult),
+          ...(retrieval ? { retrieval } : {}),
         }
         workflow.step(workerFor[tool] ?? 'tool', tool, trace.ms, {
           outcome: trace.ok ? 'accepted' : 'rejected',
