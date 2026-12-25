@@ -42,7 +42,7 @@ async function sendEffectMessage(payload: {
   beforeState?: unknown
   afterState?: unknown
   reason?: string
-}): Promise<{ alreadyCompleted: boolean }> {
+}): Promise<{ alreadyCompleted: boolean; state?: string; afterState?: unknown }> {
   const seq = ++effectSeq
   return new Promise((resolve) => {
     const handler = (msg: unknown) => {
@@ -53,8 +53,15 @@ async function sendEffectMessage(payload: {
         (msg as { effectAck: number }).effectAck === seq
       ) {
         parentPort!.off('message', handler)
+        const reply = msg as {
+          alreadyCompleted?: boolean
+          state?: string
+          afterState?: unknown
+        }
         resolve({
-          alreadyCompleted: Boolean((msg as { alreadyCompleted?: boolean }).alreadyCompleted),
+          alreadyCompleted: Boolean(reply.alreadyCompleted),
+          state: reply.state,
+          afterState: reply.afterState,
         })
       }
     }
@@ -70,7 +77,8 @@ async function runJournaledEffect<T>(
   beforeState: unknown,
   apply: () => T | Promise<T>,
   describeAfter: (result: T) => unknown,
-): Promise<{ skipped: boolean; result?: T }> {
+  rehydrate?: (afterState: unknown) => void | Promise<void>,
+): Promise<{ mode: 'applied' | 'rehydrated'; skipped: boolean; result?: T }> {
   const begun = await sendEffectMessage({
     phase: 'begin',
     eventId,
@@ -78,7 +86,12 @@ async function runJournaledEffect<T>(
     effectId,
     beforeState,
   })
-  if (begun.alreadyCompleted) return { skipped: true }
+  if (begun.alreadyCompleted) {
+    // Rebuild ephemeral :memory: worker state from the recorded authoritative after_state
+    // without committing a duplicate logical effect or second completion record.
+    if (rehydrate) await rehydrate(begun.afterState)
+    return { mode: 'rehydrated', skipped: true }
+  }
   try {
     const result = await apply()
     await sendEffectMessage({
@@ -88,7 +101,7 @@ async function runJournaledEffect<T>(
       effectId,
       afterState: describeAfter(result),
     })
-    return { skipped: false, result }
+    return { mode: 'applied', skipped: false, result }
   } catch (error) {
     await sendEffectMessage({
       phase: 'fail',
@@ -419,102 +432,143 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
     }
   }
   if (cfg === 'closure') {
-    await runJournaledEffect(
+    const applyClosure = (isOpen: boolean) => {
+      replace('restaurants', rid, { ...body('restaurants', rid), is_open: isOpen })
+      invalidateRestaurant(rid)
+    }
+    const outcome = await runJournaledEffect(
       'closure',
       1,
       'restaurant-close',
       { is_open: body('restaurants', rid).is_open },
-      () => replace('restaurants', rid, { ...body('restaurants', rid), is_open: false }),
+      () => applyClosure(false),
       () => ({ is_open: false }),
+      (after) => applyClosure(Boolean((after as { is_open?: boolean })?.is_open ?? false)),
     )
-    note('Kitchen event', 'closed', 'Kitchen closes after the customer receives a preview.')
+    note(
+      'Kitchen event',
+      outcome.mode === 'rehydrated' ? 'rehydrated-closed' : 'closed',
+      'Kitchen closes after the customer receives a preview.',
+    )
   } else if (cfg === 'hours') {
-    await runJournaledEffect(
+    const outcome = await runJournaledEffect(
       'hours',
       1,
       'clock-advance',
-      { time: '01:59 IST' },
+      { time: '01:59 IST', utcMs: Date.UTC(2026, 0, 1, 20, 29) },
       () => setFixtureOpeningTime(Date.UTC(2026, 0, 1, 20, 30)),
-      () => ({ time: '02:00 IST' }),
+      () => ({ time: '02:00 IST', utcMs: Date.UTC(2026, 0, 1, 20, 30) }),
+      (after) =>
+        setFixtureOpeningTime(
+          Number((after as { utcMs?: number })?.utcMs ?? Date.UTC(2026, 0, 1, 20, 30)),
+        ),
     )
     note(
       'Opening-hours event',
-      'closed',
+      outcome.mode === 'rehydrated' ? 'rehydrated-closed' : 'closed',
       'The synthetic clock reaches 02:00 IST before final approval.',
     )
   } else if (cfg === 'depletion') {
-    await runJournaledEffect(
+    const applyStock = (units: number) => {
+      run('UPDATE inventory SET units=? WHERE did=?', units, id)
+      syncStock(id)
+      invalidateRestaurant(rid)
+    }
+    const outcome = await runJournaledEffect(
       'depletion',
       1,
       'stock-zero',
       { units: one<{ units: number }>('SELECT units FROM inventory WHERE did=?', id)?.units ?? 0 },
-      () => {
-        run('UPDATE inventory SET units=0 WHERE did=?', id)
-        syncStock(id)
-      },
+      () => applyStock(0),
       () => ({ units: 0 }),
+      (after) => applyStock(Number((after as { units?: number })?.units ?? 0)),
     )
-    note('Inventory event', 'depleted', 'The last units became unavailable after preview.')
+    note(
+      'Inventory event',
+      outcome.mode === 'rehydrated' ? 'rehydrated-depleted' : 'depleted',
+      'The last units became unavailable after preview.',
+    )
   } else if (cfg === 'repricing') {
-    await runJournaledEffect(
+    const applyPrice = (price: number) => {
+      replace('dishes', id, { ...body('dishes', id), price })
+      invalidateRestaurant(rid)
+    }
+    const outcome = await runJournaledEffect(
       'repricing',
       1,
       'price-change',
       { price: fixture.price },
-      () => replace('dishes', id, { ...body('dishes', id), price: fixture.price + 1 }),
+      () => applyPrice(fixture.price + 1),
       () => ({ price: fixture.price + 1 }),
+      (after) => applyPrice(Number((after as { price?: number })?.price ?? fixture.price + 1)),
     )
-    note('Menu event', 'repriced', 'The current price is ₹' + (fixture.price + 1) + '.')
+    note(
+      'Menu event',
+      outcome.mode === 'rehydrated' ? 'rehydrated-repriced' : 'repriced',
+      'The current price is ₹' + (fixture.price + 1) + '.',
+    )
   } else if (cfg === 'expiry') {
-    await runJournaledEffect(
+    const expirePreview = () =>
+      run('UPDATE confirmations SET expires=? WHERE uid=?', Date.now() - 1000, uid)
+    const outcome = await runJournaledEffect(
       'expiry',
       1,
       'preview-expire',
       { expired: false },
-      () => run('UPDATE confirmations SET expires=? WHERE uid=?', Date.now() - 1000, uid),
+      expirePreview,
       () => ({ expired: true }),
+      () => {
+        expirePreview()
+      },
     )
-    note('Clock event', 'expired', 'The simulated five-minute review window ended.')
+    note(
+      'Clock event',
+      outcome.mode === 'rehydrated' ? 'rehydrated-expired' : 'expired',
+      'The simulated five-minute review window ended.',
+    )
   } else if (cfg === 'cart') {
-    // Grant a second session to the synthetic shopper so the cart version is tested across sessions.
-    await runJournaledEffect(
+    const removeLine = async () => {
+      const otherSession = random()
+      run('INSERT INTO sessions VALUES(?,?,?)', hash(otherSession), uid, Date.now() + 60_000)
+      const edit = await api('cart/items', { dish_id: id, quantity: 0, mode: 'set' }, otherSession)
+      if (!edit.ok) throw Error('The cart could not be changed')
+    }
+    const outcome = await runJournaledEffect(
       'cart',
       1,
       'concurrent-cart-remove',
       { dishId: id, quantity: 1 },
-      async () => {
-        const otherSession = random()
-        run('INSERT INTO sessions VALUES(?,?,?)', hash(otherSession), uid, Date.now() + 60_000)
-        const edit = await api(
-          'cart/items',
-          { dish_id: id, quantity: 0, mode: 'set' },
-          otherSession,
-        )
-        if (!edit.ok) throw Error('The cart could not be changed')
-      },
+      removeLine,
       () => ({ dishId: id, quantity: 0 }),
+      removeLine,
     )
-    note('Cart event', 'updated', 'The reviewed line was removed before checkout.')
+    note(
+      'Cart event',
+      outcome.mode === 'rehydrated' ? 'rehydrated-updated' : 'updated',
+      'The reviewed line was removed before checkout.',
+    )
   } else if (cfg === 'restrictions') {
-    await runJournaledEffect(
+    const dropAllergens = () => {
+      const metadata = body('dishes', id)
+      delete metadata.allergens
+      replace('dishes', id, metadata)
+    }
+    const outcome = await runJournaledEffect(
       'restrictions',
       1,
       'allergen-metadata-drop',
       { hasAllergens: Array.isArray(body('dishes', id).allergens) },
-      () => {
-        const metadata = body('dishes', id)
-        delete metadata.allergens
-        replace('dishes', id, metadata)
-      },
+      dropAllergens,
       () => ({ hasAllergens: false }),
+      dropAllergens,
     )
     note(
       'Menu event',
-      'metadata missing',
+      outcome.mode === 'rehydrated' ? 'rehydrated-metadata-missing' : 'metadata missing',
       'Allergen metadata became unavailable for a shopper with an exclusion.',
     )
   } else if (cfg === 'disconnect') {
-    await runJournaledEffect(
+    const outcome = await runJournaledEffect(
       'disconnect',
       1,
       'mcp-offline',
@@ -523,8 +577,16 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
         transport = 'offline'
       },
       () => ({ transport: 'offline' }),
+      (after) => {
+        transport = ((after as { transport?: 'online' | 'offline' | 'timeout' })?.transport ??
+          'offline') as 'online' | 'offline' | 'timeout'
+      },
     )
-    note('MCP event', 'offline', 'The transport returns a simulated service outage.')
+    note(
+      'MCP event',
+      outcome.mode === 'rehydrated' ? 'rehydrated-offline' : 'offline',
+      'The transport returns a simulated service outage.',
+    )
   } else {
     await runJournaledEffect(
       cfg,
@@ -586,6 +648,9 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
         return one<{ units: number }>('SELECT units FROM inventory WHERE did=?', id)?.units
       },
       (afterUnits) => ({ status: track(uid, order.order_id).status, units: afterUnits }),
+      () => {
+        if (track(uid, order.order_id).status !== 'REJECTED') rejectOrder(uid, order.order_id)
+      },
     )
     finalState = track(uid, order.order_id).status
     const after = one<{ units: number }>('SELECT units FROM inventory WHERE did=?', id)?.units

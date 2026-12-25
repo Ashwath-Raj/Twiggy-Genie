@@ -31,8 +31,8 @@ The columns below count individual requirements. A section can contain verified 
 | 18. Suggested Technical Components | 3 | 5 | 0 | 0 | 1 | 5 |
 | 19. Product Boundaries and Non-Goals | 5 | 4 | 0 | 0 | 0 | 0 |
 | 20. Definition of a Complete Product | 0 | 1 | 1 | 0 | 0 | 0 |
-| Additional closure criteria | 5 | 2 | 0 | 0 | 3 | 0 |
-| Total | 399 | 206 | 2 | 0 | 5 | 7 |
+| Additional closure criteria | 4 | 3 | 0 | 0 | 3 | 0 |
+| Total | 398 | 207 | 2 | 0 | 5 | 7 |
 
 ## Open acceptance work
 

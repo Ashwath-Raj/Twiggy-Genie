@@ -221,7 +221,7 @@ export async function evaluateModules(
       failure: passed ? '' : 'module-assertion',
       explanation: observations.map((step) => step.module + ' ' + step.status).join(' · '),
       inspection: {
-        retrieval: { candidates: [], filters: {}, exclusions: {} },
+        retrieval: { applicable: false, events: [], candidates: [], filters: {}, exclusions: {} },
         plan: {
           intent: 'module suite',
           transitions: observations.map((step, stepIndex) => ({
@@ -241,10 +241,14 @@ export async function evaluateModules(
           code: step.code ?? null,
           summary: step.summary,
           ms: step.ms,
+          workflowId: step.workflowId ?? null,
+          args: step.args ?? null,
+          result: step.result ?? null,
         })),
         policy: {
           applied: {},
           explicit: {},
+          engineDecisions: [],
           decisions: Object.entries(checks).map(([rule, ok]) => ({
             rule,
             outcome: ok ? ('allow' as const) : ('reject' as const),

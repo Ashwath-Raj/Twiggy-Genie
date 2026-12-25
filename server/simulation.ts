@@ -124,6 +124,8 @@ async function execute(
                 worker.postMessage({
                   effectAck: eff.seq,
                   alreadyCompleted: begun.alreadyCompleted,
+                  state: begun.record.state,
+                  afterState: begun.record.after_state,
                 })
               } else if (eff.phase === 'complete') {
                 completeSimulationEffect(

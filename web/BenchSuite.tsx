@@ -46,6 +46,13 @@ type RunEvidenceCase = {
   latency: number
   inspection: {
     retrieval: {
+      applicable?: boolean
+      events?: {
+        turn: number
+        request: string
+        filters: Record<string, unknown>
+        candidates: { rank: number; id: string; name: string; price: number; eta: number }[]
+      }[]
       candidates: { rank: number; id: string; name: string; price: number; eta: number }[]
       filters: Record<string, unknown>
       exclusions: Record<string, unknown>
@@ -61,10 +68,27 @@ type RunEvidenceCase = {
         toolCount: number
       }[]
     }
-    mcp: { tool: string; ok: boolean; code: string | null; summary: string; ms: number }[]
+    mcp: {
+      tool: string
+      ok: boolean
+      code: string | null
+      summary: string
+      ms: number
+      workflowId?: string | null
+      args?: Record<string, unknown> | null
+      result?: Record<string, unknown> | null
+    }[]
     policy: {
       applied: Record<string, unknown>
       explicit: Record<string, unknown>
+      engineDecisions?: {
+        turn: number
+        stage: string
+        operation: string
+        outcome: string
+        error: string | null
+        durationMs: number
+      }[]
       decisions: { rule: string; outcome: string; detail: string }[]
     }
     transactions: {
@@ -398,12 +422,26 @@ export function BenchSuite({
               {inspected.inspection.mcp.map((m, idx) => (
                 <li key={idx}>
                   {m.tool}: {m.ok ? 'ok' : m.code || 'error'} — {m.summary} ({m.ms} ms)
+                  {m.args && <pre>args: {JSON.stringify(m.args)}</pre>}
+                  {m.result && <pre>result: {JSON.stringify(m.result)}</pre>}
                 </li>
               ))}
             </ul>
           </section>
           <section>
             <h4>Policy Decisions</h4>
+            {inspected.inspection.policy.engineDecisions &&
+              inspected.inspection.policy.engineDecisions.length > 0 && (
+                <ul>
+                  {inspected.inspection.policy.engineDecisions.map((d, idx) => (
+                    <li key={idx}>
+                      Turn {d.turn} [{d.stage}] {d.operation}: <strong>{d.outcome}</strong>
+                      {d.error ? ' (' + d.error + ')' : ''} ({d.durationMs} ms)
+                    </li>
+                  ))}
+                </ul>
+              )}
+            <h5>Evaluation Assertions</h5>
             <ul>
               {inspected.inspection.policy.decisions.map((d) => (
                 <li key={d.rule}>

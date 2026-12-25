@@ -80,12 +80,52 @@ test('9-494..9-513: Bench captures, exposes, compares, and redacts full run evid
     assert.ok(evidence.components)
     assert.equal(evidence.cases.length, 1)
 
-    const insp = evidence.cases[0].inspection
+    const insp = evidence.cases[0].inspection as {
+      retrieval: {
+        applicable: boolean
+        events: { turn: number; candidates: { rank: number; id: string }[] }[]
+        candidates: { rank: number; id: string }[]
+        filters: Record<string, unknown>
+      }
+      plan: { intent: string; transitions: { turn: number; intent: string }[] }
+      mcp: {
+        tool: string
+        ok: boolean
+        summary: string
+        workflowId: string | null
+        args: Record<string, unknown> | null
+        result: Record<string, unknown> | null
+      }[]
+      policy: {
+        engineDecisions: { turn: number; stage: string; operation: string; outcome: string }[]
+        decisions: { rule: string; outcome: string }[]
+      }
+      transactions: {
+        cartMutations: { tool: string }[]
+        receiptsBefore: number
+        receiptsAfter: number
+      }
+    }
+    assert.equal(insp.retrieval.applicable, true)
+    assert.ok(insp.retrieval.events.length >= 1, 'per-turn retrieval events captured')
     assert.ok(insp.retrieval.candidates.length >= 1, '9-494/9-509: ranked candidates captured')
     assert.equal(insp.retrieval.candidates[0].rank, 1)
     assert.ok(insp.plan.transitions.length >= 2, '9-495/9-510: agent plan transitions captured')
     assert.ok(insp.mcp.length >= 2, '9-511: MCP calls captured')
-    assert.ok(insp.policy.decisions.length >= 1, '9-497/9-512: policy decisions captured')
+    assert.ok(
+      insp.mcp[0].args && typeof insp.mcp[0].args === 'object',
+      '9-511: structured MCP args captured',
+    )
+    assert.ok(
+      insp.mcp[0].result && typeof insp.mcp[0].result === 'object',
+      '9-511: structured MCP result captured',
+    )
+    assert.ok(insp.mcp[0].workflowId, '9-511: MCP workflow correlation captured')
+    assert.ok(
+      insp.policy.engineDecisions.length >= 1,
+      '9-497/9-512: actual policy-engine decisions captured',
+    )
+    assert.ok(insp.policy.decisions.length >= 1, 'evaluation assertions retained separately')
     assert.ok(insp.transactions.cartMutations.length >= 1, '9-513: cart mutations captured')
     assert.deepEqual(findCanaries(evidence, [opTok, userTok]), [], 'No tokens leaked in evidence')
 

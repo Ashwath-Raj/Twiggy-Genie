@@ -102,6 +102,9 @@ with sync_playwright() as pw:
         "Cart Mutations & Transactions",
     ):
         expect(inspector.get_by_role("heading", name=heading)).to_be_visible()
+    expect(inspector.get_by_role("heading", name="Evaluation Assertions")).to_be_visible()
+    expect(inspector.get_by_text("args:", exact=False).first).to_be_visible()
+    expect(inspector.get_by_text("result:", exact=False).first).to_be_visible()
     assert token not in inspector.inner_text()
     print("PASS Bench evidence inspector displays all five evidence categories and replay comparison")
     close = page.get_by_role("button", name="Close", exact=True)

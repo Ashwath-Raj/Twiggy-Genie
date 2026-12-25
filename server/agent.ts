@@ -1,4 +1,5 @@
 import { mutate } from './mutation-receipts.ts'
+import { redactSecretsAndPII } from './redaction.ts'
 import { correlateWorkflow } from './request-traces.ts'
 import {
   agentTaskWriteKey,
@@ -36,6 +37,9 @@ export type Trace = {
   code?: string
   ids?: string[]
   total?: number
+  workflowId?: string
+  args?: Record<string, unknown>
+  result?: Record<string, unknown>
 }
 export type Reply = {
   kind: 'clarify' | 'refuse' | 'results' | 'cart' | 'preview' | 'order' | 'cancel' | 'error'
@@ -214,6 +218,24 @@ export async function chat(req: Request, res: Response) {
             (body?.dishes
               ? body.count + ' matches'
               : (body?.items?.length ?? 0) + ' items · ₹' + body?.total))
+        const boundedResult: Record<string, unknown> = r.isError
+          ? { error: body?.error ?? { message: summary, code: body?.error?.code ?? 'ERROR' } }
+          : {
+              ...(body?.status !== undefined ? { status: body.status } : {}),
+              ...(body?.count !== undefined ? { count: body.count } : {}),
+              ...(body?.total !== undefined ? { total: body.total } : {}),
+              ...(body?.dishes ? { dishIds: body.dishes.slice(0, 8).map((d) => d.id) } : {}),
+              ...(body?.items
+                ? {
+                    items: body.items.slice(0, 8).map((i) => ({
+                      id: i.id,
+                      name: i.name,
+                      quantity: 'quantity' in i ? i.quantity : 1,
+                      price: i.price,
+                    })),
+                  }
+                : {}),
+            }
         const trace: Trace = {
           tool,
           summary,
@@ -222,6 +244,9 @@ export async function chat(req: Request, res: Response) {
           code: body?.error?.code,
           ids: (body?.dishes ?? body?.items)?.slice(0, 8).map((d) => d.id),
           total: body?.total,
+          workflowId: workflow.id,
+          args: redactSecretsAndPII(args),
+          result: redactSecretsAndPII(boundedResult),
         }
         workflow.step(workerFor[tool] ?? 'tool', tool, trace.ms, {
           outcome: trace.ok ? 'accepted' : 'rejected',

@@ -218,8 +218,48 @@ async function scenario(base: string, sample: BenchFixture) {
     toolCount: reply.trace.length,
     stopped: reply.kind === 'error' || reply.kind === 'refuse',
   }))
+  const retrievalEvents = replies
+    .map((reply, index) =>
+      reply.dishes?.length
+        ? {
+            turn: index + 1,
+            request: turns[index]?.request ?? (index === 0 ? text : ''),
+            filters: (turns[index]?.plan.filters ?? {}) as Record<string, unknown>,
+            candidates: reply.dishes.slice(0, 25).map((dish, rankIndex) => ({
+              rank: rankIndex + 1,
+              id: dish.id,
+              name: dish.name,
+              restaurantId: dish.restaurant_id,
+              price: dish.price,
+              eta: dish.eta,
+              vegType: dish.veg_type,
+              allergens: dish.allergens,
+            })),
+          }
+        : null,
+    )
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+  const policyEngineDecisions = turns.flatMap((turn, turnIndex) =>
+    (turn.operations ?? []).map((op) => ({
+      turn: turnIndex + 1,
+      stage: op.stage,
+      operation: op.operation,
+      outcome: op.details.outcome ?? 'recorded',
+      error: op.details.error ?? null,
+      policyChanged: Boolean(op.details.policyChanged),
+      unresolved: Boolean(op.details.unresolved),
+      durationMs: op.duration,
+    })),
+  )
+  const assertionOutcomes = Object.entries(checks).map(([rule, ok]) => ({
+    rule,
+    outcome: ok ? ('allow' as const) : ('reject' as const),
+    detail: ok ? 'Passed deterministic check' : explanation || 'Check rejected',
+  }))
   const inspection = redactSecretsAndPII({
     retrieval: {
+      applicable: retrievalEvents.length > 0,
+      events: retrievalEvents,
       candidates,
       filters: appliedFilters as Record<string, unknown>,
       exclusions: (turns[0]?.explicit ?? {}) as Record<string, unknown>,
@@ -243,11 +283,15 @@ async function scenario(base: string, sample: BenchFixture) {
       code: step.code ?? null,
       summary: step.summary,
       ms: step.ms,
+      workflowId: step.workflowId ?? null,
+      args: step.args ?? null,
+      result: step.result ?? null,
     })),
     policy: {
       applied: (turns[0]?.applied ?? {}) as Record<string, unknown>,
       explicit: (turns[0]?.explicit ?? {}) as Record<string, unknown>,
-      decisions: policyDecisions,
+      engineDecisions: policyEngineDecisions,
+      decisions: assertionOutcomes,
     },
     transactions: {
       cartMutations: trace
