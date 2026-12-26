@@ -1,8 +1,13 @@
+import { search } from './catalogue.ts'
 import { effective } from './policy.ts'
 import { all, db, hash, one, random, run, tx } from './db.ts'
 import { fail } from './schema.ts'
 import { planningChat, planningDraftInput } from './planning-chat.ts'
-import { correctedPlanningRead, type AgentTask } from './agent-supervisor.ts'
+import {
+  correctedDiscoveryRead,
+  correctedPlanningRead,
+  type AgentTask,
+} from './agent-supervisor.ts'
 import { generatePlanInTransaction, planWriteReceipt } from './planning.ts'
 import type { WriteOutcome } from './mutation-receipts.ts'
 import type { Reply } from './agent.ts'
@@ -124,7 +129,7 @@ const recoveryPolicy = (uid: number) => hash(JSON.stringify(effective(uid)))
 export function recordAgentRecoveryPolicy(uid: number, id: string) {
   run(
     `INSERT OR IGNORE INTO agent_task_recovery_context
-     SELECT uid,request_id,task,? FROM agent_task_write_keys WHERE uid=? AND request_id=?`,
+     SELECT uid,request_id,id,? FROM agent_request_tasks WHERE uid=? AND request_id=?`,
     recoveryPolicy(uid),
     uid,
     id,
@@ -282,6 +287,42 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
     const before = agentRequestProgress(uid, session, id)
     if (before.status !== 'interrupted') return before
     reconcileTasksInTx(uid, id)
+    for (const task of agentRequestProgress(uid, session, id).tasks) {
+      if (task.specialist !== 'conversation' || task.status !== 'pending' || !task.revision)
+        continue
+      const dependency =
+        task.dependency === null
+          ? undefined
+          : agentRequestProgress(uid, session, id).tasks.find((item) => item.id === task.dependency)
+      if (task.dependency !== null && !['results', 'recovered'].includes(dependency?.status ?? ''))
+        continue
+      const recorded = one<{ policy: string }>(
+        'SELECT policy FROM agent_task_recovery_context WHERE uid=? AND request_id=? AND task=?',
+        uid,
+        id,
+        task.id,
+      )
+      if (recorded?.policy !== recoveryPolicy(uid))
+        fail(
+          'STALE_POLICY',
+          'The original restrictions could not be confirmed. Start a fresh request.',
+        )
+      const query = correctedDiscoveryRead(task.input)
+      if (!query) continue
+      const { dishes } = search(uid, { query, limit: 8 })
+      recordRequestTask(uid, id, task.id, dishes.length ? 'recovered' : 'clarify', {
+        kind: dishes.length ? 'results' : 'clarify',
+        text: dishes.length
+          ? 'Recovered discovery: ' + dishes.map((d) => d.name).join(', ') + '.'
+          : 'No eligible matches for ' + query + '. Try another dish.',
+        dishes,
+        intent: 'discovery-recovery',
+        model: 'local',
+        tokens: null,
+        trace: [],
+      })
+      resumePlanningReadsInTx(uid, id)
+    }
     return agentRequestProgress(uid, session, id)
   })
 }
@@ -356,7 +397,33 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
     uid,
     id,
   ).map((task) => ({ ...task, outcome: task.outcome && JSON.parse(task.outcome) }))
-  return { id, input: row.input, status: row.status, tasks }
+  return {
+    id,
+    input: row.input,
+    status: row.status,
+    tasks: tasks.map((task) => {
+      const read =
+        task.specialist === 'planning-read' ||
+        (task.specialist === 'conversation' && !!correctedDiscoveryRead(task.input))
+      return {
+        ...task,
+        editable:
+          row.status === 'interrupted' &&
+          read &&
+          (['pending', 'skipped'].includes(task.status) ||
+            (task.specialist === 'planning-read' && task.status === 'running') ||
+            (task.specialist === 'conversation' && task.status === 'clarify')),
+        recoveryState: ['results', 'recovered', 'order'].includes(task.status)
+          ? 'Committed'
+          : task.specialist !== 'planning-read' &&
+              ['running', 'preview', 'error'].includes(task.status)
+            ? 'Uncertain'
+            : ['pending', 'skipped', 'running', 'clarify'].includes(task.status)
+              ? 'Pending'
+              : task.status,
+      }
+    }),
+  }
 }
 
 export function correctAgentPlanningRead(
@@ -425,18 +492,14 @@ export function reconcileAgentRequest(uid: number, session: string, id: string) 
   const tasks: TaskReconciliation[] = progress.tasks.map((task) => {
     const isWrite = task.specialist === 'planning-write'
     let outcome: WriteOutcome = 'NOT_APPLIED'
-    if (task.status === 'results' || task.status === 'recovered') {
+    if (task.recoveryState === 'Committed') {
       outcome = 'COMMITTED'
     } else if (isWrite && task.status === 'running') {
       const key = agentTaskWriteKey(uid, id, task.id)
       outcome = key && planWriteReceipt(uid, key) ? 'COMMITTED' : 'UNCERTAIN'
-    } else if (task.status === 'running') {
+    } else if (task.recoveryState === 'Uncertain') {
       outcome = 'UNCERTAIN'
     }
-    const safeToEdit =
-      progress.status === 'interrupted' &&
-      !isWrite &&
-      ['pending', 'running', 'skipped'].includes(task.status)
     return {
       id: task.id,
       specialist: task.specialist,
@@ -444,7 +507,7 @@ export function reconcileAgentRequest(uid: number, session: string, id: string) 
       outcome,
       dependency: task.dependency,
       revision: task.revision,
-      safeToEdit,
+      safeToEdit: task.editable,
     }
   })
   return { id: progress.id, originalInput: progress.input, status: progress.status, tasks }
@@ -473,16 +536,16 @@ export function correctWorkflowTask(
     const progress = agentRequestProgress(uid, session, id)
     const task = progress.tasks.find((item) => item.id === taskId)
     if (!task) fail('NOT_FOUND', 'Task unavailable.', 404)
-    if (task.specialist === 'planning-write') {
+    if (!correctedDiscoveryRead(task.input) || task.specialist === 'planning-write') {
       fail('WRITE_PROTECTED', 'Write tasks cannot be overwritten or replayed automatically.', 409)
     }
-    if (
-      progress.status !== 'interrupted' ||
-      !['pending', 'running', 'skipped'].includes(task.status) ||
-      task.revision !== revision
-    ) {
+    if (progress.status !== 'interrupted' || !task.editable || task.revision !== revision) {
       fail('STALE_TASK', 'Only an unfinished non-write task can be edited.')
     }
+    const query = correctedDiscoveryRead(trimmed)
+    if (!query)
+      fail('INVALID_CORRECTION', 'Enter one discovery request, such as Find masala dosa.', 400)
+    const input = 'Find ' + query
     run(
       'INSERT INTO agent_task_revisions VALUES(?,?,?,?,?,?,?)',
       uid,
@@ -490,12 +553,12 @@ export function correctWorkflowTask(
       taskId,
       revision + 1,
       task.input,
-      trimmed,
+      input,
       Date.now(),
     )
     run(
       "UPDATE agent_request_tasks SET input=?,status='pending',outcome=NULL WHERE uid=? AND request_id=? AND id=?",
-      trimmed,
+      input,
       uid,
       id,
       taskId,

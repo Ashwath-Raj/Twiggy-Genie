@@ -23,7 +23,7 @@ import { effective, endOrder } from './policy.ts'
 import { compare } from '../bench/evaluate.ts'
 import {
   agentRequestProgress,
-  correctAgentPlanningRead,
+  correctWorkflowTask,
   resumeAgentReads,
   resumePendingMealDraft,
 } from './agent-requests.ts'
@@ -206,7 +206,7 @@ export function makeApp() {
       .regex(/^[1-4]$/)
       .parse(req.params.task)
     res.json(
-      correctAgentPlanningRead(
+      correctWorkflowTask(
         res.locals.uid,
         res.locals.session,
         z.uuid().parse(req.params.id),

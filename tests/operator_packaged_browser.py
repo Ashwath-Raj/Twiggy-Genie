@@ -36,6 +36,41 @@ with sync_playwright() as pw:
     assert len(cart["items"]) == 1 and cart["items"][0]["quantity"] == 1
     assert page.request.get(base + "/api/orders", headers=headers).json() == []
 
+    interrupted_id = "41eae550-76d6-45a0-af53-fb929a8f6753"
+    page.evaluate("(id) => sessionStorage.setItem('twiggy-chat-request', id)", interrupted_id)
+    page.reload()
+    page.get_by_role("button", name="Check interrupted request").click()
+    tasks = page.get_by_role("region", name="Interrupted workflow tasks")
+    second = tasks.get_by_role("textbox", name="Correct task 2")
+    second.fill("dosa dikhao")
+    second.locator("xpath=ancestor::form").get_by_role("button", name="Save correction").click()
+    expect(tasks.get_by_text("Find dosa · Pending · Editable")).to_be_visible()
+    with page.expect_response(lambda response: response.url.endswith("/resume-reads")) as waiting:
+        tasks.get_by_role("button", name="Recover eligible tasks").click()
+    assert waiting.value.ok
+    expect(tasks.get_by_text("Find dosa · Pending · Editable")).to_be_visible()
+    first = tasks.get_by_role("textbox", name="Correct task 1")
+    first.fill("Find idli")
+    first.locator("xpath=ancestor::form").get_by_role("button", name="Save correction").click()
+    expect(first).to_have_value("Find idli")
+    page.wait_for_function(
+        """async (id) => {
+            const res = await fetch('/api/chat/requests/' + id, {
+                headers: {Authorization: 'Bearer ' + sessionStorage.getItem('twiggy')},
+            });
+            return res.ok && (await res.json()).tasks[0].revision === 1;
+        }""", arg=interrupted_id,
+    )
+    tasks.get_by_role("button", name="Recover eligible tasks").click()
+    expect(tasks.get_by_text("Find dosa · Committed · Protected from edits")).to_be_visible()
+    expect(tasks.get_by_text("Find idli · Committed · Protected from edits")).to_be_visible()
+    assert page.request.get(base + "/api/orders", headers=headers).json() == []
+    assert page.request.get(base + "/api/plans", headers=headers).json() == []
+    assert page.request.get(base + "/api/cart", headers=headers).json()["items"] == cart["items"]
+    print("PASS shopper reload, correction, dependency-aware discovery resume and unchanged cart")
+    page.evaluate("sessionStorage.removeItem('twiggy-chat-request')")
+    page.reload()
+
     tools = page.get_by_role("button", name="Workspace tools")
     received_keys = []
 

@@ -70,3 +70,12 @@ gh run download "$run_id" -n integrity-evidence -D "$trial/integrity"
 Check `official.json` for the build and all 40 records, `release-security.json` for image identity and severity gate, `container-build.log` for the suite count, and `release-smoke.log` for actual install and recovery. Consult individual browser and Inspector logs for exact journeys. A green workflow by itself cannot close adjacent requirements. The ledger labels each remaining local implementation gap and qualification task. An independent reviewer must assess the exact proposed release before any full-product endorsement.
 
 The **verification-evidence** artifact includes `ANTIGRAVITY_EXACT_HANDOFF.md` and `EXACT_SPECIFICATION_LEDGER.md`, generated from the checked-out SHA after clean-install qualification. It also includes a separate receipt check against all 40 official scenarios in a clean database.
+
+
+## Final integration sprint evidence
+
+Shopper recovery is exercised by `tests/agent-supervisor.test.ts` and the packaged operator browser workflow. A real HTTP PATCH saves a corrected conversation task without running it. The explicit recovery action rechecks prerequisites and live restrictions, writes a read result into the journal, and leaves uncertain or pending writes to their existing approval and reconciliation paths. Discovery recovery accepts a single named search. It does not re-run general shopping commands or change the user's policy.
+
+The experiment runner records discovery, policy and meal-planning suites. Planning uses the normal `generate_meal_plan` MCP operation under synthetic accounts and checks the saved draft, policy and absence of order/cart side effects. The JSON export carries the full report. Promotion validates evidence and fingerprints against current state. Older comparable reports remain visible but require a new run for promotion. The local planning adapter is a shared regression guard for both arms. It does not use a hosted model.
+
+Use the latest successful run for the exact PR head. Its `verification-evidence` artifact contains the generated SHA-bound handoff, ledger, official evaluation and scanned image identity. Historical runs remain linked above for provenance.

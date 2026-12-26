@@ -308,3 +308,58 @@ test('an interrupted Hinglish workflow recovers an explicitly resumed pending dr
   assert.equal((await data(token, 'plans')).length, 1)
   assert.deepEqual(await data(token, 'orders'), [])
 })
+
+test('shopper correction saves an unfinished discovery read and resumes it only after its dependency', async () => {
+  const { authenticate } = await import('../server/auth.ts')
+  const {
+    claimAgentRequest,
+    createRequestTasks,
+    recordAgentRecoveryPolicy,
+    interruptAgentRequest,
+    recordRequestTask,
+  } = await import('../server/agent-requests.ts')
+  const token = shopper()
+  const { uid, session } = authenticate('Bearer ' + token)
+  const id = crypto.randomUUID()
+  claimAgentRequest(uid, session, id, 'Find idli then find rice')
+  createRequestTasks(uid, id, [
+    { id: 1, specialist: 'conversation', text: 'Find idli' },
+    { id: 2, specialist: 'conversation', text: 'Find rice', dependsOn: 1 },
+    { id: 3, specialist: 'planning-write', text: 'Create a daily meal plan', dependsOn: 2 },
+    { id: 4, specialist: 'conversation', text: 'Add the first one', dependsOn: 2 },
+  ])
+  recordAgentRecoveryPolicy(uid, id)
+  recordRequestTask(uid, id, 4, 'running')
+  interruptAgentRequest(uid, id)
+  const route = 'chat/requests/' + id
+  const patch = (who: string, task: number, text: string, revision = 0) =>
+    fetch(base + '/api/' + route + '/tasks/' + task, {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + who, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, revision }),
+    })
+  const recover = async () => (await request(base, route + '/resume-reads', token, {})).json()
+  assert.equal((await patch(shopper(), 1, 'Find dosa')).status, 404)
+  assert.equal((await patch(token, 3, 'Find dosa')).status, 409)
+  assert.equal((await patch(token, 4, 'Find dosa')).status, 409)
+  assert.equal((await patch(token, 2, 'Confirm order')).status, 400)
+  const saved = await patch(token, 2, 'dosa dikhao')
+  assert.equal(saved.status, 200)
+  assert.deepEqual(
+    (await saved.json()).tasks.map((task: { status: string }) => task.status),
+    ['pending', 'pending', 'pending', 'running'],
+  )
+  assert.equal((await patch(token, 2, 'Find idli')).status, 409)
+  assert.equal((await recover()).tasks[1].status, 'pending')
+  assert.equal((await patch(token, 1, 'मुझे dosa दिखाओ')).status, 200)
+  const recovered = await recover()
+  assert.deepEqual(
+    recovered.tasks.map((task: { status: string }) => task.status),
+    ['recovered', 'recovered', 'pending', 'running'],
+  )
+  assert.match(recovered.tasks[1].outcome.text, /Recovered discovery: .*dosa/i)
+  assert.equal((await patch(token, 2, 'Find idli', 1)).status, 409)
+  assert.deepEqual((await recover()).tasks, recovered.tasks)
+  assert.deepEqual(await data(token, 'plans'), [])
+  assert.deepEqual(await data(token, 'orders'), [])
+})

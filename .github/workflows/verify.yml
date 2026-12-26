@@ -132,13 +132,24 @@ jobs:
           operator="$(docker exec -i twiggy-ci node --input-type=module <<'JS'
           import { evaluation, authenticate } from './server/auth.ts'
           import { run } from './server/db.ts'
+          import { claimAgentRequest, createRequestTasks, recordAgentRecoveryPolicy, interruptAgentRequest } from './server/agent-requests.ts'
           const { token } = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 })
-          run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + token).uid)
+          const { uid, session } = authenticate('Bearer ' + token)
+          run('INSERT INTO platform_operators VALUES(?)', uid)
+          const id = '41eae550-76d6-45a0-af53-fb929a8f6753'
+          claimAgentRequest(uid, session, id, 'Find idli then find rice')
+          createRequestTasks(uid, id, [
+            { id: 1, specialist: 'conversation', text: 'Find idli' },
+            { id: 2, specialist: 'conversation', text: 'Find rice', dependsOn: 1 },
+          ])
+          recordAgentRecoveryPolicy(uid, id)
+          interruptAgentRequest(uid, id)
           process.stdout.write(token)
           JS
           )"
           echo "::add-mask::$operator"
           OPERATOR_TOKEN="$operator" "$RUNNER_TEMP/browser/bin/python" tests/operator_packaged_browser.py | tee verification/operator_packaged_browser.log
+          grep -F "PASS shopper reload, correction, dependency-aware discovery resume" verification/operator_packaged_browser.log
       - name: Exercise the authenticated MCP registry with Inspector
         run: |
           MCP_INSPECTOR="$RUNNER_TEMP/qa/node_modules/.bin/mcp-inspector" python3 tests/inspector_contract.py | tee verification/inspector.log

@@ -148,6 +148,7 @@ export type ComponentVersions = {
   retrieval: string
   policy: string
   provider: string
+  planning: string
   mcpSchema: string
   compatibility: string
 }
@@ -173,11 +174,14 @@ export function componentVersions(key: ProfileKey): ComponentVersions {
       local ? null : settings.reasoning,
     ]),
   )
+  const planning = hash(
+    read('planning.ts') + '\0' + read('plan-optimizer.ts') + '\0' + read('planning-mcp.ts'),
+  )
   const mcpSchema = hash(JSON.stringify(Object.keys(workerFor).sort()))
   const compatibility = hash(
-    JSON.stringify({ prompt, orchestration, retrieval, policy, provider, mcpSchema }),
+    JSON.stringify({ prompt, orchestration, retrieval, policy, provider, planning, mcpSchema }),
   )
-  return { prompt, orchestration, retrieval, policy, provider, mcpSchema, compatibility }
+  return { prompt, orchestration, retrieval, policy, provider, planning, mcpSchema, compatibility }
 }
 export function activeVariant(): ProfileKey {
   return (

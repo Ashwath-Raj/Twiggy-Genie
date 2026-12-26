@@ -43,6 +43,14 @@ The columns below count individual requirements. A section can contain verified 
 - **External qualification.** Reviewed production-derived cases, authorized supplier and kitchen evidence, physical microphone and mobile trials, and human assistive-technology sessions still require external input. Public hosting and billing are deferred. Real payments and courier dispatch are outside the local simulator scope.
 - **Independent review.** Earlier SkyDive reviews apply to their named commits. Full-product approval remains open.
 
+## Final integration sprint
+
+The shopper can edit an interrupted planning read or an unstarted discovery request. A discovery correction saves a revision and waits for **Recover eligible tasks**. Recovery respects task dependencies and checks the original policy fingerprint before reading the catalogue. Conversation writes with uncertain outcomes stay protected. A pending meal draft still needs separate approval.
+
+Control Room experiments now run discovery, policy and a real meal-planning MCP fixture in fresh accounts for both arms. The report records suite versions and fixture IDs, outcomes, tool counts, latency, cost and token evidence, and the operational catalogue and component fingerprints. Promotion recomputes the mandatory suite gates and requires the same evidence and active baseline. The planning arm checks the saved draft and that the cart and orders remain empty.
+
+C-05 still requires exhaustive per-route crash qualification. Broader language coverage, hosted provider comparisons and external qualifications are tracked separately. Consult the [engineering handoff](ENGINEERING_HANDOFF.md) and the exact workflow artifacts for the sprint head.
+
 ## Verification and reproduction
 
 The last merged exact-candidate CI run on `main` (PR #5 candidate `4d4e77411fc19206c2ecc5ab15128a099e59fcb5`, merged as `3e44ba68ccc44b8247769191fd360df9dc090067`) passed **163/163** source and integration tests inside Docker, all eight Chromium workflow scripts, all 21 MCP Inspector tools, and had zero HIGH or CRITICAL container image findings (`sha256:81c5c3208a21bf3a4fd5a48f0ca15ff0511a6ac76dc6b953cfc88f0d8f6ccead`). The official offline evaluation achieved **34/40** (`85%`), **5/5** approved checkouts, **39/39** extraction accuracy, **0** observed constraint violations and **0** duplicates (`1` budget/availability, `1` restaurant mismatch, `4` no matching dish). [`integrity`, `Application and package`, `verify` — Run 51762258422](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51762258422)

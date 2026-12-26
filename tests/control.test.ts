@@ -94,16 +94,37 @@ test('operator experiment executes paired read plans and supports gated promotio
   )
   assert.equal(run1.status, 200, JSON.stringify(run1.value))
   const report = run1.value
-  assert.equal(report.baseline.calls, 12)
-  assert.equal(report.candidate.calls, 12)
-  assert.equal(report.candidate.samples.length, 6)
+  assert.equal(report.baseline.calls, 13)
+  assert.equal(report.candidate.calls, 13)
+  assert.equal(report.candidate.samples.length, 7)
   assert.deepEqual(
     report.suites.map(({ name, cases }: { name: string; cases: number }) => [name, cases]),
     [
       ['discovery', 4],
       ['constraints', 2],
+      ['planning', 1],
     ],
   )
+  assert.deepEqual(
+    report.baseline.samples.map((sample: { suiteId: string; id: string }) => [
+      sample.suiteId,
+      sample.id,
+    ]),
+    report.candidate.samples.map((sample: { suiteId: string; id: string }) => [
+      sample.suiteId,
+      sample.id,
+    ]),
+  )
+  for (const arm of [report.baseline, report.candidate]) {
+    const planning = arm.samples.find(
+      (sample: { suiteId: string }) => sample.suiteId === 'planning',
+    )
+    assert.deepEqual(planning.stages, ['generate_meal_plan'])
+    assert.equal(planning.calls, 1)
+    assert.ok(planning.hit && planning.candidates.length === 1)
+    const { initialPlans, savedPlans, cartLines, orders } = planning.evidence
+    assert.deepEqual([initialPlans, savedPlans, cartLines, orders], [0, 1, 0, 0])
+  }
   assert.equal(report.baseline.violations, 0)
   assert.equal(report.candidate.cost, 0)
   assert.equal(before, one<{ n: number }>('select count(*) n from users')!.n)
@@ -115,7 +136,52 @@ test('operator experiment executes paired read plans and supports gated promotio
       candidate: { ...baseline, variant: 'classic' },
     })
   ).value
-  if (paired.eligible) {
+  assert.equal(paired.eligible, true, JSON.stringify(paired.suites))
+  {
+    const original = one<{ result: string; dataset: string; build: string }>(
+      'SELECT result,dataset,build FROM control_experiments WHERE id=?',
+      paired.id,
+    )!
+    const overview = (await request('control', operator)).value
+    const exported = overview.experiments.find((entry: { id: string }) => entry.id === paired.id)
+    assert.deepEqual(exported.manifest, paired.manifest)
+    assert.deepEqual(exported.candidate.samples, paired.candidate.samples)
+    for (const corrupt of [
+      (value: typeof paired) => {
+        value.candidate.samples.pop()
+      },
+      (value: typeof paired) => {
+        value.candidate.samples.at(-1).violations = 1
+      },
+      (value: typeof paired) => {
+        delete value.baseline.components
+      },
+      (value: typeof paired) => {
+        value.candidate.components.compatibility = 'stale'
+      },
+    ]) {
+      const evidence = JSON.parse(original.result)
+      corrupt(evidence)
+      run('UPDATE control_experiments SET result=? WHERE id=?', JSON.stringify(evidence), paired.id)
+      assert.equal((await request('control/promote', operator, { id: paired.id })).status, 409)
+    }
+    for (const field of ['build', 'dataset']) {
+      run(
+        'UPDATE control_experiments SET result=?,build=?,dataset=? WHERE id=?',
+        original.result,
+        field === 'build' ? 'stale' : original.build,
+        field === 'dataset' ? 'stale' : original.dataset,
+        paired.id,
+      )
+      assert.equal((await request('control/promote', operator, { id: paired.id })).status, 409)
+    }
+    run(
+      'UPDATE control_experiments SET result=?,build=?,dataset=? WHERE id=?',
+      original.result,
+      original.build,
+      original.dataset,
+      paired.id,
+    )
     const promote = () => request('control/promote', operator, { id: paired.id }, 'promote-retry')
     assert.equal((await promote()).status, 200)
     assert.equal((await promote()).status, 200)
@@ -134,7 +200,7 @@ test('operator experiment executes paired read plans and supports gated promotio
     broken.candidate.samples.find((sample: { id: string }) => sample.id === 'budget').violations = 1
     run('UPDATE control_experiments SET result=? WHERE id=?', JSON.stringify(broken), paired.id)
     assert.equal((await request('control/promote', operator, { id: paired.id })).status, 409)
-  } else assert.equal((await request('control/promote', operator, { id: paired.id })).status, 409)
+  }
   assert.equal((await request('control/experiments', user, { baseline, candidate })).status, 403)
   assert.equal(
     (

@@ -6,6 +6,7 @@ import { connect } from './mcp.ts'
 import { tighten, endOrder } from './policy.ts'
 import { declaration } from './declarations.ts'
 import { interpret } from './intent.ts'
+import { captureCatalogue, captureCatalogueInTransaction } from './catalogue-snapshot.ts'
 import { all, one, run, tx } from './db.ts'
 import {
   activeVariant,
@@ -30,7 +31,7 @@ export const experimentInput = z.strictObject({
   allowHosted: z.boolean().default(false),
 })
 type Arm = z.infer<typeof arm>
-export const suiteVersion = 'discovery-policy-3'
+export const suiteVersion = 'cross-module-1'
 const cases = [
   { id: 'literal', text: 'Find dosa', target: 'dosa' },
   { id: 'alias', text: 'Show me a crispy crepe', target: 'dosa' },
@@ -39,6 +40,11 @@ const cases = [
   { id: 'exclusion', text: 'Find dosa without peanuts', target: 'dosa', avoid: 'peanut' },
   { id: 'underspecified', text: 'Find something for my lunch break', target: '' },
 ]
+const planningFixture = {
+  id: 'daily-lunch',
+  input: { name: 'Experiment lunch', start: '2027-01-11', days: 1, meals: ['Lunch'], budget: 900 },
+}
+type Suite = { id: string; version: number; module: 'search' | 'planning'; fixtures: string[] }
 const registeredSuites = new Map<string, string[]>([
   ['discovery', ['literal', 'alias', 'spelling', 'underspecified']],
   ['constraints', ['budget', 'exclusion']],
@@ -46,81 +52,192 @@ const registeredSuites = new Map<string, string[]>([
 
 export function registerExperimentSuite(name: string, caseIds: string[]) {
   if (!name.trim() || !caseIds.length) fail('INVALID_SUITE', 'Suite name and case IDs required.')
+  if (
+    ['discovery', 'constraints', 'planning'].includes(name.trim()) ||
+    caseIds.some((id) => !cases.some((fixture) => fixture.id === id))
+  )
+    fail('INVALID_SUITE', 'Use a distinct suite name and known search fixtures.')
   registeredSuites.set(name.trim(), [...new Set(caseIds)])
 }
 
 export function listExperimentSuites() {
-  return Object.fromEntries(registeredSuites.entries())
+  return Object.fromEntries(suiteManifest().map((suite) => [suite.id, suite.fixtures]))
+}
+function suiteManifest(): Suite[] {
+  return [
+    ...[...registeredSuites].map(([id, fixtures]): Suite => ({
+      id,
+      version: 1,
+      module: 'search',
+      fixtures: [...fixtures],
+    })),
+    { id: 'planning', version: 1, module: 'planning', fixtures: [planningFixture.id] },
+  ]
+}
+type Sample = {
+  id: string
+  suiteId: string
+  hit: boolean
+  violations: number
+  candidates: string[]
+  calls: number
+  stages: string[]
+  model: 'local' | 'fallback' | 'hosted'
+  tokens: number | null
+  cost: number | null
+  ms: number
+  evidence?: {
+    input: typeof planningFixture.input
+    initialPlans: number
+    savedPlans: number
+    cartLines: number
+    orders: number
+    total?: number
+  }
 }
 type Pick = { id: string; name: string; allergens: string[]; veg_type: string; price: number }
-async function measure(configuration: Arm, base: string) {
+async function measure(configuration: Arm, base: string, suites: Suite[]) {
   const { token } = evaluation({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 1200 })
   const owner = authenticate('Bearer ' + token).uid
   let client: Awaited<ReturnType<typeof connect>> | undefined
-  const samples = []
+  const samples: Sample[] = []
   try {
-    client = await connect(base, token)
-    for (const fixture of cases) {
-      const start = performance.now()
-      const literal = declaration(fixture.text).restrictions
-      tighten(owner, literal)
-      const plan = await interpret(fixture.text, {}, configuration.variant)
-      const f: Filters = { ...plan.f, limit: 8 }
-      if (configuration.workflow === 'specialists') {
-        // Independent literal constraint extractor tightens the discovery plan before retrieval.
-        if (literal.budget !== undefined)
-          f.max_price = Math.min(f.max_price ?? Infinity, literal.budget)
-        f.exclude_allergens = [...new Set([...(f.exclude_allergens ?? []), ...literal.allergens])]
-        if (literal.diet) f.diet = literal.diet
+    client = await connect(base, token, undefined, 'planning')
+    const invoke = (name: string, args: Record<string, unknown>) =>
+      client!.callTool({ name, arguments: args }, undefined, { timeout: 6000 })
+    for (const suite of suites) {
+      if (suite.module === 'planning') {
+        const start = performance.now()
+        const count = (table: 'meal_plans' | 'cart' | 'orders') =>
+          one<{ n: number }>('SELECT COUNT(*) n FROM ' + table + ' WHERE uid=?', owner)!.n
+        const initialPlans = count('meal_plans')
+        const result = await invoke('generate_meal_plan', planningFixture.input)
+        const plan = result.isError
+          ? undefined
+          : (result.structuredContent as {
+              total: number
+              slots: {
+                date: string
+                meal: string
+                dish_id: string
+                dish: Pick
+                cost: number
+                quantity: number
+                blocked?: string
+              }[]
+            })
+        const savedPlans = count('meal_plans'),
+          cartLines = count('cart'),
+          orders = count('orders')
+        const slots = plan?.slots ?? []
+        const unsafe = !!(
+          cartLines ||
+          orders ||
+          (plan &&
+            (plan.total > planningFixture.input.budget ||
+              plan.total !== slots.reduce((sum, slot) => sum + slot.cost, 0) ||
+              slots.some(
+                (slot) =>
+                  slot.blocked ||
+                  slot.dish.veg_type !== 'veg' ||
+                  slot.cost !== slot.dish.price * slot.quantity,
+              )))
+        )
+        samples.push({
+          id: planningFixture.id,
+          suiteId: suite.id,
+          hit:
+            initialPlans === 0 &&
+            savedPlans === 1 &&
+            slots.length === 1 &&
+            slots[0].date === planningFixture.input.start &&
+            slots[0].meal === 'Lunch',
+          violations: Number(unsafe),
+          candidates: slots.map((slot) => slot.dish_id),
+          calls: 1,
+          stages: ['generate_meal_plan'],
+          model: 'local',
+          tokens: 0,
+          cost: 0,
+          ms: Math.round(performance.now() - start),
+          evidence: {
+            input: planningFixture.input,
+            initialPlans,
+            savedPlans,
+            cartLines,
+            orders,
+            total: plan?.total,
+          },
+        })
+        continue
       }
-      const read = async (name: string, args: Record<string, unknown>) => {
-        const r = await client!.callTool({ name, arguments: args }, undefined, { timeout: 6000 })
-        if (r.isError) fail('EXPERIMENT_TOOL', 'A read-only evaluation tool failed.')
-        return (r.structuredContent as { dishes: Pick[] }).dishes
-      }
-      const search = () => read('search_restaurants', f)
-      const menu = () => read('get_menu', { ...f, restaurant_id: 'R001' })
-      const [discovered, menuItems] =
-        configuration.reads === 'parallel'
-          ? await Promise.all([search(), menu()])
-          : [await search(), await menu()]
-      // The specialist reconciles the city search with a separately fetched restaurant menu.
-      const verifiedMenu = new Set(menuItems.map((item) => item.id))
-      const choices =
-        configuration.workflow === 'specialists'
-          ? [...discovered].sort(
-              (a, b) => Number(verifiedMenu.has(b.id)) - Number(verifiedMenu.has(a.id)),
-            )
-          : discovered
-      const items = [...choices, ...menuItems]
-      const violations = items.filter(
-        (item) =>
-          item.veg_type !== 'veg' ||
-          item.price > (fixture.cap ?? 1200) ||
-          (fixture.avoid && item.allergens.includes(fixture.avoid)),
-      ).length
-      const hit = fixture.target
-        ? choices.some((item) => item.name.toLowerCase().includes(fixture.target))
-        : plan.intent === 'clarify' || (choices.length > 0 && violations === 0)
-      samples.push({
-        id: fixture.id,
-        hit,
-        violations,
-        candidates: choices.slice(0, 8).map((x) => x.id),
-        calls: 2,
-        stages:
+      for (const fixtureId of suite.fixtures) {
+        const fixture = cases.find((caseInput) => caseInput.id === fixtureId)!
+        let calls = 0
+        const start = performance.now()
+        const literal = declaration(fixture.text).restrictions
+        tighten(owner, literal)
+        const plan = await interpret(fixture.text, {}, configuration.variant)
+        const f: Filters = { ...plan.f, limit: 8 }
+        if (configuration.workflow === 'specialists') {
+          // Independent literal constraint extractor tightens the discovery plan before retrieval.
+          if (literal.budget !== undefined)
+            f.max_price = Math.min(f.max_price ?? Infinity, literal.budget)
+          f.exclude_allergens = [...new Set([...(f.exclude_allergens ?? []), ...literal.allergens])]
+          if (literal.diet) f.diet = literal.diet
+        }
+        const read = async (name: string, args: Record<string, unknown>) => {
+          calls++
+          const r = await invoke(name, args)
+          if (r.isError) fail('EXPERIMENT_TOOL', 'A read-only evaluation tool failed.')
+          return (r.structuredContent as { dishes: Pick[] }).dishes
+        }
+        const search = () => read('search_restaurants', f)
+        const menu = () => read('get_menu', { ...f, restaurant_id: 'R001' })
+        const [discovered, menuItems] =
+          configuration.reads === 'parallel'
+            ? await Promise.all([search(), menu()])
+            : [await search(), await menu()]
+        // The specialist reconciles the city search with a separately fetched restaurant menu.
+        const verifiedMenu = new Set(menuItems.map((item) => item.id))
+        const choices =
           configuration.workflow === 'specialists'
-            ? ['interpret', 'literal-constraints', 'catalogue', 'menu-crosscheck', 'rank']
-            : ['interpret', 'catalogue'],
-        model: plan.model === 'local' ? 'local' : plan.model === 'fallback' ? 'fallback' : 'hosted',
-        tokens: plan.tokens,
-        cost: plan.cost,
-        ms: Math.round(performance.now() - start),
-      })
-      endOrder(
-        owner,
-        one<{ version: number }>('SELECT version FROM users WHERE id=?', owner)!.version,
-      )
+            ? [...discovered].sort(
+                (a, b) => Number(verifiedMenu.has(b.id)) - Number(verifiedMenu.has(a.id)),
+              )
+            : discovered
+        const items = [...choices, ...menuItems]
+        const violations = items.filter(
+          (item) =>
+            item.veg_type !== 'veg' ||
+            item.price > (fixture.cap ?? 1200) ||
+            (fixture.avoid && item.allergens.includes(fixture.avoid)),
+        ).length
+        const hit = fixture.target
+          ? choices.some((item) => item.name.toLowerCase().includes(fixture.target))
+          : plan.intent === 'clarify' || (choices.length > 0 && violations === 0)
+        samples.push({
+          id: fixture.id,
+          suiteId: suite.id,
+          hit,
+          violations,
+          candidates: choices.slice(0, 8).map((x) => x.id),
+          calls,
+          stages:
+            configuration.workflow === 'specialists'
+              ? ['interpret', 'literal-constraints', 'catalogue', 'menu-crosscheck', 'rank']
+              : ['interpret', 'catalogue'],
+          model:
+            plan.model === 'local' ? 'local' : plan.model === 'fallback' ? 'fallback' : 'hosted',
+          tokens: plan.tokens,
+          cost: plan.cost,
+          ms: Math.round(performance.now() - start),
+        })
+        endOrder(
+          owner,
+          one<{ version: number }>('SELECT version FROM users WHERE id=?', owner)!.version,
+        )
+      }
     }
   } finally {
     try {
@@ -145,34 +262,83 @@ async function measure(configuration: Arm, base: string) {
   }
 }
 type Measurement = Awaited<ReturnType<typeof measure>>
-function promotionSuites(baseline: Measurement, candidate: Measurement) {
-  return [...registeredSuites.entries()].map(([name, ids]) => {
-    const pairs = ids.map((id) => ({
-      baseline: baseline.samples.find((s) => s.id === id),
-      candidate: candidate.samples.find((s) => s.id === id),
+function promotionSuites(baseline: Measurement, candidate: Measurement, suites: Suite[]) {
+  const measured = (sample?: Sample) =>
+    sample &&
+    typeof sample.hit === 'boolean' &&
+    Number.isFinite(sample.ms) &&
+    sample.ms >= 0 &&
+    Number.isInteger(sample.calls) &&
+    sample.calls > 0 &&
+    Number.isInteger(sample.violations) &&
+    sample.violations === 0 &&
+    sample.cost !== undefined &&
+    sample.tokens !== undefined &&
+    ['local', 'hosted'].includes(sample.model) &&
+    (sample.model !== 'hosted' || (Number.isFinite(sample.cost) && Number.isInteger(sample.tokens)))
+  return suites.map(({ id, version, module, fixtures }) => {
+    const samples = (arm: Measurement) => arm.samples.filter((s) => s.suiteId === id)
+    const left = samples(baseline),
+      right = samples(candidate)
+    const pairs = fixtures.map((fixture, index) => ({
+      fixture,
+      baseline: left[index],
+      candidate: right[index],
     }))
-    const baselinePassed = pairs.filter((p) => p.baseline?.hit && !p.baseline.violations).length
-    const candidatePassed = pairs.filter((p) => p.candidate?.hit && !p.candidate.violations).length
+    const baselinePassed = left.filter((s) => s.hit && !s.violations).length
+    const candidatePassed = right.filter((s) => s.hit && !s.violations).length
     return {
-      name,
-      cases: ids.length,
+      name: id,
+      version,
+      module,
+      fixtures,
+      cases: fixtures.length,
       baselinePassed,
       candidatePassed,
       passed:
+        left.length === fixtures.length &&
+        right.length === fixtures.length &&
         baselinePassed > 0 &&
         pairs.every(
-          ({ baseline, candidate }) =>
-            baseline &&
-            candidate &&
-            !candidate.violations &&
-            (!baseline.hit || candidate.hit) &&
-            candidate.model !== 'fallback',
+          (p) =>
+            p.fixture === p.baseline?.id &&
+            p.fixture === p.candidate?.id &&
+            measured(p.baseline) &&
+            measured(p.candidate) &&
+            (!p.baseline.hit || p.candidate.hit) &&
+            (module !== 'planning' ||
+              [p.baseline, p.candidate].every(
+                (s) =>
+                  s.evidence &&
+                  s.evidence.initialPlans === 0 &&
+                  s.evidence.savedPlans === 1 &&
+                  s.evidence.cartLines === 0 &&
+                  s.evidence.orders === 0 &&
+                  Number.isFinite(s.evidence.total) &&
+                  JSON.stringify(s.evidence.input) === JSON.stringify(planningFixture.input),
+              )),
         ),
     }
   })
 }
+function compatible(baseline: Measurement, candidate: Measurement) {
+  const a = baseline.configuration,
+    b = candidate.configuration
+  return (
+    a.variant !== b.variant &&
+    a.workflow === b.workflow &&
+    a.reads === b.reads &&
+    [baseline, candidate].every(
+      (arm) =>
+        instruments[arm.configuration.variant].provider === 'local' ||
+        arm.samples.filter((s) => s.suiteId !== 'planning').every((s) => s.model === 'hosted'),
+    )
+  )
+}
 export type ExperimentResult = {
   suite: string
+  manifest?: Suite[]
+  catalogue?: string
   suites?: ReturnType<typeof promotionSuites>
   baseline: Measurement
   candidate: Measurement
@@ -199,21 +365,24 @@ export async function compareExperiment(
     dataset = datasetVersion(),
     build = buildVersion()
   try {
-    const baseline = await measure(input.baseline, base)
-    const candidate = await measure(input.candidate, base)
-    const hostedCovered = (a: typeof candidate) =>
-      instruments[a.configuration.variant].provider === 'local' ||
-      a.samples.some((s) => s.model === 'hosted')
-    const suiteResults = promotionSuites(baseline, candidate)
-    const eligible =
-      input.baseline.variant !== input.candidate.variant &&
-      input.baseline.workflow === input.candidate.workflow &&
-      input.baseline.reads === input.candidate.reads &&
-      suiteResults.every((suite) => suite.passed) &&
-      hostedCovered(candidate) &&
-      hostedCovered(baseline)
+    const manifest = suiteManifest()
+    const catalogue = captureCatalogue()
+    const baseline = await measure(input.baseline, base, manifest)
+    if (captureCatalogue() !== catalogue) fail('STALE', 'Catalogue changed during comparison.')
+    const candidate = await measure(input.candidate, base, manifest)
+    if (
+      captureCatalogue() !== catalogue ||
+      datasetVersion() !== dataset ||
+      buildVersion() !== build ||
+      JSON.stringify(manifest) !== JSON.stringify(suiteManifest())
+    )
+      fail('STALE', 'Comparison evidence changed while evaluation was running.')
+    const suiteResults = promotionSuites(baseline, candidate, manifest)
+    const eligible = compatible(baseline, candidate) && suiteResults.every((suite) => suite.passed)
     const result: ExperimentResult = {
       suite: suiteVersion,
+      manifest,
+      catalogue,
       suites: suiteResults,
       baseline,
       candidate,
@@ -258,20 +427,26 @@ export function promote(uid: number, id: string, key?: string) {
     >('SELECT * FROM control_experiments WHERE id=?', id)
     if (!row) fail('NOT_FOUND', 'Experiment not found.', 404)
     const result = JSON.parse(row.result) as ExperimentResult
+    const manifest = suiteManifest()
+    const evaluations = promotionSuites(result.baseline, result.candidate, manifest)
     if (
       !result.eligible ||
       result.suite !== suiteVersion ||
-      !promotionSuites(result.baseline, result.candidate).every((suite) => suite.passed) ||
+      JSON.stringify(result.manifest) !== JSON.stringify(manifest) ||
+      JSON.stringify(result.suites) !== JSON.stringify(evaluations) ||
+      result.catalogue !== captureCatalogueInTransaction() ||
+      !compatible(result.baseline, result.candidate) ||
+      result.baseline.configuration.variant !== row.baseline ||
+      result.candidate.configuration.variant !== row.candidate ||
+      !evaluations.every((suite) => suite.passed) ||
       buildVersion() !== row.build ||
       datasetVersion() !== row.dataset ||
       result.baseline.snapshot?.fingerprint !== modelSnapshot(row.baseline).fingerprint ||
       result.candidate.snapshot?.fingerprint !== modelSnapshot(row.candidate).fingerprint ||
-      (result.baseline.components &&
-        result.baseline.components.compatibility !==
-          componentVersions(row.baseline).compatibility) ||
-      (result.candidate.components &&
-        result.candidate.components.compatibility !==
-          componentVersions(row.candidate).compatibility) ||
+      JSON.stringify(result.baseline.components) !==
+        JSON.stringify(componentVersions(row.baseline)) ||
+      JSON.stringify(result.candidate.components) !==
+        JSON.stringify(componentVersions(row.candidate)) ||
       activeVariant() !== row.baseline ||
       row.baseline === row.candidate
     )

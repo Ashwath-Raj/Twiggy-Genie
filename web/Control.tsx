@@ -396,13 +396,15 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                     <ul aria-label="Promotion checks">
                       {x.suites.map((suite) => (
                         <li key={suite.name}>
-                          {suite.name} · baseline {suite.baselinePassed}/{suite.cases} · candidate{' '}
-                          {suite.candidatePassed}/{suite.cases} ·{' '}
-                          {suite.passed ? 'pass' : 'blocked'}
+                          {suite.name}
+                          {suite.version ? ' v' + suite.version : ''} · baseline{' '}
+                          {suite.baselinePassed}/{suite.cases} · candidate {suite.candidatePassed}/
+                          {suite.cases} · {suite.passed ? 'pass' : 'blocked'}
                         </li>
                       ))}
                     </ul>
                   )}
+                  <p>Promotion gate · {x.eligible ? 'Passed at evaluation' : 'Blocked'}</p>
                   <table>
                     <thead>
                       <tr>
@@ -425,8 +427,8 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                   </table>
                   <ul>
                     {x.candidate.samples.map((s, i) => (
-                      <li key={s.id}>
-                        {s.id} · baseline {x.baseline.samples[i].hit ? 'hit' : 'miss'} · candidate{' '}
+                      <li key={s.suiteId + s.id}>
+                        {s.id} · baseline {x.baseline.samples[i]?.hit ? 'hit' : 'miss'} · candidate{' '}
                         {s.hit ? 'hit' : 'miss'} · {s.candidates.join(', ') || 'no candidates'}
                       </li>
                     ))}

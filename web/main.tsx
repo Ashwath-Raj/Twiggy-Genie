@@ -1089,7 +1089,8 @@ function App() {
                     {requestProgress.tasks.map((task) => (
                       <div key={task.id} className="stack">
                         <p>
-                          {task.input} · {task.status}
+                          {task.input} · {task.recoveryState} ·{' '}
+                          {task.editable ? 'Editable' : 'Protected from edits'}
                         </p>
                         {task.outcome?.text && <p>{task.outcome.text}</p>}
                         {task.specialist === 'planning-write' &&
@@ -1116,37 +1117,36 @@ function App() {
                               Save pending meal draft
                             </button>
                           )}
-                        {task.specialist === 'planning-read' &&
-                          ['pending', 'running', 'skipped'].includes(task.status) && (
-                            <form
-                              key={task.revision}
-                              onSubmit={(event) => {
-                                event.preventDefault()
-                                const text = new FormData(event.currentTarget).get('correction')
-                                void api<RequestProgress>(
-                                  'chat/requests/' + interrupted + '/tasks/' + task.id,
-                                  {
-                                    text,
-                                    revision: task.revision,
-                                  },
-                                  'PATCH',
-                                ).then(setRequestProgress, notify)
-                              }}
-                            >
-                              <label>
-                                Correct planning read {task.id}
-                                <input
-                                  name="correction"
-                                  defaultValue={task.input}
-                                  maxLength={300}
-                                  required
-                                />
-                              </label>
-                              <button type="submit" className="outline">
-                                Save correction
-                              </button>
-                            </form>
-                          )}
+                        {task.editable && (
+                          <form
+                            key={task.revision}
+                            onSubmit={(event) => {
+                              event.preventDefault()
+                              const text = new FormData(event.currentTarget).get('correction')
+                              void api<RequestProgress>(
+                                'chat/requests/' + interrupted + '/tasks/' + task.id,
+                                {
+                                  text,
+                                  revision: task.revision,
+                                },
+                                'PATCH',
+                              ).then(setRequestProgress, notify)
+                            }}
+                          >
+                            <label>
+                              Correct task {task.id}
+                              <input
+                                name="correction"
+                                defaultValue={task.input}
+                                maxLength={300}
+                                required
+                              />
+                            </label>
+                            <button type="submit" className="outline">
+                              Save correction
+                            </button>
+                          </form>
+                        )}
                       </div>
                     ))}
                   </section>

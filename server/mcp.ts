@@ -155,16 +155,24 @@ export async function serveMcp(req: Request, res: Response) {
   await server.connect(transport)
   await transport.handleRequest(req, res, req.body)
 }
-export async function connect(base: string, token: string, workflowId?: string) {
+export async function connect(
+  base: string,
+  token: string,
+  workflowId?: string,
+  extensions?: 'planning',
+) {
   const client = new Client({ name: 'genie-web-agent', version: '1.0.0' })
-  const transport = new StreamableHTTPClientTransport(new URL('/mcp', base), {
-    requestInit: {
-      headers: {
-        Authorization: 'Bearer ' + token,
-        ...(workflowId ? { 'X-Genie-Workflow-Id': workflowId } : {}),
+  const transport = new StreamableHTTPClientTransport(
+    new URL(extensions ? '/mcp?extensions=' + extensions : '/mcp', base),
+    {
+      requestInit: {
+        headers: {
+          Authorization: 'Bearer ' + token,
+          ...(workflowId ? { 'X-Genie-Workflow-Id': workflowId } : {}),
+        },
       },
     },
-  })
+  )
   await client.connect(transport, { timeout: 5000 })
   return client
 }

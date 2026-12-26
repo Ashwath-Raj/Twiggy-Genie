@@ -89,3 +89,20 @@ export function correctedPlanningRead(text: string) {
     return null
   return clause
 }
+
+// Recognize only single discovery reads that need no policy change or dialogue state.
+export function correctedDiscoveryRead(text: string) {
+  const clause = canonicalClause(text.trim())
+  if (
+    nextAction.test(clause) ||
+    risky.test(clause) ||
+    protectedLanguage.test(clause) ||
+    declaration(clause).declared ||
+    preferenceRequest(clause)
+  )
+    return null
+  return (
+    /^(?:find|search for|show me) ([\p{L}\p{N}][\p{L}\p{N} -]{1,100})[?.!]?$/iu.exec(clause)?.[1] ??
+    null
+  )
+}
