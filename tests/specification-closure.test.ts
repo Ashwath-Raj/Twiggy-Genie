@@ -43,6 +43,16 @@ import { seed } from '../server/seed.ts'
 seed()
 
 test('Workstream A: structured constraints distinguish per-item price, total budget, Hinglish, and ambiguities', async () => {
+  for (const currency of ['rupees', 'Rs.', 'INR', 'rupaye', 'रुपये']) {
+    const query = 'find mild dosa in 25 minutes under 400 ' + currency + ' each'
+    const result = await interpret(query, {}, 'catalogue')
+    assert.equal(result.constraints.perItemPrice, 400)
+    assert.equal(result.f.max_price, 400)
+    assert.equal(result.constraints.totalBudget, null)
+    assert.equal(result.constraints.maxEta, 25)
+    assert.equal(result.constraints.spice, 'mild')
+    assert.equal(declaration(query + ', budget 650').totalBudget, 650)
+  }
   const mixed = declaration('Spicy veg dosa under 250 per dish, total budget 600, no peanuts')
   assert.equal(mixed.perItemPrice, 250)
   assert.equal(mixed.totalBudget, 600)
