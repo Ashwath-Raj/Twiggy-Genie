@@ -69,3 +69,27 @@ report = f"""# Exact-candidate qualification
 
 """
 (folder / 'ANTIGRAVITY_EXACT_HANDOFF.md').write_text(report + guide)
+
+# Match full test names or unique title prefixes, never file-level passes.
+# A matching test run does not automatically qualify the requirement.
+titles = re.findall(r'✔ (.+?) \([\d.]+ms\)', build)
+rows = []
+for line in ledger.splitlines():
+    match = re.match(r'^\| \[?([0-9C]+-\d+)', line)
+    if not match:
+        continue
+    original, implementation, evidence, status = [v.strip() for v in line.strip('|').split(' | ')]
+    hint = evidence.partition(' · ')[2].partition(' — ')[0].strip()
+    matches = [name for name in titles if hint and name.startswith(hint)]
+    result = 'unmatched or requires separate evidence'
+    artifact = None
+    if len(matches) == 1:
+        result, artifact = 'test passed', 'container-build.log'
+    elif hint.startswith('PASS '):
+        logs = [p.name for p in folder.glob('*.log') if hint in p.read_text(errors='replace')]
+        if logs:
+            result, artifact = 'browser marker observed', logs
+    rows.append(dict(id=match[1], revision=revision, requirement=original, implementation=implementation,
+                     references=evidence, tests=matches, result=result, artifact=artifact, assessment=status))
+assert len(rows) == len({row['id'] for row in rows}) == 619
+(folder / 'requirement-evidence.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))

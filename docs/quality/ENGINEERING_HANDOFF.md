@@ -1,5 +1,7 @@
 # Antigravity engineering handoff
 
+See [candidate verification and evidence boundaries](VALIDATION.md) for the current checks. Older run links describe their respective commits.
+
 ## Identity and first check
 
 On 25 December 2026 UTC, [PR #5](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/5) (exact candidate `4d4e77411fc19206c2ecc5ab15128a099e59fcb5`, exact CI run [`51762258422`](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51762258422)) was merged into `main` at merge commit `3e44ba68ccc44b8247769191fd360df9dc090067` (following PRs #1–#4). That merged `main` run passed **163/163** source and integration tests, all eight Chromium workflow scripts, all 21 MCP Inspector tools, **34/40** official benchmark cases (`0` violations, `0` duplicates, `5/5` approved checkouts, `39/39` extraction accuracy), and had zero HIGH or CRITICAL container image findings.

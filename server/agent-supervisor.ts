@@ -24,7 +24,9 @@ function canonicalClause(clause: string) {
   if (/^(?:mera|मेरा) (?:cart|कार्ट) (?:dikhao|दिखाओ|दिखाइए)[?.!]?$/iu.test(input)) return 'View cart'
   if (/^(?:pehla|pehli|पहला|पहली) (?:wala |वाला )?(?:add karo|ऐड करो|जोड़ो)[?.!]?$/iu.test(input))
     return 'Add the first one'
-  const search = input.match(/^(?:mujhe |मुझे )?(.+?) (?:dikhao|dikhaiye|दिखाओ|दिखाइए)[?.!]?$/iu)
+  const search = input.match(
+    /^(?:mujhe |मुझे |please mujhe )?(.+?) (?:dikhao|dikhaiye|dhundo|khojo|दिखाओ|दिखाइए|खोजो|ढूंढो)[?.!]?$/iu,
+  )
   return search ? 'Find ' + search[1] : input
 }
 
@@ -98,6 +100,9 @@ export function correctedDiscoveryRead(text: string) {
     risky.test(clause) ||
     protectedLanguage.test(clause) ||
     declaration(clause).declared ||
+    /\b(?:under|below|without|except|avoid|bina|sirf|se kam|budget|allergy|allergic|nahi|mat|confirm|hata|karo|aur|and|then|phir)\b|[०-९]|बजट|हटा|जोड़|मंगा|खरीद|ऑर्डर|मत |सिर्फ|से कम|और |फिर /iu.test(
+      clause,
+    ) ||
     preferenceRequest(clause) ||
     /\b(?:add|buy|checkout|delete|remove|reorder|approve|replace|substitute|swap|track|order|lao|mangao|hatao)\b|जोड़ो|ऐड|मंगाओ|हटाओ/u.test(
       clause,
@@ -105,7 +110,8 @@ export function correctedDiscoveryRead(text: string) {
   )
     return null
   return (
-    /^(?:find|search for|show me) ([\p{L}\p{N}][\p{L}\p{N} -]{1,100})[?.!]?$/iu.exec(clause)?.[1] ??
-    null
+    /^(?:find|search for|show me) ([\p{L}\p{N}][\p{L}\p{M}\p{N} -]{1,99})[?.!]?$/iu.exec(
+      clause,
+    )?.[1] ?? null
   )
 }

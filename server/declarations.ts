@@ -38,7 +38,29 @@ const declarations = new RegExp(
 
 // Only the user's literal message reaches this parser. Model hints are search-only.
 export function declaration(input: string) {
-  const t = input.normalize('NFKC').toLowerCase().replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim()
+  const t = input
+    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 2406))
+    .replace(/मूंगफली|मूँगफली|\b(?:moongfali|mungfali)\b/giu, ' peanut ')
+    .replace(/दूध|\b(?:doodh|dudh)\b/giu, ' dairy ')
+    .replace(/अंडे?|अंडा|\b(?:anda|ande)\b/giu, ' egg ')
+    .replace(/काजू|\bkaju\b/giu, ' cashew ')
+    .replace(/शाकाहारी/gu, ' vegetarian ')
+    .replace(/जैन/gu, ' jain ')
+    .replace(/एलर्जी/gu, ' allergy ')
+    .replace(/बिना|\bbina\b/giu, ' without ')
+    .replace(
+      /(\d+)\s*(?:रुपये|रुपए|rupees|rupaye|rs)?\s*(?:से कम|के अंदर|तक|se kam\b|ke andar\b|tak\b)/giu,
+      ' under $1 ',
+    )
+    .replace(/\s+/g, ' ')
+    .replace(/(peanuts?|dairy|eggs?|cashew) (?:से|se) allergy/giu, 'allergic to $1')
+    .replace(/(peanuts?|dairy|eggs?|cashew) (?:के|ke) without/giu, 'without $1')
+    .replace(/(peanuts?|dairy|eggs?|cashew) (?:और|aur) /giu, '$1 and ')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[-_]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   const avoid = new Set<Allergen>()
   const stripped = t.replace(declarations, (_, a: string, b: string) => {
     for (const name of (a ?? b).split(new RegExp(sep)))
@@ -58,7 +80,8 @@ export function declaration(input: string) {
   )
   const unresolved =
     !relax &&
-    ((avoid.size > 0 && new RegExp('\\b(?:' + label + ')\\b').test(stripped)) ||
+    ((/(?:बिना|\bbina\b)/iu.test(input) && /\bwithout\b/.test(stripped)) ||
+      (avoid.size > 0 && new RegExp('\\b(?:' + label + ')\\b').test(stripped)) ||
       /@parsed@\s*(?:as well as|and|or|plus|except|including|along with|,|&|\/)\s*(?!(?:order|find|show|add|make|vegetarian|jain|under|please|i)\b)[a-z]/i.test(
         stripped,
       ) ||

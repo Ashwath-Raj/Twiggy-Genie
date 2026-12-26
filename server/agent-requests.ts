@@ -1,3 +1,4 @@
+import { translate } from './retrieval-ontology.ts'
 import { search } from './catalogue.ts'
 import { effective } from './policy.ts'
 import { all, db, hash, one, random, run, tx } from './db.ts'
@@ -309,12 +310,31 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
         )
       const query = correctedDiscoveryRead(task.input)
       if (!query) continue
-      const { dishes } = search(uid, { query, limit: 8 })
+      const raw =
+        one<{ replacement: string }>(
+          'SELECT replacement FROM agent_task_revisions WHERE uid=? AND request_id=? AND task=? AND revision=?',
+          uid,
+          id,
+          task.id,
+          task.revision,
+        )?.replacement ?? task.input
+      const hindi = /[\u0900-\u097f]/u.test(raw)
+      const mixed = /\b(?:dikhao|dikhaiye|dhundo|khojo)\b/i.test(raw)
+      const term = translate(query)
+      if (!term || term.length > 100)
+        fail('INVALID_CORRECTION', 'Enter a named dish or restaurant.', 400)
+      const { dishes } = search(uid, { query: term, limit: 8 })
       recordRequestTask(uid, id, task.id, dishes.length ? 'recovered' : 'clarify', {
         kind: dishes.length ? 'results' : 'clarify',
         text: dishes.length
-          ? 'Recovered discovery: ' + dishes.map((d) => d.name).join(', ') + '.'
-          : 'No eligible matches for ' + query + '. Try another dish.',
+          ? (hindi ? 'मिले विकल्प: ' : mixed ? 'Ye options mile: ' : 'Recovered discovery: ') +
+            dishes.map((d) => d.name).join(', ') +
+            '.'
+          : hindi
+            ? 'कोई विकल्प नहीं मिला। दूसरा नाम आज़माएँ।'
+            : mixed
+              ? 'Koi match nahi mila. Doosra naam try karein.'
+              : 'No eligible matches for ' + query + '. Try another dish.',
         dishes,
         intent: 'discovery-recovery',
         model: 'local',
@@ -553,7 +573,7 @@ export function correctWorkflowTask(
       taskId,
       revision + 1,
       task.input,
-      input,
+      trimmed,
       Date.now(),
     )
     run(

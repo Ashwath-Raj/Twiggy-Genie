@@ -343,6 +343,15 @@ test('shopper correction saves an unfinished discovery read and resumes it only 
   assert.equal((await patch(token, 3, 'Find dosa')).status, 409)
   assert.equal((await patch(token, 4, 'Find dosa')).status, 409)
   assert.equal((await patch(token, 2, 'Confirm order')).status, 400)
+  for (const invalid of [
+    'डोसा और ऑर्डर करो दिखाओ',
+    'dosa bina peanut dikhao',
+    'dosa 200 se kam dikhao',
+    'dosa phir add karo dikhao',
+    'मुझे डोसा बिना दूध दिखाओ',
+  ]) {
+    assert.equal((await patch(token, 2, invalid)).status, 400, invalid)
+  }
   const saved = await patch(token, 2, 'dosa dikhao')
   assert.equal(saved.status, 200)
   assert.deepEqual(
@@ -351,15 +360,44 @@ test('shopper correction saves an unfinished discovery read and resumes it only 
   )
   assert.equal((await patch(token, 2, 'Find idli')).status, 409)
   assert.equal((await recover()).tasks[1].status, 'pending')
-  assert.equal((await patch(token, 1, 'मुझे dosa दिखाओ')).status, 200)
+  assert.equal((await patch(token, 1, 'मुझे डोसा खोजो')).status, 200)
   const recovered = await recover()
   assert.deepEqual(
     recovered.tasks.map((task: { status: string }) => task.status),
     ['recovered', 'recovered', 'pending', 'running'],
   )
-  assert.match(recovered.tasks[1].outcome.text, /Recovered discovery: .*dosa/i)
+  assert.match(recovered.tasks[0].outcome.text, /मिले विकल्प: .*dosa/i)
+  assert.match(recovered.tasks[1].outcome.text, /Ye options mile: .*dosa/i)
   assert.equal((await patch(token, 2, 'Find idli', 1)).status, 409)
   assert.deepEqual((await recover()).tasks, recovered.tasks)
   assert.deepEqual(await data(token, 'plans'), [])
   assert.deepEqual(await data(token, 'orders'), [])
+})
+
+test('Hindi and code-switched restrictions persist across English turns without granting checkout', async () => {
+  const { authenticate } = await import('../server/auth.ts')
+  const { effective } = await import('../server/policy.ts')
+  for (const text of [
+    'शाकाहारी डोसा बिना मूंगफली और दूध ३०० रुपये से कम दिखाओ',
+    'veg dosa bina moongfali aur doodh 300 ke andar dikhao',
+  ]) {
+    const token = shopper()
+    const uid = authenticate('Bearer ' + token).uid
+    await say(base, token, text)
+    const reply = await say(base, token, 'Find dosa')
+    const policy = effective(uid)
+    assert.equal(policy.budget, 300)
+    assert.equal(policy.diet, 'veg')
+    assert.deepEqual([...policy.allergens].sort(), ['dairy', 'peanut'])
+    assert.ok(reply.dishes?.length)
+    assert.ok(
+      reply.dishes.every(
+        (d) =>
+          d.price <= 300 &&
+          d.veg_type === 'veg' &&
+          !d.allergens.some((a) => ['dairy', 'peanut'].includes(a)),
+      ),
+    )
+    assert.deepEqual(await data(token, 'orders'), [])
+  }
 })

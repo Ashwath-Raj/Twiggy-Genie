@@ -749,3 +749,20 @@ test('edited meal carts separate extras and aggregate multiple receipt-backed pl
   assert.equal(comparison.unplanned, price)
   assert.equal(replacement.subtotal, 2 * price)
 })
+
+test('only the host can discard a staged group and retries leave later personal edits intact', async () => {
+  const host = await fresh()
+  const { group } = await request(host, 'shared-groups', { restaurant_id: 'R001', budget: 1000 })
+  const path = 'shared-groups/' + group.id
+  await request(host, path, { action: 'line', dish_id: 'D0001', quantity: 1 })
+  await request(host, path, { action: 'lock' })
+  await request(host, path, { action: 'stage' })
+  const discard = (token: string, status: number) =>
+    request(token, path + '/discard', { clear_cart: true }, status, 'POST', 'discard-group-01')
+  await discard(await fresh(), 404)
+  assert.equal((await discard(host, 200)).state, 'open')
+  assert.equal((await request(host, 'cart', {})).items.length, 0)
+  await request(host, 'cart/items', { dish_id: 'D0001', quantity: 1, mode: 'add' })
+  await discard(host, 200)
+  assert.equal((await request(host, 'cart', {})).items.length, 1)
+})

@@ -69,6 +69,25 @@ function resourceJson(response: ReadResourceResult) {
   return JSON.parse(content.text)
 }
 
+test('fresh MCP placement followed by HTTP cancellation persists a single owned receipt', async () => {
+  const token = user()
+  const dish = await firstDish(token)
+  await result(token, 'cart/items', { dish_id: dish.id, quantity: 1, mode: 'add' })
+  const { confirmation_id } = await result(token, 'orders/preview', {})
+  const c = await client(token, '/mcp', { 'Idempotency-Key': 'fresh-placement-01' })
+  try {
+    const call = () => c.callTool({ name: 'place_order', arguments: { confirmation_id } })
+    const { order_id } = payload(await call())
+    assert.equal(payload(await call()).order_id, order_id)
+    assert.equal((await result(token, 'orders/cancel', { order_id })).status, 'CANCELLED')
+    const orders = await result(token, 'orders')
+    assert.equal(orders.length, 1)
+    assert.equal(orders[0].status, 'CANCELLED')
+  } finally {
+    await c.close()
+  }
+})
+
 test('standard MCP retains eight typed tools; opted-in tools, resources and prompts are scoped', async () => {
   const token = user(),
     outsider = user()

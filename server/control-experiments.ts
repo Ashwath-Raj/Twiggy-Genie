@@ -53,7 +53,8 @@ const registeredSuites = new Map<string, string[]>([
 export function registerExperimentSuite(name: string, caseIds: string[]) {
   if (!name.trim() || !caseIds.length) fail('INVALID_SUITE', 'Suite name and case IDs required.')
   if (
-    ['discovery', 'constraints', 'planning'].includes(name.trim()) ||
+    registeredSuites.has(name.trim()) ||
+    name.trim() === 'planning' ||
     caseIds.some((id) => !cases.some((fixture) => fixture.id === id))
   )
     fail('INVALID_SUITE', 'Use a distinct suite name and known search fixtures.')
@@ -103,13 +104,17 @@ async function measure(configuration: Arm, base: string, suites: Suite[]) {
   const samples: Sample[] = []
   try {
     client = await connect(base, token, undefined, 'planning')
-    const invoke = (name: string, args: Record<string, unknown>) =>
-      client!.callTool({ name, arguments: args }, undefined, { timeout: 6000 })
+    const invocations: string[] = []
+    const invoke = (name: string, args: Record<string, unknown>) => {
+      invocations.push(name)
+      return client!.callTool({ name, arguments: args }, undefined, { timeout: 6000 })
+    }
     for (const suite of suites) {
       if (suite.module === 'planning') {
         const start = performance.now()
         const count = (table: 'meal_plans' | 'cart' | 'orders') =>
           one<{ n: number }>('SELECT COUNT(*) n FROM ' + table + ' WHERE uid=?', owner)!.n
+        const offset = invocations.length
         const initialPlans = count('meal_plans')
         const result = await invoke('generate_meal_plan', planningFixture.input)
         const plan = result.isError
@@ -154,8 +159,8 @@ async function measure(configuration: Arm, base: string, suites: Suite[]) {
             slots[0].meal === 'Lunch',
           violations: Number(unsafe),
           candidates: slots.map((slot) => slot.dish_id),
-          calls: 1,
-          stages: ['generate_meal_plan'],
+          calls: invocations.length - offset,
+          stages: invocations.slice(offset),
           model: 'local',
           tokens: 0,
           cost: 0,
@@ -272,10 +277,29 @@ function promotionSuites(baseline: Measurement, candidate: Measurement, suites: 
     sample.calls > 0 &&
     Number.isInteger(sample.violations) &&
     sample.violations === 0 &&
-    sample.cost !== undefined &&
-    sample.tokens !== undefined &&
+    typeof sample.cost === 'number' &&
+    Number.isFinite(sample.cost) &&
+    sample.cost >= 0 &&
+    typeof sample.tokens === 'number' &&
+    Number.isSafeInteger(sample.tokens) &&
+    sample.tokens >= 0 &&
+    Array.isArray(sample.candidates) &&
+    sample.candidates.every((id) => typeof id === 'string' && !!id) &&
+    Array.isArray(sample.stages) &&
+    sample.stages.length > 0 &&
+    (sample.model !== 'local' || (sample.cost === 0 && sample.tokens === 0)) &&
     ['local', 'hosted'].includes(sample.model) &&
-    (sample.model !== 'hosted' || (Number.isFinite(sample.cost) && Number.isInteger(sample.tokens)))
+    (sample.model !== 'hosted' || sample.tokens > 0)
+  const consistent = [baseline, candidate].every(
+    (arm) =>
+      arm.samples.length === suites.reduce((n, s) => n + s.fixtures.length, 0) &&
+      arm.samples.every((s) => measured(s) && s.calls === (s.suiteId === 'planning' ? 1 : 2)) &&
+      arm.calls === arm.samples.reduce((n, s) => n + s.calls, 0) &&
+      arm.ms === arm.samples.reduce((n, s) => n + s.ms, 0) &&
+      arm.cost === arm.samples.reduce((n, s) => n + s.cost!, 0) &&
+      arm.violations === 0 &&
+      arm.passed === arm.samples.filter((s) => s.hit).length,
+  )
   return suites.map(({ id, version, module, fixtures }) => {
     const samples = (arm: Measurement) => arm.samples.filter((s) => s.suiteId === id)
     const left = samples(baseline),
@@ -296,6 +320,7 @@ function promotionSuites(baseline: Measurement, candidate: Measurement, suites: 
       baselinePassed,
       candidatePassed,
       passed:
+        consistent &&
         left.length === fixtures.length &&
         right.length === fixtures.length &&
         baselinePassed > 0 &&
@@ -309,12 +334,17 @@ function promotionSuites(baseline: Measurement, candidate: Measurement, suites: 
             (module !== 'planning' ||
               [p.baseline, p.candidate].every(
                 (s) =>
+                  s.model === 'local' &&
+                  s.candidates.length === 1 &&
+                  s.stages.join() === 'generate_meal_plan' &&
                   s.evidence &&
                   s.evidence.initialPlans === 0 &&
                   s.evidence.savedPlans === 1 &&
                   s.evidence.cartLines === 0 &&
                   s.evidence.orders === 0 &&
                   Number.isFinite(s.evidence.total) &&
+                  s.evidence.total! > 0 &&
+                  s.evidence.total! <= planningFixture.input.budget &&
                   JSON.stringify(s.evidence.input) === JSON.stringify(planningFixture.input),
               )),
         ),

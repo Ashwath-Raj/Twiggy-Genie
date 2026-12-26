@@ -75,6 +75,7 @@ async function modelHint(text: string, variant: ProfileKey) {
     ],
     text: { format: zodTextFormat(hints, 'food_search') },
   })
+  if (res.status !== 'completed' || !res.output_parsed) throw Error('Incomplete search response')
   return {
     hint: res.output_parsed,
     tokens: res.usage?.total_tokens ?? null,

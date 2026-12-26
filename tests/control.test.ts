@@ -148,6 +148,24 @@ test('operator experiment executes paired read plans and supports gated promotio
     assert.deepEqual(exported.candidate.samples, paired.candidate.samples)
     for (const corrupt of [
       (value: typeof paired) => {
+        value.candidate.samples[0].cost = -1
+      },
+      (value: typeof paired) => {
+        value.candidate.samples[0].tokens = null
+      },
+      (value: typeof paired) => {
+        value.candidate.samples[0].ms = -1
+      },
+      (value: typeof paired) => {
+        value.candidate.calls++
+      },
+      (value: typeof paired) => {
+        value.candidate.samples.push(value.candidate.samples[0])
+      },
+      (value: typeof paired) => {
+        value.candidate.samples.at(-1).evidence.total = 99999
+      },
+      (value: typeof paired) => {
         value.candidate.samples.pop()
       },
       (value: typeof paired) => {

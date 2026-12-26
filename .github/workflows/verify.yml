@@ -61,6 +61,35 @@ jobs:
           name: integrity-evidence
           path: verification/
           if-no-files-found: warn
+  recovery:
+    name: Keyed HTTP and MCP process recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BUILD_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+      ONNXRUNTIME_NODE_INSTALL: skip
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.21.0
+          cache: npm
+      - name: Run every keyed operation across process termination
+        run: |
+          npm ci --no-audit --no-fund
+          npm run models
+          bash tests/run-crash-matrix.sh crash-matrix.jsonl
+          jq -se --arg build "$BUILD_REVISION" 'length == 210 and all(.[]; .pass and .build == $build)' crash-matrix.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: crash-recovery-evidence
+          path: crash-matrix.jsonl
+          if-no-files-found: error
   qualification:
     name: Application and package
     needs: integrity
@@ -203,7 +232,7 @@ jobs:
           fi
   verify:
     name: verify
-    needs: [integrity, qualification]
+    needs: [integrity, recovery, qualification]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -211,11 +240,12 @@ jobs:
       - name: Enforce application, package and release security policy
         env:
           INTEGRITY: ${{ needs.integrity.result }}
+          RECOVERY: ${{ needs.recovery.result }}
           QUALIFICATION: ${{ needs.qualification.result }}
           RELEASE_FINDINGS: ${{ needs.qualification.outputs.release_findings }}
           FIXABLE_FINDINGS: ${{ needs.qualification.outputs.fixable_findings }}
         run: |
-          if [[ "$INTEGRITY" != success || "$QUALIFICATION" != success ]]; then
+          if [[ "$RECOVERY" != success || "$INTEGRITY" != success || "$QUALIFICATION" != success ]]; then
             echo '::error::Source, application or package qualification did not pass.'
             exit 1
           fi

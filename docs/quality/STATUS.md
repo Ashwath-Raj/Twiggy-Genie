@@ -1,5 +1,7 @@
 # Twiggy Genie product status
 
+See [candidate verification and evidence boundaries](VALIDATION.md) for the current checks. Older run links describe their respective commits.
+
 **Incomplete.** The local ordering product supports the supplied catalogue, account-scoped commerce, explicit checkout, simulated fulfillment, authenticated MCP, durable Digital Twin effect journaling, HTTP/MCP replay matrices, and full Bench run evidence inspection. PRs [#1](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/1), [#2](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/2), [#3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3), [#4](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/4), and [#5](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/5) are merged into `main` (PR #5 merge commit `3e44ba68ccc44b8247769191fd360df9dc090067`, exact candidate `4d4e77411fc19206c2ecc5ab15128a099e59fcb5`, exact CI run [`51762258422`](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51762258422)). Integration on `main` does not constitute independent full-product approval. [Merged PR #5](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/5) · [Engineering handoff](ENGINEERING_HANDOFF.md)
 
 React calls Express over JSON and SSE. Genie calls the authenticated MCP service over HTTP. SQLite holds carts, policy, immutable receipts, account memory, inventory and journals. PGlite and pgvector provide a rebuildable search projection. Operator-authored Bench runs and Twin scenarios execute against isolated fixture accounts. The package targets a single persistent instance. [Architecture](../architecture/ARCHITECTURE.md) · [Contracts](../api/API.md)
@@ -49,7 +51,7 @@ The shopper can edit an interrupted planning read or an unstarted discovery requ
 
 Control Room experiments now run discovery, policy and a real meal-planning MCP fixture in fresh accounts for both arms. The report records suite versions and fixture IDs, outcomes, tool counts, latency, cost and token evidence, and the operational catalogue and component fingerprints. Promotion recomputes the mandatory suite gates and requires the same evidence and active baseline. The planning arm checks the saved draft and that the cart and orders remain empty.
 
-C-05 still requires exhaustive per-route crash qualification. Broader language coverage, hosted provider comparisons and external qualifications are tracked separately. Consult the [engineering handoff](ENGINEERING_HANDOFF.md) and the exact workflow artifacts for the sprint head.
+C-05 now has a required process matrix. Its remaining scope is documented in [validation](VALIDATION.md). Broader language coverage, hosted provider comparisons and external qualifications are tracked separately. Consult the [engineering handoff](ENGINEERING_HANDOFF.md) and the exact workflow artifacts for the sprint head.
 
 ## Verification and reproduction
 
