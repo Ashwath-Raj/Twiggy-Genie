@@ -1,2 +1,5 @@
 # Synthetic test canary false positive (no real credential) in Wave 2.2 commit 5e862a5.
 5e862a5c39f22d1970d7844519c00acf7870e511:tests/bench-inspection.test.ts:generic-api-key:181
+# Verified empty provider variables and synthetic Idempotency-Key in d3a78b3.
+d3a78b35c42e8cf0fc7efba259e2c413e0dd698a:tests/run-crash-matrix.sh:generic-api-key:9
+d3a78b35c42e8cf0fc7efba259e2c413e0dd698a:tests/commerce-extensions.test.ts:generic-api-key:77

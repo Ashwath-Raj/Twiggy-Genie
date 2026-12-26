@@ -74,7 +74,7 @@ test('fresh MCP placement followed by HTTP cancellation persists a single owned 
   const dish = await firstDish(token)
   await result(token, 'cart/items', { dish_id: dish.id, quantity: 1, mode: 'add' })
   const { confirmation_id } = await result(token, 'orders/preview', {})
-  const c = await client(token, '/mcp', { 'Idempotency-Key': 'fresh-placement-01' })
+  const c = await client(token, '/mcp', { 'Idempotency-Key': crypto.randomUUID() })
   try {
     const call = () => c.callTool({ name: 'place_order', arguments: { confirmation_id } })
     const { order_id } = payload(await call())

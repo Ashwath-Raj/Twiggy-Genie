@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -135,6 +135,87 @@ test('Workstream B: real SIGKILL crash-and-restart preserves keyed cart edits an
     assert.equal(orders.length, 1)
   } finally {
     await killServer(server.child)
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('shopper revisions survive SIGKILL, concurrent resume, policy changes and a second restart', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'shopper-restart-'))
+  const dbPath = join(dir, 'recovery.db')
+  const port = 4310 + Math.floor(Math.random() * 300)
+  let server: Awaited<ReturnType<typeof startServer>> | undefined
+  try {
+    const { token, ids } = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
+import {seed} from './server/seed.ts'
+import {evaluation,authenticate} from './server/auth.ts'
+import {claimAgentRequest,createRequestTasks,recordAgentRecoveryPolicy,interruptAgentRequest} from './server/agent-requests.ts'
+seed()
+const {token}=evaluation({city:'Bengaluru',diet:'veg',allergens:[],budget:900})
+const {uid,session}=authenticate('Bearer '+token)
+const ids=[crypto.randomUUID(),crypto.randomUUID()]
+for(const id of ids){
+ claimAgentRequest(uid,session,id,'Find dosa')
+ createRequestTasks(uid,id,[{id:1,specialist:'conversation',text:'Find dosa'}])
+ recordAgentRecoveryPolicy(uid,id)
+ interruptAgentRequest(uid,id)
+}
+process.stdout.write(JSON.stringify({ids,token}))
+`,
+        ],
+        { env: { ...process.env, DB_PATH: dbPath, QUIET: '1' } },
+      ).toString(),
+    )
+    server = await startServer(dbPath, port)
+    const route = (id: string) => 'chat/requests/' + id
+    const call = (path: string, method = 'GET', body?: object) =>
+      fetch(server!.base + '/api/' + path, {
+        method,
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    const edit = (id: string) =>
+      call(route(id) + '/tasks/1', 'PATCH', { revision: 0, text: 'मुझे डोसा दिखाओ' })
+    const resume = (id: string) => call(route(id) + '/resume-reads', 'POST', {})
+    assert.deepEqual(
+      (await Promise.all([edit(ids[0]), edit(ids[0])])).map((x) => x.status).sort(),
+      [200, 409],
+    )
+    assert.equal((await edit(ids[1])).status, 200)
+    await killServer(server.child)
+    server = await startServer(dbPath, port)
+    const pending = await (await call(route(ids[0]))).json()
+    assert.equal(pending.tasks[0].status, 'pending')
+    assert.equal(pending.tasks[0].revision, 1)
+    const [a, b] = await Promise.all([resume(ids[0]), resume(ids[0])])
+    const saved = (await a.json()).tasks
+    assert.equal(saved[0].status, 'recovered')
+    assert.match(saved[0].outcome.text, /मिले विकल्प: .*dosa/i)
+    assert.deepEqual((await b.json()).tasks, saved)
+    assert.equal(
+      (
+        await call('profile', 'PUT', {
+          city: 'Bengaluru',
+          budget: 400,
+          allergens: ['peanut'],
+          diet: 'veg',
+        })
+      ).status,
+      200,
+    )
+    await killServer(server.child)
+    server = await startServer(dbPath, port)
+    assert.equal((await (await resume(ids[1])).json()).error.code, 'STALE_POLICY')
+    assert.deepEqual((await (await call(route(ids[0]))).json()).tasks, saved)
+    assert.deepEqual((await (await call('cart', 'POST', {})).json()).items, [])
+    for (const path of ['orders', 'plans']) assert.deepEqual(await (await call(path)).json(), [])
+  } finally {
+    if (server && server.child.signalCode === null) await killServer(server.child)
     rmSync(dir, { recursive: true, force: true })
   }
 })
