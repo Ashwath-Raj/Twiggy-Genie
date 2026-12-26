@@ -469,3 +469,31 @@ test('C-01: single-turn records, profile continuity and multilingual account rec
   assert.match(tasks[1].outcome.text, /कोई ऑर्डर नहीं/)
   assert.deepEqual((await data(token, 'cart')).items, [])
 })
+
+test('6-336: a recovery burst is limited by authenticated account without blocking another shopper on the same IP', async () => {
+  const fresh = makeApp().listen(0, '127.0.0.1')
+  await once(fresh, 'listening')
+  try {
+    const url =
+      'http://127.0.0.1:' +
+      (fresh.address() as AddressInfo).port +
+      '/api/chat/requests/' +
+      crypto.randomUUID() +
+      '/resume-reads'
+    const probe = async (token: string) => {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token },
+      })
+      await res.body?.cancel()
+      return res.status
+    }
+    const first = shopper()
+    for (let i = 0; i < 30; i++) assert.equal(await probe(first), 404)
+    assert.equal(await probe(first), 429)
+    assert.equal(await probe(shopper()), 404)
+  } finally {
+    fresh.closeAllConnections()
+    fresh.close()
+  }
+})

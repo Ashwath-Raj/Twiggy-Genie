@@ -1,3 +1,4 @@
+import { dietDefinitions } from './diet-definitions.ts'
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
@@ -154,6 +155,7 @@ export function registerCommerceMcp(server: McpServer, uid: number, key?: string
   )
   resource('Order history', 'twiggy://account/orders', () => history(uid))
   resource('Diet and transaction policy', 'twiggy://policy/diet', () => ({
+    definitions: dietDefinitions,
     diet: cart(uid).limits.diet,
     excluded_allergens: cart(uid).limits.allergens,
     handling:

@@ -78,9 +78,12 @@ export function makeApp() {
     }
     next()
   })
-  const limiter = (limit: number) =>
+  const limiter = (limit: number, byAccount = false) =>
     rateLimit({
       windowMs: 60000,
+      ...(byAccount
+        ? { keyGenerator: (_req: express.Request, res: express.Response) => String(res.locals.uid) }
+        : {}),
       limit,
       standardHeaders: true,
       legacyHeaders: false,
@@ -172,16 +175,16 @@ export function makeApp() {
       ),
     )
   })
-  app.post('/api/chat', limiter(90), chat)
+  app.post('/api/chat', limiter(90, true), chat)
   app.get('/api/chat/requests/:id', (req, res) => {
     res.json(
       agentRequestProgress(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)),
     )
   })
-  app.post('/api/chat/requests/:id/resume-reads', limiter(30), (req, res) => {
+  app.post('/api/chat/requests/:id/resume-reads', limiter(30, true), (req, res) => {
     res.json(resumeAgentReads(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)))
   })
-  app.post('/api/chat/requests/:id/resume-meal-draft', limiter(30), (req, res) => {
+  app.post('/api/chat/requests/:id/resume-meal-draft', limiter(30, true), (req, res) => {
     const { task } = z
       .strictObject({ task: z.int().min(1).max(4), confirm: z.literal(true) })
       .parse(req.body)
@@ -194,7 +197,7 @@ export function makeApp() {
       ),
     )
   })
-  app.patch('/api/chat/requests/:id/tasks/:task', limiter(30), (req, res) => {
+  app.patch('/api/chat/requests/:id/tasks/:task', limiter(30, true), (req, res) => {
     const { text, revision } = z
       .strictObject({
         text: z.string().trim().min(1).max(300),

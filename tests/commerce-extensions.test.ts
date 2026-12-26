@@ -178,6 +178,8 @@ test('standard MCP retains eight typed tools; opted-in tools, resources and prom
     )
     const policy = await read('twiggy://policy/diet')
     assert.equal(policy.diet, p.diet)
+    assert.match(policy.definitions.jain, /explicit Jain-friendly flag/)
+    assert.match(policy.definitions.eggetarian, /vegetarian and egg/)
     assert.deepEqual(policy.excluded_allergens, p.allergens)
     assert.match(policy.handling, /Missing information/)
     const catalogue = await read('twiggy://catalogue/restaurants')

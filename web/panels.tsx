@@ -1,3 +1,4 @@
+import { dietDefinitions } from '../server/diet-definitions.ts'
 import React, { useEffect, useState } from 'react'
 import { api, defaults, session } from './api'
 import type { Profile, Filters } from '../server/schema.ts'
@@ -349,6 +350,10 @@ export function Preferences({
           />
         </label>
       </div>
+      <small aria-live="polite">
+        {dietDefinitions[p.diet]} Allergen exclusions still apply. Menu labels do not establish
+        kitchen cross-contact safety.
+      </small>
       <fieldset>
         <legend>Exclude allergens</legend>
         <div className="chips">
