@@ -1,4 +1,5 @@
 # Antigravity engineering handoff
+> Historical handoff. Use [current decisions](STATUS.md) and the [documentation index](../README.md) for current paths and release scope.
 
 See [candidate verification and evidence boundaries](VALIDATION.md) for the current checks. Older run links describe their respective commits.
 

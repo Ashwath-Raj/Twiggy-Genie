@@ -3,6 +3,7 @@
 This directory is the canonical home for Twiggy Genie's product specification, architecture, API/MCP contracts, module guides, operational runbooks, quality status, and archived historical engineering records.
 
 ## Where to Start
+- [Development](development/README.md) · [Module boundaries](architecture/BOUNDARIES.md) · [Client compatibility](api/CLIENTS.md) · [Deployment](deployment/README.md)
 
 - **New to the project?** Start with the root [README.md](../README.md) for the executive summary, feature overview, architecture diagram, and quick start.
 - **Checking what is complete vs. open?** Read [Current Product Status](quality/STATUS.md) and the row-by-row [Specification Ledger](quality/SPECIFICATION_LEDGER.md).

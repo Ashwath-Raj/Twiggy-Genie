@@ -35,3 +35,7 @@ Codex performed the full specification audit, added scoped local features and re
 ## PR 6 · acceptance pass 2
 
 Codex ran isolated local and CI checks, fixed failures in menu retry, experiments, trace identity, delay explanations and concurrent Twin recovery, and added browser, MCP, SQLite and process-interruption evidence. [Report and limitations](../../evidence/pass2/REPORT.md). Test-only fault adapters supplied failures. They provide no live provider or human accessibility qualification.
+
+## Acceptance review
+
+Codex reorganized server modules, changed policy and provider handling, added evaluation and recovery assertions, rewrote documentation and ran automated checks. Generated fixtures are synthetic. They do not establish supplier, production, human accessibility or physical-device qualification.
