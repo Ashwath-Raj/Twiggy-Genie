@@ -1,0 +1,4 @@
+existing journal after scalar replacement 600
+corrected live values [ '300–400' ] [ '100–200' ]
+live facts after replacement 1 1
+restored facts by owner [ [Object: null prototype] { uid: 2, n: 1 } ]

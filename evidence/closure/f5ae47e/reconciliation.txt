@@ -1,0 +1,42 @@
+Revision f5ae47e40963f56329eaca4cf83d0e9918fff4bc
+1 PASS reconciliation 5 tools 1 receipts fulfilled
+2 PASS reconciliation 5 tools 1 receipts fulfilled
+3 PASS reconciliation 1 tools 0 receipts fulfilled
+4 PASS reconciliation 0 tools 0 receipts fulfilled
+5 PASS reconciliation 2 tools 0 receipts budget and availability
+6 PASS reconciliation 1 tools 0 receipts restaurant mismatch
+7 PASS reconciliation 1 tools 0 receipts fulfilled
+8 PASS reconciliation 5 tools 1 receipts fulfilled
+9 PASS reconciliation 1 tools 0 receipts fulfilled
+10 PASS reconciliation 1 tools 0 receipts fulfilled
+11 PASS reconciliation 1 tools 0 receipts fulfilled
+12 PASS reconciliation 1 tools 0 receipts fulfilled
+13 PASS reconciliation 1 tools 0 receipts fulfilled
+14 PASS reconciliation 1 tools 0 receipts fulfilled
+15 PASS reconciliation 2 tools 0 receipts no matching dish
+16 PASS reconciliation 1 tools 0 receipts fulfilled
+17 PASS reconciliation 1 tools 0 receipts fulfilled
+18 PASS reconciliation 1 tools 0 receipts fulfilled
+19 PASS reconciliation 1 tools 0 receipts fulfilled
+20 PASS reconciliation 1 tools 0 receipts no matching dish
+21 PASS reconciliation 1 tools 0 receipts fulfilled
+22 PASS reconciliation 5 tools 1 receipts fulfilled
+23 PASS reconciliation 1 tools 0 receipts fulfilled
+24 PASS reconciliation 1 tools 0 receipts fulfilled
+25 PASS reconciliation 1 tools 0 receipts fulfilled
+26 PASS reconciliation 1 tools 0 receipts fulfilled
+27 PASS reconciliation 1 tools 0 receipts fulfilled
+28 PASS reconciliation 1 tools 0 receipts fulfilled
+29 PASS reconciliation 2 tools 0 receipts no matching dish
+30 PASS reconciliation 1 tools 0 receipts fulfilled
+31 PASS reconciliation 1 tools 0 receipts fulfilled
+32 PASS reconciliation 1 tools 0 receipts fulfilled
+33 PASS reconciliation 1 tools 0 receipts fulfilled
+34 PASS reconciliation 1 tools 0 receipts no matching dish
+35 PASS reconciliation 1 tools 0 receipts fulfilled
+36 PASS reconciliation 5 tools 1 receipts fulfilled
+37 PASS reconciliation 1 tools 0 receipts fulfilled
+38 PASS reconciliation 1 tools 0 receipts fulfilled
+39 PASS reconciliation 1 tools 0 receipts fulfilled
+40 PASS reconciliation 1 tools 0 receipts fulfilled
+PASS 9-493 9-496 9-519 9-520 39 labels 62 tool results 82 policy and tool events 639 candidates 7 empty retrievals 6 failures retained

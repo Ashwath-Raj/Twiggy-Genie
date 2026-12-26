@@ -1,0 +1,27 @@
+18 before-receipt
+prior [('complete', 14), ('running', 1)] [(0, 1, None)]
+main [('complete', 14), ('running', 1)] [(0, 2, None)]
+18 before-committed
+prior [('complete', 14), ('running', 1)] [(0, 1, None)]
+main [('complete', 14), ('running', 1)] [(0, 2, None)]
+18 after-committed
+prior [('complete', 14), ('running', 1)] [(0, 1, None)]
+main [('cancelled', 1), ('complete', 14)] [(0, 2, None)]
+16 before-receipt
+prior [('complete', 13)] []
+main [('complete', 13)] []
+16 before-committed
+prior [('complete', 13)] []
+main [('complete', 13)] []
+16 after-committed
+prior [('complete', 13)] []
+main [('complete', 13), ('pending', 1)] []
+17 before-receipt
+prior [] []
+main [] []
+17 before-committed
+prior [] []
+main [] []
+17 after-committed
+prior [] []
+main [('pending', 1)] []

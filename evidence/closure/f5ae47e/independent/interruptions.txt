@@ -1,0 +1,8 @@
+model 1 true CANCELLED interrupted
+PASS model no late mutation or retry
+tool 1 true CANCELLED interrupted
+PASS tool no late mutation or retry
+retry 1 false CANCELLED interrupted
+PASS retry no late mutation or retry
+shutdown 1 true CANCELLED interrupted
+PASS shutdown no late mutation or retry

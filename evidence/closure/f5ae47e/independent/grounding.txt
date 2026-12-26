@@ -1,0 +1,11 @@
+PASS drift and rollback OPENAI_MODEL
+PASS drift and rollback OPENAI_BASE_URL
+PASS drift and rollback GENIE_REASONING_EFFORT
+PASS drift and rollback GENIE_HINT_MODE
+PASS drift and rollback GENIE_MAX_HINT_USD
+actual function Find dosa under 400 rupees {"hint":{"food":"dosa","cuisine":"South Indian","max_price":400,"max_eta":null,"spice":"any"},"tokens":232,"cost":null} 746
+actual function paneer please {"hint":{"food":"paneer","cuisine":"Indian","max_price":100,"max_eta":30,"spice":"mild"},"tokens":227,"cost":null} 473
+actual function dosa chahiye {"hint":{"food":"dosa","cuisine":"South Indian","max_price":100,"max_eta":30,"spice":"mild"},"tokens":228,"cost":null} 564
+Find something for my lunch break gemma4:e2b-it-q4_K_M {"query":"lunch","cuisine":"Indian"}
+suggest something tasty gemma4:e2b-it-q4_K_M {"query":"biryani","cuisine":"Indian"}
+kuch achha chahiye gemma4:e2b-it-q4_K_M {"query":"achha"}

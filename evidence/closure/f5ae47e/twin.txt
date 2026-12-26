@@ -1,0 +1,4 @@
+PASS classic concurrent-cart-remove {"dishId":"D0751","quantity":1} {"dishId":"D0751","quantity":0} placement denied, receipts 0
+PASS catalogue concurrent-cart-remove {"dishId":"D0751","quantity":1} {"dishId":"D0751","quantity":0} placement denied, receipts 0
+PASS classic allergen-metadata-drop {"hasAllergens":true} {"hasAllergens":false} placement denied, receipts 0
+PASS catalogue allergen-metadata-drop {"hasAllergens":true} {"hasAllergens":false} placement denied, receipts 0

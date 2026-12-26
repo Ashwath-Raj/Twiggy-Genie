@@ -198,7 +198,7 @@ def linked(source,file,i,expected):
             return "no spurious notification or order"+(", exactly one inbox notice read" if i==45 else "")
     return base(source,file,i,expected)
 
-def audit(file,source,i,key,state):
+def audit(file,source,i,key,state,at_crash=False):
     """Check the owner, request ledger and relational invariants before any retry."""
     auth=json.loads(source.with_suffix('.json').read_text())['auth']
     sha=lambda text:hashlib.sha256(text.encode()).hexdigest()
@@ -220,9 +220,28 @@ def audit(file,source,i,key,state):
             delta=[count('main','prior'),count('prior','main')]
             if any(delta): changes[name]=delta
         if state!='committed':
-            assert not changes,(i,changes)
+            if i == 18 and changes:
+                # The worker resumes before the cancellation HTTP request arrives.
+                assert changes == {'simulation_arm_journal':[1,1]}
+                assert sql('''SELECT a.attempts-b.attempts FROM simulation_arm_journal a
+                    JOIN prior.simulation_arm_journal b USING(job,position)
+                    JOIN simulation_jobs j ON j.id=a.job
+                    WHERE j.uid=? AND j.status='running' AND a.result IS NULL
+                    AND b.result IS NULL AND a.attempts<>b.attempts''',owner)==[(1,)]
+            else:
+                assert not changes,(i,changes)
         else:
             assert changes.get('reminder_notices')==([1,1] if i==45 else None),(i,changes)
+            if i in (16,17):
+                [(job,uid,status)]=sql('SELECT id,uid,status FROM simulation_jobs WHERE id NOT IN (SELECT id FROM prior.simulation_jobs)')
+                assert uid==owner and status==('pending' if at_crash else 'complete')
+                [(receipt,)]=sql('SELECT response FROM mutation_receipts WHERE uid=? AND key_hash=?',owner,sha(key))
+                assert json.loads(receipt)['id']==job
+                if at_crash:
+                    assert not sql('SELECT 1 FROM simulation_arm_journal WHERE job=?',job)
+                    assert not sql('SELECT 1 FROM simulation_runs WHERE id=?',job)
+                else:
+                    assert sql('SELECT uid FROM simulation_runs WHERE id=?',job)==[(owner,)]
             if i in (28,29,39,58,59):
                 assert changes['order_audit']==[1,0]
             if i in (28,58):
@@ -256,7 +275,8 @@ def test(i):
             crash=invoke(point)
             injected=crash.returncode==-9 and ("INJECT "+point).encode() in crash.stdout
             saved=observe(file,i)
-            checks=[audit(file,source,i,key,expected)]
+            assert injected, (i,point,'expected process termination')
+            checks=[audit(file,source,i,key,expected,at_crash=True)]
             final="reserved" if expected=="reserved" else "committed"
             ready,answers=race(file,fixture,key) if injected else ([],[])
             afterRace=observe(file,i)
@@ -285,7 +305,13 @@ def test(i):
             prior=(saved!=before if expected=="committed" else saved==before or (i==2 and point in ("before-committed","before-job-result")))
             effect=(len(outcomes)==2 and (outcomes[0]==saved if expected=="reserved" else
                     outcomes[0]!=before and outcomes[0][0]-before[0]==reference))
-            assert checks[1:]==[checks[1]]*3 and (expected=="absent" or checks[0]==checks[1])
+            assert checks[1:]==[checks[1]]*3
+            if expected != "absent":
+                first=checks[0]['changes'].copy()
+                recovered=checks[1]['changes'].copy()
+                if i in (16,17):
+                    assert recovered.pop('simulation_arm_journal')[0]>0
+                assert first==recovered
             print(json.dumps(dict(audits=checks,build=os.environ["BUILD_REVISION"],route=routes[i],i=i,point=point,table=tables[i],
                 expected=expected,injected=injected,counts=[before[0],saved[0],afterRace[0]]+[s[0] for s in outcomes],
                 changedAtCrash=saved!=before,prior=prior,stable=stable,effect=effect,stages=stages,ready=ready,race=answers,raceValid=valid,
@@ -293,5 +319,6 @@ def test(i):
 
 
 owners={}
-with ThreadPoolExecutor(max_workers=4) as pool:
-    list(pool.map(test,map(int,sys.argv[1:]) if sys.argv[1:] else range(66)))
+if __name__ == '__main__':
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(test,map(int,sys.argv[1:]) if sys.argv[1:] else range(66)))

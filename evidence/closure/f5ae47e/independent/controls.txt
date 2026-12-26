@@ -1,0 +1,4 @@
+find mild dosa in 25 minutes under 400 rupees each [400,null,400,25,2,null]
+find mild dosa in 25 minutes under 400 rupees each, total budget 650 [400,650,400,25,2,null]
+find dosa with a total budget of 650 rupees [null,650,null,null,null,null]
+find dosa [null,null,320,22,null,4]

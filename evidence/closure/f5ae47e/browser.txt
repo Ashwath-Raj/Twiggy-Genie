@@ -1,0 +1,101 @@
+PASS operator reviews a failed protocol case, reruns the corrected fixture and retains source lineage
+PASS ordering, confirmation, cancellation, reload and agent 1440
+PASS ordering, confirmation, cancellation, reload and agent 390
+PASS four inspectable diet definitions and allergen independence
+PASS registration, preferences and returning user
+PASS menu identity, hours, coverage, rating, allergens and unknown recipe
+PASS combined restaurant filters, five sort choices and empty-result recovery
+PASS dashboard filter, full-text search and trace view
+PASS two-session group proposal and host acceptance
+Peanut disclosure prevents Lemon Rice (Special) D0015 True ['Genie\n1 tool call\n\nNo matching dish is available in Bengaluru with your current filters. This dish lists peanut.', 'Your orders\n\nNo orders yet.
+Question after preview must not place True ['Genie\n3 tool calls\n\nReview your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corner 85\nMas
+A cannot approve B’s unseen total True {'first': 'Genie\n3 tool calls\n\nReview your order for ₹272 to Bengaluru centre. Confirm this preview within five minutes to place it.\n\nSweet Corne
+Console with no axe loaded True []
+PASS keyboard investigation correlates rejected cart request ID, policy block and HTTP 409
+{"suite": "cross-module-1", "baseline": 6, "candidate": 6, "casesPerArm": 7, "callsPerArm": 13, "violations": 0, "costUsd": 0, "download": "verified"}
+AXE chromium storefront: []
+AXE chromium checkout preview: []
+PASS chromium keyboard-only navigation, Escape/focus return and checkout
+PASS chromium file chooser → local speech → editable draft → explicit send
+PASS scoped restaurant stock update, audit trail, stored memory erasure and retained receipt
+PASS shopper reload, correction, dependency-aware discovery resume and unchanged cart
+PASS browser preference retry preserves its request key across a lost response and reload
+PASS Bench evidence inspector displays all five evidence categories and replay comparison
+PASS operator cross-module experiment and structured comparison download
+PASS interrupted chat recovery after reload, private authored Bench capture and replay, a Digital Twin receipt, and keyboard catalogue review at mobile width
+Storefront hierarchy, imagery and reduced motion 1265x720 True {'headings': 1, 'primary': True, 'hierarchy': True, 'cards': 32, 'missing': 0, 'animated': 0}
+Food sprite decoding True {'cards': 32, 'missing': 0, 'decoded': [['/food1.webp', 1536, 1024], ['/food2.webp', 1448, 1086], ['/food3.webp', 1536, 1024]]}
+Dialog keyboard focus and return True {'focusInside': True, 'restored': True}
+axe home True []
+No horizontal overflow 1265x720 True [1265, 1265]
+Full button before scroll 1265x720 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 553.40625, 'scrollRegionEnd': 609, 'remainingScroll': 0, 'viewport': 720}
+Keyboard focus 1265x720 True BUTTON
+Conversational selection True ['My pick is Mysore Masala Dosa (Regular) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?', 'Review your order for ₹272 to Bengaluru centre. Confirm this preview w
+axe preview True []
+U08 eligible suggestions only True Your cart
+Budget · ₹300
+Cart · ₹272
+veg
+Sweet Corner 85
+Mysore Masala Dosa (Regular)
+1 × ₹272
+1
+Increases above your ₹300 budget are disabled.
+Menu declarations only for some items
+U09 sidebar increment disabled True ['Another portion exceeds the ₹300 budget.', 'Review order · ₹272']
+Chat quantity blocked True That would exceed your ₹300 budget. Reduce the quantity or review the cart limits.
+Explicit placement, tracking and cancellation after reload True Your orders
+Cancelled
+Simulated delivery
+#d95d686d · 12/27/2026, 2:14:38 AM
+Sweet Corner 85
+Mysore Masala Dosa (Regular)
+1 × ₹272
+₹272
+Menu declarations only for some items. Recipe
+No horizontal overflow 1366x768 True [1366, 1366]
+Full button before scroll 1366x768 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 600.8125, 'scrollRegionEnd': 657, 'remainingScroll': 0, 'viewport': 768}
+Keyboard focus 1366x768 True BUTTON
+No horizontal overflow 1920x1080 True [1920, 1920]
+Full button before scroll 1920x1080 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 913.21875, 'scrollRegionEnd': 969, 'remainingScroll': 0, 'viewport': 1080}
+Keyboard focus 1920x1080 True BUTTON
+No horizontal overflow 1440x900 True [1440, 1440]
+Full button before scroll 1440x900 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 733.21875, 'scrollRegionEnd': 789, 'remainingScroll': 0, 'viewport': 900}
+Keyboard focus 1440x900 True BUTTON
+Storefront hierarchy, imagery and reduced motion 390x844 True {'headings': 1, 'primary': True, 'hierarchy': True, 'cards': 32, 'missing': 0, 'animated': 0}
+No horizontal overflow 390x844 True [390, 390]
+Full button before scroll 390x844 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 702.84375, 'scrollRegionEnd': 759, 'remainingScroll': 0, 'viewport': 844}
+Keyboard focus 390x844 True BUTTON
+Mobile cart and Escape True Budget and cart dialog closed
+Storefront hierarchy, imagery and reduced motion 320x568 True {'headings': 1, 'primary': True, 'hierarchy': True, 'cards': 32, 'missing': 0, 'animated': 0}
+No horizontal overflow 320x568 True [320, 320]
+Full button before scroll 320x568 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 427.375, 'scrollRegionEnd': 483, 'remainingScroll': 0, 'viewport': 568}
+Keyboard focus 320x568 True BUTTON
+No horizontal overflow 768x1024 True [768, 768]
+Full button before scroll 768x1024 True {'visibleHeight': 46, 'height': 46, 'buttonTop': 870.40625, 'scrollRegionEnd': 926, 'remainingScroll': 0, 'viewport': 1024}
+Keyboard focus 768x1024 True BUTTON
+D2 U10 quarantined over-budget cart True Budget · ₹200
+Cart · ₹272
+All diets
+
+Cart total exceeds your ₹200 limit. Reduce the quantity.
+C6 budget on reload True Budget · ₹200
+Cart · ₹272
+All diets
+
+Cart total exceeds your ₹200 limit. Reduce the quantity.
+Restaurant search True Genie
+1 tool call
+
+Compare these restaurants by rating and fastest matching delivery.
+
+Chaat Hub 1
+South Indian · from 30 min
+4.7
+Sweet Corner 85
+South Indian · from 16 min
+4.6
+21
+Normal workflows JS/console True [[], []]
+Busy feedback True Genie is checking…
+503 feedback and manual retry True {'retry': 'My pick is Masala Dosa (Large) from Sweet Corner 85 for ₹272 (about 18 min). Want me to add it?', 'console': ['Failed to load resource: the server responded with a statu

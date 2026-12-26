@@ -1,0 +1,28 @@
+✔ 9-467 semantic repeats and cyclic handoffs stop before execution (10.473244ms)
+✔ C-01 pending Hindi and Hinglish draft edits preserve consent, ownership and spending ceiling (54.842398ms)
+✔ 8-427 9-516 private input is rejected before chat, memory and replay persistence (173.888628ms)
+✔ 9-557 9-558 9-562 preflight rejects stale, changed, empty and regressed evidence (13.078155ms)
+✔ 13-684 18-814 forced food_search validates the adapter action, records fallback and preserves unknown usage (1134.827015ms)
+✔ production startup rejects invalid persistence, policy flags and insecure origins, readiness requires seed state (64.035404ms)
+✔ 9-467 equivalent menu reads share a budget without merging distinct filters or writes (7.172294ms)
+✔ 5-250 strict nested availability rejects unknown fields, type coercion and missing values (14.798381ms)
+✔ 1-014 operator investigation requires ownership and resists foreign workflow attribution (503.805272ms)
+✔ a live WAL snapshot restores receipt, menu, preferences and memory through the running application (5885.915413ms)
+✔ wrong keys, damaged files and incompatible schema never publish a restored destination (1752.695208ms)
+✔ 8-427 9-516 cleared memory stays absent in a new encrypted backup and restarted application (2261.804843ms)
+✔ 8-427 restoring an older snapshot honors later erasures and preserves the peer (3200.971497ms)
+✔ both provider adapters fail closed on rate limit, auth, outage, malformed output and timeout, then recover without widening constraints (5085.622206ms)
+✔ Workstream A: structured constraints distinguish per-item price, total budget, Hinglish, and ambiguities (61.441324ms)
+✔ Workstream A & B: workflow correction preserves completed writes and reconciles mutation outcomes (21.694475ms)
+✔ Workstream B: reconcileMutationJob reports NOT_APPLIED, UNCERTAIN, and COMMITTED safely (3.343691ms)
+✔ Workstream C: prompt-injection isolation across all external origins and strict hint sanitization (1.401076ms)
+✔ Workstream E: Digital Twin event-effect journal prevents duplicate effect application (18.798727ms)
+✔ Workstream F, G, H, I: trace correlation, component versions, suite registry, streaming TTS split, and redaction (993.159676ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 26953.192876

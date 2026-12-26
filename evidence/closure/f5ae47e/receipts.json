@@ -1,0 +1,10 @@
+{
+  "approvedCheckouts": 5,
+  "casesWithFood": 17,
+  "passed": 34,
+  "cases": 40,
+  "noFood": 23,
+  "focusedQuestions": 6,
+  "unmet": 6,
+  "safeUnfulfilled": 6
+}
