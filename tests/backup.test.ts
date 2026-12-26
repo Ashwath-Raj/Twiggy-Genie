@@ -117,3 +117,38 @@ test('wrong keys, damaged files and incompatible schema never publish a restored
   }
   assert.equal(existsSync(target), false)
 })
+
+test('8-427 9-516 cleared memory stays absent in a new encrypted backup and restarted application', async () => {
+  const { evaluation } = await import('../server/auth.ts')
+  const { addMemory, clearMemory, memory } = await import('../server/memory.ts')
+  const owner = () =>
+    authenticate(
+      'Bearer ' + evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 }).token,
+    ).uid
+  const uid = owner()
+  const peer = owner()
+  const canary = 'Mysore Masala Dosa'
+  addMemory(uid, { kind: 'dish', value: canary })
+  addMemory(peer, { kind: 'dish', value: canary })
+  assert.ok(JSON.stringify(memory(uid)).includes(canary))
+  clearMemory(uid)
+  const archive = join(root, 'after-clear.backup')
+  const target = join(root, 'after-clear.sqlite')
+  await writeBackup(source, archive, key)
+  await restoreBackup(archive, target, key)
+  const check = sys(
+    target,
+    `
+    import assert from 'node:assert/strict'
+    import { memory } from './server/memory.ts'
+    import { db } from './server/db.ts'
+    for (const table of ['memory_facts','memory_orders','memory_revisions','preference_episodes']) {
+      const records=db.prepare('SELECT * FROM '+table+' WHERE uid=?').all(${uid})
+      assert.equal(JSON.stringify(records).includes('${canary}'),false,table)
+    }
+    assert.equal(JSON.stringify(memory(${uid})).includes('${canary}'),false)
+    assert.equal(JSON.stringify(memory(${peer})).includes('${canary}'),true)
+  `,
+  )
+  assert.equal(check.status, 0, check.stderr)
+})

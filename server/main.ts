@@ -1,3 +1,4 @@
+import './runtime/startup.ts'
 import { pruneMutationReceipts } from './persistence/mutation-receipts.ts'
 import { pruneAgentRequests, recoverInterruptedAgentRequests } from './runtime/agent-requests.ts'
 import { deliverDueReminders } from './planning/reminder-inbox.ts'

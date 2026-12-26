@@ -96,6 +96,15 @@ export function makeApp() {
       dataset: one<{ value: string }>("SELECT value FROM meta WHERE key='dataset'")?.value,
     }),
   )
+  app.get('/ready', (_, res) => {
+    try {
+      const seeded = one("SELECT 1 FROM meta WHERE key='dataset' AND length(value)>0")
+      const available = !!seeded && !!one('SELECT 1 FROM dishes LIMIT 1')
+      res.status(available ? 200 : 503).json({ ready: available })
+    } catch {
+      res.status(503).json({ ready: false })
+    }
+  })
   app.use(['/api', '/mcp'], captureRequestTrace, limiter(1500))
   app.use('/api/bench/suites/run', limiter(20), express.json({ limit: '768kb' }))
   app.use(express.json({ limit: '24kb' }))

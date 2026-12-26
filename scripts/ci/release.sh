@@ -29,7 +29,7 @@ clean_up() {
 trap clean_up EXIT
 
 ready() {
-  curl --fail --silent --show-error --retry 24 --retry-delay 2 --retry-all-errors --max-time 3     "$base/health"
+  curl --fail --silent --show-error --retry 24 --retry-delay 2 --retry-all-errors --max-time 3     "$base/ready"
 }
 smoke() {
   BASE_URL="$base" RELEASE_SMOKE_STATE="$scratch/account.json" node scripts/ci/release-smoke.mjs "$1"

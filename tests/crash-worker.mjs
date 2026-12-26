@@ -173,7 +173,10 @@ db.prepare('UPDATE sessions SET expires=? WHERE hash=?').run(Date.now() - 1, dig
 assert.equal((await invoke(alternateAuth)).status, 401)
 db.prepare('INSERT OR REPLACE INTO sessions VALUES(?,?,?)').run(digest, uid, Date.now() + 300000)
 let roleDenied = null
-if (/^\/api\/(?:control|bench|simulation|operations)\//.test(path)) {
+if (
+  /^\/api\/(?:control|bench|simulation|operations|catalogue|food-knowledge)\//.test(path) ||
+  path.endsWith('/publish-prices')
+) {
   const platform = db.prepare('SELECT uid FROM platform_operators WHERE uid=?').get(uid)
   const restaurants = db.prepare('SELECT rid FROM restaurant_operators WHERE uid=?').all(uid)
   db.prepare('DELETE FROM platform_operators WHERE uid=?').run(uid)

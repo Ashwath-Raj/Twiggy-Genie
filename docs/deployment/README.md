@@ -12,3 +12,9 @@ Use the [release runbook](../operations/RELEASE.md) for exact build, image loadi
 ## Operating boundary
 
 Use TLS termination and a private upstream for any authorized hosted target. Restrict secrets at runtime, limit request sizes, monitor health and disk capacity, and retain redacted logs. Do not expose test databases, debug traces or management tokens. A local smoke test cannot establish DNS, TLS, host isolation, managed storage durability or public uptime. See [current qualification](../quality/STATUS.md).
+
+## Process checks
+
+Production startup validates DB_PATH, port, evidence flags, hint mode and HTTPS provider endpoints before loading the database. Use an ordinary persistent file path. A secret manager must supply provider credentials at runtime. HTTPS syntax checks do not restrict network destinations. Enforce egress restrictions at the host. The offline runtime requires local loopback for Genie to call MCP.
+
+GET /health returns the dataset identifier. GET /ready checks for dataset metadata and a nonempty dishes table, returning 503 on failure. The container health check and release smoke tests wait for /ready. Vector refresh can continue after readiness. Neither endpoint validates remote services. Stop with SIGTERM. The server closes connections and index handles, so interrupted writes require their original recovery key.

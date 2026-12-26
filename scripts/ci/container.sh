@@ -4,7 +4,7 @@ image="$1"
 phase="$2"
 ready() {
   curl --silent --show-error --fail --retry 24 --retry-delay 2 --retry-all-errors --max-time 3 \
-    http://127.0.0.1:3000/health
+    http://127.0.0.1:3000/ready
 }
 qa() {
   docker exec -i -e QA_PHASE="$1" twiggy-ci node --input-type=module < tests/container.mjs

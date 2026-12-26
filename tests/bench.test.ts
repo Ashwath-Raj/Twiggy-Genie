@@ -402,6 +402,18 @@ test('Bench persists, replays and isolates a cross-account checkout protocol and
         .unauthorizedTransactions,
       counters,
     )
+    const endpoint = 'bench/runs/' + id + '/evidence'
+    const exported = await json(endpoint, operator)
+    assert.equal(exported.status, 200)
+    assert.deepEqual(exported.body.metrics.unauthorizedTransactions, counters)
+    assert.equal((await json(endpoint, customer)).status, 403)
+    if (id === replay.body.id) {
+      assert.deepEqual(
+        exported.body.cases.map((item: { id: number }) => item.id),
+        [2001],
+      )
+      assert.equal(exported.body.replayOf, launched.body.id)
+    }
     assert.equal(metrics([]).unauthorizedTransactions, null)
     const expected = [
       'menu',

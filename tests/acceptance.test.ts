@@ -218,3 +218,30 @@ test('13-684 18-814 forced food_search validates the adapter action, records fal
     delete process.env.GENIE_HINT_MODE
   }
 })
+
+test('production startup rejects invalid persistence, policy flags and insecure origins, readiness requires seed state', async () => {
+  const { validateStartup } = await import('../server/runtime/startup.ts')
+  const env = { NODE_ENV: 'production', DB_PATH: '/data/twiggy.sqlite', PORT: '3000' }
+  validateStartup(env)
+  for (const [k, v] of Object.entries({
+    DB_PATH: ':memory:',
+    PORT: '65536',
+    FOOD_KNOWLEDGE_SYNTHETIC: '1',
+    FOOD_KNOWLEDGE_REQUIRE_REVIEWED: 'true',
+    GENIE_HINT_MODE: 'unknown',
+    PUBLIC_ORIGIN: 'https://example.org/test',
+    OPENAI_BASE_URL: 'http://example.org',
+    GENIE_SECONDARY_BASE_URL: 'https://invalid@example.org',
+  })) {
+    assert.throws(() => validateStartup({ ...env, [k]: v }), new RegExp(k))
+  }
+  const url = new URL('/ready', base)
+  assert.equal((await fetch(url)).status, 200)
+  run("UPDATE meta SET key='held' WHERE key='dataset'")
+  try {
+    assert.equal((await fetch(url)).status, 503)
+  } finally {
+    run("UPDATE meta SET key='dataset' WHERE key='held'")
+  }
+  assert.equal((await fetch(url)).status, 200)
+})
