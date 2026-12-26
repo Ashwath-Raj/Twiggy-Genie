@@ -22,7 +22,7 @@ docker compose up -d --pull never
 curl --fail http://127.0.0.1:3000/health
 ```
 
-Open http://127.0.0.1:3000/. `docker compose down` stops the app and retains the volume. `TWIGGY_PORT` can select another loopback port.
+The source Compose file explicitly selects evaluation mode on loopback. The exported Compose file instead mounts the qualification report read-only. Startup validates its revision, coverage, evaluation window and live configuration. Verify the distribution checksum and loaded image ID before running it. A raw production launch without the report fails. Open http://127.0.0.1:3000/. `docker compose down` stops the app and retains the volume. `TWIGGY_PORT` can select another loopback port.
 
 ## Extract and install a local release
 
@@ -60,10 +60,13 @@ docker run --rm --user "$(id -u):$(id -g)" \
   -v twiggy_twiggy-data:/data -v "$PWD/backup:/backup" "$TWIGGY_IMAGE" \
   node server/backup.ts create /data/twiggy.sqlite /backup/twiggy.backup /backup/twiggy.key
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/backup:/backup" "$TWIGGY_IMAGE" \
-  node server/backup.ts restore /backup/twiggy.backup /backup/restored.sqlite /backup/twiggy.key
+  -v twiggy_twiggy-data:/data \
+  node server/backup.ts restore /backup/twiggy.backup /data/restored.sqlite /backup/twiggy.key
 ```
 
-The backup user needs permission to read the volume and write the backup directory. Store the key separately from the encrypted archive after export. Restore targets must be new paths. Validate the restored instance before changing the active database mount. Restored accounts sign in again because sessions and recovery codes are revoked during restore.
+The backup user needs write permission on both directories. The first backup registers a lineage and creates a private UUID.erasures SQLite file next to the database. Retain that current journal separately from snapshots. Protect its account references and hashed keys as private data. Quiesce all writers before copying the journal and before restoring. Use the latest journal in the destination directory, never the archived version. Restore refuses missing journals and archives without a lineage. A pre-upgrade archive alone cannot establish which preferences were later deleted. A rolled-back journal paired with an equally old snapshot cannot be detected by the local watermark. SQLite WAL does not guarantee cross-file power-loss atomicity. Retain the original volume until the restored application passes account and deletion checks.
+
+ Store the key separately from the encrypted archive after export. Restore targets must be new paths. Validate the restored instance before changing the active database mount. Restored accounts sign in again because sessions and recovery codes are revoked during restore.
 
 ## Manual device qualification
 

@@ -11,6 +11,12 @@ qa() {
 }
 case "$phase" in
   start)
+    # A raw image must not start in production without release evidence.
+    if timeout 45 docker run --rm "$image" >verification/unqualified.log 2>&1; then
+      echo 'Unexpected startup without qualification' >&2
+      exit 1
+    fi
+    grep -F '/app/preflight.json' verification/unqualified.log
     docker volume create twiggy-ci-data >/dev/null
     docker run --detach --name twiggy-ci -p 127.0.0.1:3000:3000 -e TWIGGY_EVALUATION_ONLY=1 -e STEP_MS=2000 \
       -v twiggy-ci-data:/data "$image"

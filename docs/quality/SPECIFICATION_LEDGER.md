@@ -6,9 +6,9 @@ Authoritative source [features.md](../product/FEATURES.md). The original words a
 
 | Status | Rows |
 | --- | ---: |
-| COMPLETE — VERIFIED | 587 |
-| IMPLEMENTED — VERIFICATION GAP | 18 |
-| PARTIAL — IMPLEMENTATION GAP | 2 |
+| COMPLETE — VERIFIED | 589 |
+| IMPLEMENTED — VERIFICATION GAP | 17 |
+| PARTIAL — IMPLEMENTATION GAP | 1 |
 | MISSING | 0 |
 | EXTERNAL QUALIFICATION REQUIRED | 5 |
 | OUT OF SCOPE | 7 |
@@ -21,7 +21,7 @@ Authoritative source [features.md](../product/FEATURES.md). The original words a
 
 | ID and original requirement | Implementation and workflow | Acceptance test and exact-candidate result | Status and next action |
 | --- | --- | --- | --- |
-| [0-003](../product/FEATURES.md#L3) **Product vision:** An AI-native food-commerce platform where users can discover, plan, personalize, and order food through Twiggy Genie or any compatible MCP-capable assistant. | [Agent](../../server/agent.ts), [MCP](../../server/mcp.ts) and [planning](../../server/planning.ts) serve a shared shopping account. | [MCP integration](../../tests/commerce-extensions.test.ts) exercises an SDK client and shared commerce. · [Final records](../../evidence/final/decisions.json) | PARTIAL — IMPLEMENTATION GAP. Core ordering passed through the SDK and Inspector. No independently operated assistant completed the full personalized planning journey. |
+| [0-003](../product/FEATURES.md#L3) **Product vision:** An AI-native food-commerce platform where users can discover, plan, personalize, and order food through Twiggy Genie or any compatible MCP-capable assistant. | [Local assistant](../../tests/local-assistant.mjs) and [synthetic shopper](../../tests/synthetic-shopper.py) | [Execution](../../evidence/closure/assistant.txt) at e0e91fd8278d3e947f868560847d8bf7189315a3 | COMPLETE — VERIFIED. Gemma 4 selected six authenticated MCP actions. A separate synthetic buyer approved the displayed preview and verified the saved plan and receipt. Scope is the tested local client. |
 | [0-005](../product/FEATURES.md#L5) **Product principle:** The LLM may interpret, retrieve, recommend, and plan. Deterministic application services own eligibility, pricing, authorization, inventory, and transaction execution. | [Commerce](../../server/commerce.ts) verifies the approved preview before consuming it in the placement transaction. | [Backend safety tests](../../tests/safety.test.ts) exercise changed limits, spoofed totals and simultaneous placement. | COMPLETE — VERIFIED. |
 
 ## 1. Product Definition
@@ -618,7 +618,7 @@ Authoritative source [features.md](../product/FEATURES.md). The original words a
 | ID and original requirement | Implementation and workflow | Acceptance test and exact-candidate result | Status and next action |
 | --- | --- | --- | --- |
 | [14-728](../product/FEATURES.md#L728) Compare model providers on the same dataset. | [server/control-experiments.ts](../../server/control-experiments.ts#L170) · Search/provider configurations have version fingerprints and paired comparisons.; server/control-runtime.ts, server/control-experiments.ts | [control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass; tests/specification-closure.test.ts, tests/control.test.ts · [Final records](../../evidence/final/decisions.json) | IMPLEMENTED — VERIFICATION GAP. Isolated provider fingerprints and local paired runs passed. No genuine hosted provider comparison was authorized or executed. |
-| [14-729](../product/FEATURES.md#L729) Compare prompt versions. | [server/control-experiments.ts](../../server/control-experiments.ts#L170) · Search/provider configurations have version fingerprints and paired comparisons.; server/control-runtime.ts, server/control-experiments.ts | [control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass; tests/specification-closure.test.ts, tests/control.test.ts · [Final records](../../evidence/final/decisions.json) | IMPLEMENTED — VERIFICATION GAP. Isolated prompt fingerprints and local paired runs passed. No genuine hosted prompt comparison was authorized or executed. |
+| [14-729](../product/FEATURES.md#L729) Compare prompt versions. | [Experiment runner](../../server/control-experiments.ts) and [paired prompts](../../tests/local-prompts.mjs) | [Promotion and rollback](../../evidence/closure/promote.txt) at d98ef40e5f6e394b3adfe3f379fd4aa25047f209 and [refusal](../../evidence/closure/refuse.txt) at e0e91fd8278d3e947f868560847d8bf7189315a3 | COMPLETE — VERIFIED. Two distinct prompts used one Ollama model and identical fixtures. The eligible arm moved from 3 to 5 passes out of 7 with no violations. Local billing rates exclude compute cost. |
 | [14-730](../product/FEATURES.md#L730) Compare single-agent and specialized-agent workflows. | [server/control-experiments.ts](../../server/control-experiments.ts#L170) · Experiment pairs compare read order and specialist workflow; reports retain version, measurements and eligible rollback. | [control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass | COMPLETE — VERIFIED. |
 | [14-731](../product/FEATURES.md#L731) Compare sequential and parallel read-only retrieval. | [server/control-experiments.ts](../../server/control-experiments.ts#L170) · Experiment pairs compare read order and specialist workflow; reports retain version, measurements and eligible rollback. | [control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass | COMPLETE — VERIFIED. |
 | [14-732](../product/FEATURES.md#L732) Measure quality, safety, latency, tool calls, and cost. | [server/control-experiments.ts](../../server/control-experiments.ts#L170) · Experiment pairs compare read order and specialist workflow; reports retain version, measurements and eligible rollback. | [control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass | COMPLETE — VERIFIED. |

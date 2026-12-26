@@ -1,0 +1,5 @@
+live facts after erase 0 1
+restored facts by owner [
+  [Object: null prototype] { uid: 1, n: 1 },
+  [Object: null prototype] { uid: 2, n: 1 }
+]

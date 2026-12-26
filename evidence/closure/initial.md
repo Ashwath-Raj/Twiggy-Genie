@@ -29,10 +29,10 @@
 
 Use the disposable work/ directory adjacent to this report. Its node_modules link points at the existing checkout dependencies. Source rows were matched against docs/product/FEATURES.md, docs/quality/SPECIFICATION_LEDGER.md and evidence/final/decisions.json. Evidence marked historical in this report was inspected without inheriting historical approval.
 
-- Run `DB_PATH="$d/live.sqlite" PROBE_DIR="$d" node restore-probe.mjs` with a fresh directory d. See restore.log. Two initial invalid fixture values were rejected by normal validation before the successful run using the valid numeric spice value.
-- Import coreOutput from server/mcp-output.ts and run search_restaurants.safeParse on an ordinary search result with one restaurant containing id R001, name Fixture, is_open true and additional field unlistedFixtureField 42. The other fields were dishes [], count 1 and excluded []. Observed acceptance and preservation are in schema.log. This probe exercises the actual production schema, not an end-to-end SDK call.
+- Run `DB_PATH="$d/live.sqlite" PROBE_DIR="$d" node restore-probe.mjs` with a fresh directory d. See restore.txt. Two initial invalid fixture values were rejected by normal validation before the successful run using the valid numeric spice value.
+- Import coreOutput from server/mcp-output.ts and run search_restaurants.safeParse on an ordinary search result with one restaurant containing id R001, name Fixture, is_open true and additional field unlistedFixtureField 42. The other fields were dishes [], count 1 and excluded []. Observed acceptance and preservation are in schema.txt. This probe exercises the actual production schema, not an end-to-end SDK call.
 - Local GET /api/tags on 127.0.0.1:11434 returned gemma4:e2b-it-q4_K_M and other model IDs. No paid provider inference was performed.
-- Node 24.21.0 targeted run used `env -u OPENAI_API_KEY -u GENIE_SECONDARY_API_KEY DISCOVERY_MODELS=/home/ashwathraj/twiggy-wave2-review/var/discovery-model node --test --test-concurrency=1 tests/{specification-closure,provider-contract,bench-inspection,control}.test.ts`. Raw outputs are in targeted.log.
+- Node 24.21.0 targeted run used `env -u OPENAI_API_KEY -u GENIE_SECONDARY_API_KEY DISCOVERY_MODELS=/home/ashwathraj/twiggy-wave2-review/var/discovery-model node --test --test-concurrency=1 tests/{specification-closure,provider-contract,bench-inspection,control}.test.ts`. Raw outputs are in targeted.txt.
 
 No public deployment or source edit was made. The two reproduced defects, bounded earlier test coverage, and unresolved external qualifications have different evidence strength. CI and the complete 216-case restart inventory were not rerun for this initial review.
 

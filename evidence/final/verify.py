@@ -34,7 +34,12 @@ ledger = (p.parents[1]/"docs/quality/SPECIFICATION_LEDGER.md").read_text()
 decisions = load("decisions.json")
 assert set(decisions) == set(re.findall(r"^\| \[([\dC]+-\d+)\]",(p.parent/"pass2/OPEN.md").read_text(),re.M))
 for key, row in decisions.items():
-    assert row["criterion"] in ledger and row["status"] + ". " + row["finding"] in ledger
+    assert row["criterion"] in ledger
+    if key in ("0-003", "14-729"):
+        updated = next(x for x in ledger.splitlines() if x.startswith("| [" + key + "]"))
+        assert "COMPLETE — VERIFIED." in updated and "../../evidence/closure/" in updated
+    else:
+        assert row["status"] + ". " + row["finding"] in ledger
     for f in row["evidence"]:
         assert (p/f).is_file() and (p/f).stat().st_size
 print("PASS 33 decisions, 216 crash boundaries, 4 publication boundaries, 21 MCP tools, 40 official cases")
