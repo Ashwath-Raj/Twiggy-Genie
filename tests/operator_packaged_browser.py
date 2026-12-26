@@ -1,6 +1,7 @@
 """Verify authored Bench capture, replay, and Twin evidence in a running application."""
 import json
 import os
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -210,6 +211,24 @@ with sync_playwright() as pw:
             page.evaluate("() => new Promise(requestAnimationFrame)")
             assert room.evaluate("view => view.scrollWidth <= view.clientWidth + 1"), (width, view)
     assert room.evaluate("view => view.scrollWidth <= view.clientWidth + 1")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    room.get_by_role("button", name="Experiments", exact=True).click()
+    room.get_by_role("button", name="Run comparison").click()
+    report_row = room.locator("details > summary").filter(has_text="catalogue").first
+    report_row.click(timeout=45000)
+    expect(room.get_by_text("planning v1 · baseline 1/1 · candidate 1/1 · pass")).to_be_visible()
+    with page.expect_download() as exported:
+        room.get_by_role("button", name="Export comparison").click()
+    comparison = json.loads(Path(exported.value.path()).read_text())
+    assert [suite["id"] for suite in comparison["manifest"]] == ["discovery", "constraints", "planning"]
+    assert comparison["eligible"] is False
+    for arm in (comparison["baseline"], comparison["candidate"]):
+        assert arm["calls"] == 13 and arm["components"]["planning"]
+        planning = next(sample for sample in arm["samples"] if sample["suiteId"] == "planning")
+        assert planning["evidence"]["initialPlans"] == 0 and planning["evidence"]["savedPlans"] == 1
+    print("PASS operator cross-module experiment and structured comparison download")
+    room.get_by_role("button", name="Workflows", exact=True).click()
+    page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_text("Recent service requests", exact=True).click()
     evidence = page.get_by_role("region", name="Service request evidence")
     expect(evidence).to_be_visible()

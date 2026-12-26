@@ -98,7 +98,10 @@ export function correctedDiscoveryRead(text: string) {
     risky.test(clause) ||
     protectedLanguage.test(clause) ||
     declaration(clause).declared ||
-    preferenceRequest(clause)
+    preferenceRequest(clause) ||
+    /\b(?:add|buy|checkout|delete|remove|reorder|approve|replace|substitute|swap|track|order|lao|mangao|hatao)\b|जोड़ो|ऐड|मंगाओ|हटाओ/u.test(
+      clause,
+    )
   )
     return null
   return (

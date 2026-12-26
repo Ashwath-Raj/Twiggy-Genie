@@ -49,12 +49,13 @@ with tempfile.TemporaryDirectory() as directory:
             with page.expect_download() as event:
                 page.get_by_role('button',name='Export comparison').click()
             report=json.loads(Path(event.value.path()).read_text())
-            assert report['baseline']['calls']==report['candidate']['calls']==12
+            assert report['baseline']['calls']==report['candidate']['calls']==13
             assert all(a['violations']==0 and a['cost']==0 for a in [report['baseline'],report['candidate']])
+            assert [suite['id'] for suite in report['manifest']] == ['discovery', 'constraints', 'planning']
             assert not report['eligible'], 'Multi-axis runs cannot promote a profile.'
             print(json.dumps({'suite':report['suite'], 'baseline':report['baseline']['passed'],
                               'candidate':report['candidate']['passed'], 'casesPerArm':len(report['candidate']['samples']),
-                              'callsPerArm':12, 'violations':0,'costUsd':0,'download':'verified'}))
+                              'callsPerArm':13, 'violations':0,'costUsd':0,'download':'verified'}))
             browser.close()
     finally:
         process.terminate()
