@@ -349,6 +349,7 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
         'Content-Type': 'application/json',
         Authorization: 'Bearer ' + token,
         'X-Request-Id': traceId,
+        'X-Genie-Workflow-Id': 'storefront-review-01',
       },
       body: JSON.stringify({ query: 'dosa' }),
     })
@@ -364,6 +365,7 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
     const stored = requestTraceById(traceId)
     assert.ok(stored)
     assert.equal(stored.id, traceId)
+    assert.equal(stored.workflow, 'storefront-review-01')
     const opRes = await fetch(`http://127.0.0.1:${port}/api/control/traces/${traceId}`, {
       headers: { Authorization: 'Bearer ' + token },
     })

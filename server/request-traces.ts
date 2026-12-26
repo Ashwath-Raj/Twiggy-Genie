@@ -41,9 +41,11 @@ export const captureRequestTrace: RequestHandler = (req, res, next) => {
       ? incoming
       : undefined
   const incomingWorkflow = req.get('X-Genie-Workflow-Id')
+  // Workflow keys are opaque correlation IDs, unlike the UUID lookup route.
   const validWorkflow =
     incomingWorkflow &&
-    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(incomingWorkflow)
+    /^[A-Za-z0-9._-]{8,64}$/.test(incomingWorkflow) &&
+    !/^[A-Za-z0-9_-]{43}$/.test(incomingWorkflow)
       ? incomingWorkflow
       : undefined
   const trace = {
