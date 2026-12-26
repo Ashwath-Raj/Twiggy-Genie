@@ -1,6 +1,7 @@
 """Exercise operator navigation and export against a local build with isolated synthetic data."""
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -44,7 +45,7 @@ with tempfile.TemporaryDirectory() as directory:
             expect(page.get_by_text('Catalogue names and aliases',exact=False).first).to_be_visible()
             page.get_by_role('button',name='Experiments',exact=True).click()
             page.get_by_role('button',name='Run comparison').click()
-            summary=page.locator('details > summary').filter(has_text='catalogue')
+            summary=page.get_by_role('button', name=re.compile(r'catalogue .* → classic'))
             summary.first.click(timeout=45000)
             with page.expect_download() as event:
                 page.get_by_role('button',name='Export comparison').click()

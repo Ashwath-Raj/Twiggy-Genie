@@ -82,7 +82,8 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
   const [page, setPage] = useState<keyof typeof views>('workflows'),
     [stage, setStage] = useState(''),
     [query, setQuery] = useState(''),
-    [failures, setFailures] = useState(false)
+    [failures, setFailures] = useState(false),
+    [expandedExperiment, setExpandedExperiment] = useState<string>()
   const [baseline, setBaseline] = useState<Arm>({
       variant: 'catalogue',
       workflow: 'single',
@@ -382,79 +383,92 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                 {busy ? 'Running…' : 'Run comparison'}
               </button>
               {data.experiments.map((x) => (
-                <details key={x.id}>
-                  <summary>
+                <section key={x.id} className="stack">
+                  <button
+                    type="button"
+                    className="outline"
+                    aria-expanded={expandedExperiment === x.id}
+                    onClick={() =>
+                      setExpandedExperiment(expandedExperiment === x.id ? undefined : x.id)
+                    }
+                  >
                     {new Date(x.started).toLocaleString()} · {x.baseline.configuration.variant}{' '}
                     {x.baseline.passed}/{x.baseline.samples.length} →{' '}
                     {x.candidate.configuration.variant} {x.candidate.passed}/
                     {x.candidate.samples.length}
-                  </summary>
-                  <p>
-                    {x.suite} · build {x.build} · dataset {x.dataset}
-                  </p>
-                  {x.suites && (
-                    <ul aria-label="Promotion checks">
-                      {x.suites.map((suite) => (
-                        <li key={suite.name}>
-                          {suite.name}
-                          {suite.version ? ' v' + suite.version : ''} · baseline{' '}
-                          {suite.baselinePassed}/{suite.cases} · candidate {suite.candidatePassed}/
-                          {suite.cases} · {suite.passed ? 'pass' : 'blocked'}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <p>Promotion gate · {x.eligible ? 'Passed at evaluation' : 'Blocked'}</p>
-                  <table>
-                    <thead>
-                      <tr>
-                        {['Arm', 'Calls', 'Violations', 'Elapsed', 'Cost USD'].map((v) => (
-                          <th key={v}>{v}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[x.baseline, x.candidate].map((a, i) => (
-                        <tr key={i}>
-                          <th>{i ? 'Candidate' : 'Baseline'}</th>
-                          <td>{a.calls}</td>
-                          <td>{a.violations}</td>
-                          <td>{a.ms} ms</td>
-                          <td>{a.cost ?? 'unmeasured'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <ul>
-                    {x.candidate.samples.map((s, i) => (
-                      <li key={s.suiteId + s.id}>
-                        {s.id} · baseline {x.baseline.samples[i]?.hit ? 'hit' : 'miss'} · candidate{' '}
-                        {s.hit ? 'hit' : 'miss'} · {s.candidates.join(', ') || 'no candidates'}
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    onClick={() => {
-                      const u = URL.createObjectURL(
-                        new Blob([JSON.stringify(x, null, 2)], { type: 'application/json' }),
-                      )
-                      const a = document.createElement('a')
-                      a.href = u
-                      a.download = 'experiment-' + x.id + '.json'
-                      a.click()
-                      setTimeout(() => URL.revokeObjectURL(u), 1000)
-                    }}
-                  >
-                    Export comparison
                   </button>
-                  {x.eligible &&
-                    x.baseline.configuration.variant === data.active &&
-                    x.candidate.configuration.variant !== data.active && (
-                      <button disabled={busy} onClick={() => act('promote', { id: x.id })}>
-                        Promote search configuration
+                  {expandedExperiment === x.id && (
+                    <>
+                      <p>
+                        {x.suite} · build {x.build} · dataset {x.dataset}
+                      </p>
+                      {x.suites && (
+                        <ul aria-label="Promotion checks">
+                          {x.suites.map((suite) => (
+                            <li key={suite.name}>
+                              {suite.name}
+                              {suite.version ? ' v' + suite.version : ''} · baseline{' '}
+                              {suite.baselinePassed}/{suite.cases} · candidate{' '}
+                              {suite.candidatePassed}/{suite.cases} ·{' '}
+                              {suite.passed ? 'pass' : 'blocked'}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p>Promotion gate · {x.eligible ? 'Passed at evaluation' : 'Blocked'}</p>
+                      <table>
+                        <thead>
+                          <tr>
+                            {['Arm', 'Calls', 'Violations', 'Elapsed', 'Cost USD'].map((v) => (
+                              <th key={v}>{v}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {[x.baseline, x.candidate].map((a, i) => (
+                            <tr key={i}>
+                              <th>{i ? 'Candidate' : 'Baseline'}</th>
+                              <td>{a.calls}</td>
+                              <td>{a.violations}</td>
+                              <td>{a.ms} ms</td>
+                              <td>{a.cost ?? 'unmeasured'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <ul>
+                        {x.candidate.samples.map((s, i) => (
+                          <li key={s.suiteId + s.id}>
+                            {s.id} · baseline {x.baseline.samples[i]?.hit ? 'hit' : 'miss'} ·
+                            candidate {s.hit ? 'hit' : 'miss'} ·{' '}
+                            {s.candidates.join(', ') || 'no candidates'}
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        onClick={() => {
+                          const u = URL.createObjectURL(
+                            new Blob([JSON.stringify(x, null, 2)], { type: 'application/json' }),
+                          )
+                          const a = document.createElement('a')
+                          a.href = u
+                          a.download = 'experiment-' + x.id + '.json'
+                          a.click()
+                          setTimeout(() => URL.revokeObjectURL(u), 1000)
+                        }}
+                      >
+                        Export comparison
                       </button>
-                    )}
-                </details>
+                      {x.eligible &&
+                        x.baseline.configuration.variant === data.active &&
+                        x.candidate.configuration.variant !== data.active && (
+                          <button disabled={busy} onClick={() => act('promote', { id: x.id })}>
+                            Promote search configuration
+                          </button>
+                        )}
+                    </>
+                  )}
+                </section>
               ))}
             </>
           )}

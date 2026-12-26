@@ -1,6 +1,7 @@
 """Verify authored Bench capture, replay, and Twin evidence in a running application."""
 import json
 import os
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -214,8 +215,9 @@ with sync_playwright() as pw:
     page.set_viewport_size({"width": 1280, "height": 900})
     room.get_by_role("button", name="Experiments", exact=True).click()
     room.get_by_role("button", name="Run comparison").click()
-    report_row = room.locator("details > summary").filter(has_text="catalogue").first
+    report_row = room.get_by_role("button", name=re.compile(r"catalogue .* → classic")).first
     report_row.click(timeout=45000)
+    expect(report_row).to_have_attribute("aria-expanded", "true")
     expect(room.get_by_text("planning v1 · baseline 1/1 · candidate 1/1 · pass")).to_be_visible()
     with page.expect_download() as exported:
         room.get_by_role("button", name="Export comparison").click()
