@@ -1287,6 +1287,26 @@ summary {
     padding: 6px 7px;
   }
 }
+@media (max-width: 360px) {
+  .nav .brand {
+    flex-direction: column;
+    align-items: flex-start;
+    font-size: 15px;
+    letter-spacing: -0.6px;
+    line-height: 1.05;
+    padding: 4px;
+  }
+  .nav .brand img {
+    display: none;
+  }
+  .nav .brand span {
+    margin-left: 0;
+  }
+  .nav nav button {
+    min-width: 26px;
+    justify-content: center;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

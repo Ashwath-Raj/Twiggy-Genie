@@ -28,13 +28,13 @@ The columns below count individual requirements. A section can contain verified 
 | 13. Genie Control Room — Agent Observability | 18 | 20 | 0 | 0 | 0 | 0 |
 | 14. Experimentation and Agent Optimization | 4 | 4 | 0 | 0 | 0 | 1 |
 | 15. Restaurant Operations Console | 7 | 2 | 0 | 0 | 0 | 0 |
-| 16. Product Design and Interaction | 9 | 15 | 0 | 0 | 0 | 0 |
+| 16. Product Design and Interaction | 11 | 13 | 0 | 0 | 0 | 0 |
 | 17. Security, Privacy, and Reliability | 12 | 4 | 0 | 0 | 0 | 0 |
 | 18. Suggested Technical Components | 3 | 5 | 0 | 0 | 1 | 5 |
 | 19. Product Boundaries and Non-Goals | 5 | 4 | 0 | 0 | 0 | 0 |
 | 20. Definition of a Complete Product | 0 | 1 | 1 | 0 | 0 | 0 |
 | Additional closure criteria | 4 | 3 | 0 | 0 | 3 | 0 |
-| Total | 405 | 200 | 2 | 0 | 5 | 7 |
+| Total | 407 | 198 | 2 | 0 | 5 | 7 |
 
 ## Open acceptance work
 

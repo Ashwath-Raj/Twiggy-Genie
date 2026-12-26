@@ -6,8 +6,8 @@ Authoritative source [features.md](../product/FEATURES.md). The original words a
 
 | Status | Rows |
 | --- | ---: |
-| COMPLETE — VERIFIED | 405 |
-| IMPLEMENTED — VERIFICATION GAP | 200 |
+| COMPLETE — VERIFIED | 407 |
+| IMPLEMENTED — VERIFICATION GAP | 198 |
 | PARTIAL — IMPLEMENTATION GAP | 2 |
 | MISSING | 0 |
 | EXTERNAL QUALIFICATION REQUIRED | 5 |
@@ -645,9 +645,9 @@ Authoritative source [features.md](../product/FEATURES.md). The original words a
 
 | ID and original requirement | Implementation and workflow | Acceptance test and exact-candidate result | Status and next action |
 | --- | --- | --- | --- |
-| [16-754](../product/FEATURES.md#L754) Premium food-tech identity. | [web/style.css](../../web/style.css#L1) · Storefront uses a designed responsive layout and licensed or generated food imagery from existing assets. | [browser.py](../../tests/browser.py#L52) · PASS ordering, confirmation, cancellation — Pass | IMPLEMENTED — VERIFICATION GAP. Record a structured design review of hierarchy, image coverage and reduced-motion behavior at desktop and mobile widths. |
-| [16-755](../product/FEATURES.md#L755) Clear hierarchy and restrained motion. | [web/style.css](../../web/style.css#L1) · Storefront uses a designed responsive layout and licensed or generated food imagery from existing assets. | [browser.py](../../tests/browser.py#L52) · PASS ordering, confirmation, cancellation — Pass | IMPLEMENTED — VERIFICATION GAP. Record a structured design review of hierarchy, image coverage and reduced-motion behavior at desktop and mobile widths. |
-| [16-756](../product/FEATURES.md#L756) Strong food photography. | [web/style.css](../../web/style.css#L1) · Storefront uses a designed responsive layout and licensed or generated food imagery from existing assets. | [browser.py](../../tests/browser.py#L52) · PASS ordering, confirmation, cancellation — Pass | IMPLEMENTED — VERIFICATION GAP. Record a structured design review of hierarchy, image coverage and reduced-motion behavior at desktop and mobile widths. |
+| [16-754](../product/FEATURES.md#L754) Premium food-tech identity. | [web/style.css](../../web/style.css#L1) · Storefront uses a designed responsive layout and licensed or generated food imagery from existing assets. | [browser.py](../../tests/browser.py#L52) · PASS ordering, confirmation, cancellation — Pass | IMPLEMENTED — VERIFICATION GAP. [Storefront review](VALIDATION.md#storefront-review) covers layout, motion and images. Independent perception of the brand remains unmeasured. |
+| [16-755](../product/FEATURES.md#L755) Clear hierarchy and restrained motion. | [Responsive presentation](../../web/style.css) and [dish imagery](../../web/cards.tsx). | [Seven viewport checks](../../tests/safety_browser.py) · [Visual review](VALIDATION.md#storefront-review) — Pass. See browser-safety.json and the three synthetic storefront captures. | COMPLETE — VERIFIED. |
+| [16-756](../product/FEATURES.md#L756) Strong food photography. | [Responsive presentation](../../web/style.css) and [dish imagery](../../web/cards.tsx). | [Seven viewport checks](../../tests/safety_browser.py) · [Visual review](VALIDATION.md#storefront-review) — Pass. See browser-safety.json and the three synthetic storefront captures. | COMPLETE — VERIFIED. |
 | [16-757](../product/FEATURES.md#L757) Accessible contrast and typography. | [web/main.tsx](../../web/main.tsx#L120) · Exact Chromium workflows exercise shopper views at 1440px and 390px; axe/keyboard checkout also passed separately. | [browser.py](../../tests/browser.py#L52) · PASS ordering, confirmation, cancellation — Pass | COMPLETE — VERIFIED. |
 | [16-758](../product/FEATURES.md#L758) Responsive desktop and mobile layouts. | [web/main.tsx](../../web/main.tsx#L120) · Exact Chromium workflows exercise shopper views at 1440px and 390px; axe/keyboard checkout also passed separately. | [browser.py](../../tests/browser.py#L52) · PASS ordering, confirmation, cancellation — Pass | COMPLETE — VERIFIED. |
 | [16-759](../product/FEATURES.md#L759) Consistent loading, empty, error, and success states. | [web/main.tsx](../../web/main.tsx#L120) · Profile, plan and group areas use the shared navigation and feedback components. | [local_coverage_browser.py](../../tests/local_coverage_browser.py) · PASS chromium keyboard-only — Pass | IMPLEMENTED — VERIFICATION GAP. Exercise empty, pending and failed states and keyboard focus on each named secondary view. |

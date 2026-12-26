@@ -1,6 +1,6 @@
 # Candidate verification
 
-The product remains incomplete. The authoritative [ledger](SPECIFICATION_LEDGER.md) tracks 609 product clauses and ten supplemental criteria. Seven rows have additional direct evidence from checkout, combined catalogue filtering and profile persistence. The remaining classifications are retained pending direct acceptance evidence. CI writes `requirement-evidence.json` alongside the exact ledger and handoff. It matches unique test-title prefixes and browser markers to that revision's logs. A match establishes execution of the cited test only. Unmatched entries, older line references, and titles that cover only part of a requirement require independent review.
+The product remains incomplete. The authoritative [ledger](SPECIFICATION_LEDGER.md) tracks 609 product clauses and ten supplemental criteria. Nine rows have additional direct evidence from checkout, combined catalogue filtering, profile persistence and the storefront review. The remaining classifications are retained pending direct acceptance evidence. CI writes `requirement-evidence.json` alongside the exact ledger and handoff. It matches unique test-title prefixes and browser markers to that revision's logs. A match establishes execution of the cited test only. Unmatched entries, older line references, and titles that cover only part of a requirement require independent review.
 
 ## C-05 process recovery
 
@@ -19,3 +19,15 @@ A missing receipt allows retry. An unfinished async reservation requires an unce
 The restart test races revision-zero edits, terminates the serving process, resumes the saved Hindi correction twice concurrently, changes the shopper profile and terminates again. The server must retain the completed task and reject recovery under changed restrictions. The MCP contract test also sends malformed arguments to each keyed tool and checks the placement approval description.
 
 The original full-history Gitleaks scan on d3a78b3 reported seven generic-key matches. Two are empty provider settings and a synthetic idempotency label. Their exact historical fingerprints are annotated in the repository exclusion file. The five older matches are four tokenizer file SHA-256 values in the voice model installer and one source file checksum in historical build evidence. They remain visible on a full-history scan.
+
+## Storefront review
+
+Chromium was checked at 320×568, 390×844, 768×1024, 1265×720, 1366×768, 1440×900 and 1920×1080. The initial 320 px screen occupied 334 px. The two-line wordmark now leaves room for the profile button, and the page stays at 320 px both before and after a checkout preview. The confirmation button was fully visible and keyboard focusable at all seven sizes.
+
+| Aspect | Desktop | Narrow screens |
+| --- | --- | --- |
+| Hierarchy | A single primary question precedes the composer. The illustration occupies the right side. The photo row follows the filters. | The heading wraps above the composer and stays clear of the illustration. At 320 px the filter strip scrolls independently and the first dish continues below the fold. |
+| Imagery | All three photo sheets decoded. The first row shows distinct, well-lit crops of paneer, dosa, noodles and dessert. | The lead photo fills the card width. Adjacent crops signal horizontal browsing. All 32 mounted photo elements had backgrounds at each reviewed width. |
+| Reduced motion | With reduced motion enabled, no body descendant reported an active animation or a nonzero transition duration at 1265 px. | The same computed-style check passed at 320 and 390 px. |
+
+The browser artifact preserves the synthetic home screens, check names and results. The review concerns these rendered views. Images illustrate dish families and cannot verify restaurant ingredients or the appearance of an individual listing.

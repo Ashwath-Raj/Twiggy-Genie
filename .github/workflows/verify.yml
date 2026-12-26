@@ -159,6 +159,17 @@ jobs:
           grep -F 'PASS combined restaurant filters, five sort choices and empty-result recovery' verification/browser.log
           grep -F 'PASS registration, preferences and returning user' verification/browser.log
           grep -F 'PASS ordering, confirmation, cancellation, reload and agent 390' verification/browser.log
+      - name: Enforce narrow-screen, error recovery and cross-session consent checks
+        run: |
+          export AXE="$RUNNER_TEMP/qa/node_modules/axe-core/axe.min.js"
+          E="$(mktemp -d)"
+          export E
+          for script in safety_browser consent_browser; do
+            "$RUNNER_TEMP/browser/bin/python" "tests/$script.py" > "$E/$script.log"
+          done
+          jq -s '[.[].cases[] | {name,status}]' "$E/ui.json" "$E/ui-consent.json" > verification/browser-safety.json
+          cp "$E"/home-*x*.png verification/
+          jq -e 'length >= 44 and all(.[]; .status == "PASS") and any(.[]; .name == "No horizontal overflow 320x568")' verification/browser-safety.json
       - name: Verify Bench capture and Twin in the packaged browser
         run: |
           operator="$(docker exec -i twiggy-ci node --input-type=module <<'JS'
