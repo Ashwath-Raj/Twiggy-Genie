@@ -281,12 +281,9 @@ export async function interpret(
       cost = result.cost
       model = modelSettings(variant).model!
       if (h?.food) f.query = h.food
-      if (h?.cuisine) f.cuisine = h.cuisine
-      if (h?.max_price && h.max_price > 0)
-        f.max_price = Math.min(f.max_price ?? Infinity, h.max_price)
-      if (h?.max_eta && h.max_eta > 0) f.max_eta = Math.min(f.max_eta ?? Infinity, h.max_eta)
-      if (h?.spice === 'hot' && !f.max_spice) f.min_spice = 4
-      if (h?.spice === 'mild' && !f.min_spice) f.max_spice = 2
+      if (h?.cuisine && !/^(?:any|none|unknown|null)$/i.test(h.cuisine)) f.cuisine = h.cuisine
+      // Model-generated numbers and spice levels can be plausible inventions.
+      // Only the user's parsed declarations and prior filters can set those limits.
     } catch (error) {
       invocation.failureReason = signal?.aborted
         ? 'CANCELLED'

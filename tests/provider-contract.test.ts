@@ -23,7 +23,7 @@ test('both provider adapters fail closed on rate limit, auth, outage, malformed 
       res.end(JSON.stringify({ error: { message: secret } }))
       return
     }
-    const hint = { food: 'dosa', cuisine: null, max_price: 900, max_eta: null, spice: 'any' }
+    const hint = { food: 'dosa', cuisine: null, max_price: 100, max_eta: 30, spice: 'mild' }
     res.end(
       JSON.stringify({
         id: 'resp_test',
@@ -66,6 +66,8 @@ test('both provider adapters fail closed on rate limit, auth, outage, malformed 
             variant,
           )
           assert.equal(result.f.max_price, 300)
+          assert.equal(result.f.max_eta, undefined)
+          assert.equal(result.f.max_spice, undefined)
           assert.equal(result.f.diet, 'veg')
           assert.deepEqual(result.f.exclude_allergens, ['peanut'])
           assert.ok(!JSON.stringify(result).includes(secret))
