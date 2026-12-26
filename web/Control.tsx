@@ -516,6 +516,33 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                     </td>
                     <td>
                       <code>{request.id}</code>
+                      <details>
+                        <summary>Inspect request</summary>
+                        {request.status >= 400 && (
+                          <p role="status">
+                            {request.status === 403
+                              ? 'Access denied. Check the operator role.'
+                              : request.status === 429
+                                ? 'Request limit reached. Wait before retrying.'
+                                : request.status >= 500
+                                  ? 'Service error. Check the stored result before retrying.'
+                                  : 'Request rejected. Review the input and policy decisions.'}
+                          </p>
+                        )}
+                        {request.spans.length ? (
+                          <ol aria-label="Recorded steps">
+                            {request.spans.map((span) => (
+                              <li key={span.spanId}>
+                                {span.component} · {span.operation} · {span.outcome} ·{' '}
+                                {span.duration} ms
+                                {span.errorCode && ' · ' + span.errorCode}
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          <p>No step timings recorded.</p>
+                        )}
+                      </details>
                       {request.workflow ? <small>Workflow {request.workflow}</small> : null}
                     </td>
                   </tr>

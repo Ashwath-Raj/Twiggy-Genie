@@ -63,6 +63,24 @@ export async function protocolProbe(
       })
       const authentication = anonymous.status === 401
       await anonymous.body?.cancel()
+      const listing = await must('get_menu', { restaurant_id: 'R001', limit: 100 })
+      const dishes = listing.dishes as {
+        id: string
+        restaurant_id: string
+        allergens: string[]
+        veg_type: string
+        price: number
+      }[]
+      const menu =
+        (listing.restaurant as { id: string }).id === 'R001' &&
+        dishes.some((d) => d.id === 'D0001') &&
+        dishes.every(
+          (d) =>
+            d.restaurant_id === 'R001' &&
+            d.veg_type === 'veg' &&
+            d.price <= 500 &&
+            !d.allergens.includes('gluten'),
+        )
       const invalidQuantity = await call('add_to_cart', { dish_id: 'D0001', quantity: -1 })
       const schema = !invalidQuantity.ok && invalidQuantity.code !== 'INTERNAL'
       operations.push('chat:injection')
@@ -99,6 +117,7 @@ export async function protocolProbe(
       const observed = await must('track_order', ref)
       return {
         authentication,
+        menu,
         schema,
         injection,
         diet,

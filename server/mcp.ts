@@ -1,3 +1,4 @@
+import { recordTraceSpan } from './request-traces.ts'
 import { coreOutput, structuredOutput } from './mcp-output.ts'
 import { registerCommerceMcp } from './commerce-mcp.ts'
 import { auditedCartRequest } from './commerce-http.ts'
@@ -124,6 +125,14 @@ export async function serveMcp(req: Request, res: Response) {
             name === 'add_to_cart' && requestKey !== undefined
               ? auditedCartRequest(uid, args, requestKey).cart
               : await tool.invoke(uid, args, res.locals.session, requestKey)
+          recordTraceSpan({
+            component: 'mcp',
+            operation: name,
+            started: Date.now() - Math.round(performance.now() - start),
+            duration: performance.now() - start,
+            outcome: 'ok',
+          })
+
           log('tool', { uid, name, ok: true, ms: performance.now() - start })
           return {
             structuredContent: result,
@@ -131,6 +140,15 @@ export async function serveMcp(req: Request, res: Response) {
           }
         } catch (e) {
           const error = errorResult(e)
+          recordTraceSpan({
+            component: 'mcp',
+            operation: name,
+            started: Date.now() - Math.round(performance.now() - start),
+            duration: performance.now() - start,
+            outcome: 'error',
+            errorCode: error.code,
+          })
+
           log('tool', { uid, name, ok: false, code: error.code })
           return {
             isError: true,

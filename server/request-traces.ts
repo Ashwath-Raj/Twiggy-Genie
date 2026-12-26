@@ -35,10 +35,15 @@ try {
 
 export const captureRequestTrace: RequestHandler = (req, res, next) => {
   const incoming = req.get('X-Request-Id')
-  const validIncoming = incoming && /^[A-Za-z0-9._-]{8,64}$/.test(incoming) ? incoming : undefined
+  const validIncoming =
+    incoming &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(incoming)
+      ? incoming
+      : undefined
   const incomingWorkflow = req.get('X-Genie-Workflow-Id')
   const validWorkflow =
-    incomingWorkflow && /^[A-Za-z0-9._-]{8,64}$/.test(incomingWorkflow)
+    incomingWorkflow &&
+    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(incomingWorkflow)
       ? incomingWorkflow
       : undefined
   const trace = {
@@ -58,7 +63,7 @@ export const captureRequestTrace: RequestHandler = (req, res, next) => {
       return
     try {
       run(
-        'INSERT OR REPLACE INTO request_traces VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT OR IGNORE INTO request_traces VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         trace.id,
         started,
         route,

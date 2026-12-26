@@ -371,6 +371,42 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
     const opTrace = (await opRes.json()) as { id: string; spans: unknown[] }
     assert.equal(opTrace.id, traceId)
     assert.ok(Array.isArray(opTrace.spans))
+    const send = async (path: string, body: unknown, bearer = token) => {
+      const r = await fetch('http://127.0.0.1:' + port + '/api/' + path, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      await r.text()
+      const trace = requestTraceById(r.headers.get('x-request-id')!)!
+      assert.equal(trace.status, r.status)
+      assert.ok(trace.spans.every((s) => s.duration >= 0 && s.spanId))
+      assert.ok(!JSON.stringify(trace).includes(bearer))
+      return trace
+    }
+    const failure = await send('cart/items', { dish_id: 'D0002' })
+    assert.equal(failure.status, 409)
+    assert.ok(failure.spans.some((s) => s.component === 'policy' && s.outcome === 'blocked'))
+    const turn = await send('chat', { text: 'Find dosa' })
+    assert.ok(turn.workflow && turn.reads > 0 && turn.writes > 0)
+    for (const component of ['database', 'conversation', 'policy'])
+      assert.ok(
+        turn.spans.some((s) => s.component === component),
+        component,
+      )
+    const { recentRequestTraces } = await import('../server/request-traces.ts')
+    assert.ok(
+      recentRequestTraces().some(
+        (r) =>
+          r.workflow === turn.workflow &&
+          r.spans.some((s) => s.component === 'mcp' && s.operation === 'search_restaurants'),
+      ),
+    )
+    const peer = evaluation({ city: 'Bengaluru', diet: 'veg', budget: 800, allergens: [] })
+    const denied = await fetch('http://127.0.0.1:' + port + '/api/control/traces/' + failure.id, {
+      headers: { authorization: 'Bearer ' + peer.token },
+    })
+    assert.equal(denied.status, 403)
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }

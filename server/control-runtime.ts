@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { all, db, one, run, tx, hash, onTxRollback } from './db.ts'
 import { fail } from './schema.ts'
-import { currentWorkflowId } from './request-traces.ts'
+import { currentWorkflowId, recordTraceSpan } from './request-traces.ts'
 import { redactSecretsAndPII } from './redaction.ts'
 import type { Tool } from './mcp.ts'
 
@@ -264,6 +264,20 @@ export class Workflow {
     })
   }
   step(stage: string, operation: string, ms: number, details: StepData = {}) {
+    const duration = Math.max(0, Math.round(ms))
+    recordTraceSpan({
+      component: stage,
+      operation,
+      duration,
+      started: Date.now() - duration,
+      outcome:
+        details.outcome === 'rejected'
+          ? 'blocked'
+          : details.error || ['failed', 'unavailable'].includes(details.outcome ?? '')
+            ? 'error'
+            : 'ok',
+      errorCode: details.error && /^[A-Z_]{1,40}$/.test(details.error) ? details.error : undefined,
+    })
     // Inputs are typed summaries from trusted orchestration code, never request bodies or free text.
     run(
       'INSERT INTO control_steps VALUES(?,?,?,?,?,?)',
@@ -472,6 +486,14 @@ export function recordPolicyDecision(input: {
   workflowId?: string | null
   context?: Record<string, unknown> | null
 }) {
+  recordTraceSpan({
+    component: 'policy',
+    operation: input.rule,
+    started: Date.now(),
+    duration: 0,
+    outcome: input.decision === 'allow' ? 'ok' : 'blocked',
+    errorCode: input.reason && /^[A-Z_]{1,40}$/.test(input.reason) ? input.reason : undefined,
+  })
   keepEvent(
     input.operation,
     input.decision,

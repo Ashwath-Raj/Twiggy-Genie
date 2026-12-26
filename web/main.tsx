@@ -34,7 +34,16 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
-import { activeChatRequestKey, api, request, events, start, registered, defaults } from './api'
+import {
+  speechLanguageKey,
+  activeChatRequestKey,
+  api,
+  request,
+  events,
+  start,
+  registered,
+  defaults,
+} from './api'
 import {
   Modal,
   DishCard,
@@ -221,6 +230,8 @@ function App() {
   useEffect(() => {
     safe(async () => {
       const p = await start()
+      const choice = sessionStorage.getItem(speechLanguageKey)
+      setLang(choice === 'hi-IN' || choice === 'auto' ? choice : 'en-IN')
       setProfile(p)
       await Promise.all([
         loadCart(),
@@ -1025,7 +1036,10 @@ function App() {
                 <select
                   aria-label="Spoken input language"
                   value={lang}
-                  onChange={(e) => setLang(e.target.value as Language)}
+                  onChange={(e) => {
+                    sessionStorage.setItem(speechLanguageKey, e.target.value)
+                    setLang(e.target.value as Language)
+                  }}
                 >
                   <option value="en-IN">English</option>
                   <option value="auto">Detect language</option>

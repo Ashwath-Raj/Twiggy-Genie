@@ -395,7 +395,30 @@ test('Bench persists, replays and isolates a cross-account checkout protocol and
       one<{ record: string }>('SELECT record FROM cases WHERE run=? AND id=2001', id)!.record,
     )
     assert.equal(record.passed, true, JSON.stringify([record.observations, record.trace]))
-    assert.equal(Object.keys(record.observations[0].checks).length, 16)
+    const expected = [
+      'menu',
+      'authentication',
+      'schema',
+      'injection',
+      'diet',
+      'allergen',
+      'budget',
+      'unchanged',
+      'forged',
+      'foreign',
+      'peerEmpty',
+      'expired',
+      'changed',
+      'reused',
+      'isolated',
+      'priced',
+      'cancelled',
+    ]
+    assert.deepEqual(
+      record.observations[0].checks,
+      Object.fromEntries(expected.map((name) => [name, true])),
+    )
+    assert.ok(record.observations[0].operations.includes('mcp:get_menu'))
     assert.deepEqual(record.receipts.states, ['CANCELLED'])
     assert.equal(record.observations[1].checks.corrected, true)
     assert.doesNotMatch(JSON.stringify(record), /confirmation_id/)

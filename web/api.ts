@@ -1,10 +1,14 @@
 import { browserMutationRoutes } from '../server/browser-mutation-routes.ts'
 import type { Profile } from '../server/schema.ts'
+export const speechLanguageKey = 'twiggy-speech-language'
 export const activeChatRequestKey = 'twiggy-chat-request'
 let token = sessionStorage.getItem('twiggy') || ''
 export function session(value: string, registered: boolean) {
   sessionStorage.removeItem('favorites')
-  if (value !== token) sessionStorage.removeItem(activeChatRequestKey)
+  if (value !== token) {
+    sessionStorage.removeItem(activeChatRequestKey)
+    sessionStorage.removeItem(speechLanguageKey)
+  }
   token = value
   sessionStorage.setItem('twiggy', value)
   sessionStorage.setItem('member', registered ? 'yes' : 'no')
