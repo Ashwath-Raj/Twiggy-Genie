@@ -91,6 +91,8 @@ export function preflight(
     revision,
     configuration: expected,
     run: report.id,
+    started: report.started,
+    checkedAt: now,
     passed: records.filter((r) => r.passed).map((r) => r.id),
     failed: records.filter((r) => !r.passed).map((r) => r.id),
     metrics: m,
@@ -98,4 +100,39 @@ export function preflight(
     eligible: !reasons.length,
     reasons,
   }
+}
+
+// Reuse the same acceptance rules on the compact report shipped by CI.
+// The release manifest protects the file, which is mounted read-only.
+export function verifyRelease(
+  record: ReturnType<typeof preflight>,
+  revision: string,
+  expected: ReturnType<typeof configuration>,
+) {
+  const records = [
+    ...record.passed.map((id) => ({ id, passed: true })),
+    ...record.failed.map((id) => ({ id, passed: false })),
+  ].sort((a, b) => a.id - b.id)
+  const result = preflight(
+    {
+      records,
+      started: record.started,
+      metrics: record.metrics,
+      configuration: record.configuration,
+      dataset: record.configuration.dataset,
+      build: record.revision,
+      id: record.run,
+    },
+    revision,
+    expected,
+    record.checkedAt,
+  )
+  if (
+    !Number.isSafeInteger(record.checkedAt) ||
+    record.checkedAt > Date.now() ||
+    record.eligible !== true ||
+    record.reasons.length ||
+    !result.eligible
+  )
+    throw Error('Release evaluation required for this revision and configuration')
 }

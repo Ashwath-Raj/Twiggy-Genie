@@ -1,3 +1,4 @@
+import { recordErasure } from './persistence/erasures.ts'
 import { safePreferenceText } from './security/redaction.ts'
 import { mutate } from './persistence/mutation-receipts.ts'
 import { eraseEpisodes } from './preferences/episodes.ts'
@@ -301,6 +302,7 @@ export function saveMemory(uid: number, input: unknown, requestKey?: string) {
 }
 const keySchema = z.string().regex(/^[0-9a-f]{64}$/)
 function forget(uid: number, key: string) {
+  recordErasure(db, uid, 'fact', key)
   const seq = one<{ m: number }>(
     'SELECT COALESCE(MAX(seq),0) m FROM memory_orders WHERE uid=?',
     uid,
@@ -329,6 +331,7 @@ export function editMemory(uid: number, key: string, input?: unknown, requestKey
       const value = normalizedValue(kind, entered)
       const next = keyFor(kind, value)
       if (next !== key) forget(uid, key)
+      else recordErasure(db, uid, 'fact', key)
       const fact: Fact = {
         key: next,
         kind,
@@ -340,13 +343,14 @@ export function editMemory(uid: number, key: string, input?: unknown, requestKey
         orderIds: [],
       }
       run('INSERT OR REPLACE INTO memory_facts VALUES(?,?,?)', uid, next, JSON.stringify(fact))
-      revision(uid, next, 'user correction', old.value + ' → ' + value)
+      revision(uid, next, 'user correction', value)
       return { ok: true }
     },
   )
 }
 export function clearMemory(uid: number, requestKey?: string) {
   return mutate(uid, 'memory:clear', requestKey, {}, () => {
+    recordErasure(db, uid, 'all')
     for (const table of ['memory_orders', 'memory_revisions', 'memory_facts', 'memory_cutoffs'])
       run('DELETE FROM ' + table + ' WHERE uid=?', uid)
     eraseEpisodes(uid)

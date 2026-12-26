@@ -1,4 +1,5 @@
 import './runtime/startup.ts'
+import { abortActiveWorkflows, drainActiveWorkflows } from './agent.ts'
 import { pruneMutationReceipts } from './persistence/mutation-receipts.ts'
 import { pruneAgentRequests, recoverInterruptedAgentRequests } from './runtime/agent-requests.ts'
 import { deliverDueReminders } from './planning/reminder-inbox.ts'
@@ -16,6 +17,14 @@ import { refreshCatalogueIndex } from './retrieval-hybrid.ts'
 import { configureCatalogueIndex, foodIndex } from './retrieval-index.ts'
 import { log, run, db } from './db.ts'
 seed()
+if (process.env.NODE_ENV === 'production' && process.env.TWIGGY_EVALUATION_ONLY !== '1') {
+  const { configuration, verifyRelease } = await import('../bench/qualification.ts')
+  verifyRelease(
+    JSON.parse(readFileSync('/app/preflight.json', 'utf8')),
+    process.env.BUILD_REVISION ?? '',
+    configuration(),
+  )
+}
 recoverInterruptedAgentRequests()
 void recoverUnfinishedSimulation()
 const sqlitePath = process.env.DB_PATH || 'var/twiggy.sqlite'
@@ -59,7 +68,9 @@ for (const signal of ['SIGTERM', 'SIGINT'])
     if (shuttingDown) return
     shuttingDown = true
     server.close()
+    abortActiveWorkflows()
     server.closeAllConnections()
+    await drainActiveWorkflows()
     try {
       await Promise.allSettled([closeBenchArchive(), foodIndex.close()])
     } finally {

@@ -56,6 +56,7 @@ export function configureControl() {
   db.exec(`
     CREATE TABLE IF NOT EXISTS control_flows(
       id TEXT PRIMARY KEY, started INTEGER NOT NULL, ended INTEGER, status TEXT NOT NULL, intent TEXT, variant TEXT NOT NULL, calls INTEGER DEFAULT 0, retries INTEGER DEFAULT 0, reason TEXT);
+    CREATE TABLE IF NOT EXISTS workflow_owners(flow TEXT PRIMARY KEY REFERENCES control_flows ON DELETE CASCADE,uid INTEGER REFERENCES users ON DELETE CASCADE,session_tag TEXT NOT NULL, request_id TEXT,experiment TEXT);
     CREATE INDEX IF NOT EXISTS control_flow_time ON control_flows(started);
     CREATE TABLE IF NOT EXISTS control_steps(
       flow TEXT NOT NULL REFERENCES control_flows(id) ON DELETE CASCADE, seq INTEGER NOT NULL,
@@ -122,7 +123,9 @@ export function modelSettings(key: ProfileKey) {
     instruments[key].provider === 'local' ||
     !!(apiKey && model && (!secondary || baseURL) && permitted)
   const reasoning =
-    secondary && process.env.GENIE_SECONDARY_REASONING_EFFORT === 'none'
+    (secondary
+      ? process.env.GENIE_SECONDARY_REASONING_EFFORT
+      : process.env.GENIE_REASONING_EFFORT) === 'none'
       ? { effort: 'none' as const }
       : undefined
   return { apiKey, baseURL, model, reasoning, rateIn, rateOut, priced, available }
@@ -233,6 +236,13 @@ export const workerFor: Record<string, string> = {
   generate_meal_plan: 'planning',
 }
 type StepData = {
+  requestId?: string
+  account?: string
+  sessionTag?: string
+  experiment?: string | null
+  receipt?: string
+  lineCount?: number
+  taskId?: number
   outcome?: string
   error?: string
   candidates?: string[]
@@ -259,7 +269,10 @@ export class Workflow {
   private retries = 0
   private mutations = new Set<string>()
   private repeats = new Map<string, number>()
-  constructor() {
+  private reads = new Set<string>()
+  private signal?: AbortSignal
+  constructor(signal?: AbortSignal) {
+    this.signal = signal
     tx(() => {
       // Stale entries across a restart are visible as interrupted instead of remaining active.
       run(
@@ -309,6 +322,8 @@ export class Workflow {
     run('UPDATE control_flows SET intent=? WHERE id=?', intent, this.id)
   }
   remaining() {
+    if (this.signal?.aborted)
+      fail('CANCELLED', 'Request interrupted. Check the current state before resuming.')
     const remaining = budgets.durationMs - (Date.now() - this.start)
     if (remaining <= 0)
       fail(
@@ -343,7 +358,11 @@ export class Workflow {
     )
       fail('PLAN_CONFLICT', 'Cart edits and order placement need separate review.')
     this.repeats.set(signature, n)
-    if (write) this.mutations.add(tool)
+    if (write) {
+      this.mutations.add(tool)
+      for (const key of this.reads) this.repeats.delete(key)
+      this.reads.clear()
+    } else this.reads.add(signature)
     this.calls++
     if (n > 1) this.retries++
     run('UPDATE control_flows SET calls=?,retries=? WHERE id=?', this.calls, this.retries, this.id)

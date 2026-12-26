@@ -114,7 +114,14 @@ function prefText(kind: string, value: string) {
     : 'Saved ' + value + ' as your favourite ' + kind + '.'
 }
 type Send = (event: string, value: unknown) => void
-const active = new Set<number>()
+const active = new Map<number, AbortController>()
+export function abortActiveWorkflows() {
+  for (const controller of active.values()) controller.abort()
+}
+export async function drainActiveWorkflows() {
+  const end = Date.now() + 3000
+  while (active.size && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 20))
+}
 export async function chat(req: Request, res: Response) {
   const { text, action_id, request_id } = z
     .strictObject({
@@ -147,10 +154,35 @@ export async function chat(req: Request, res: Response) {
     res.end()
     return
   }
-  const workflow = new Workflow()
+  const controller = new AbortController()
+  const signal = controller.signal
+  const workflow = new Workflow(signal)
+  const disconnect = () => {
+    if (!res.writableEnded) controller.abort()
+  }
+  res.once('close', disconnect)
   correlateWorkflow(workflow.id)
-  active.add(uid)
+  active.set(uid, controller)
   try {
+    const sessionTag = hash('trace:' + session).slice(0, 20)
+    const applied = one<{ experiment: string | null; variant: string }>(
+      'SELECT experiment,variant FROM control_versions ORDER BY id DESC LIMIT 1',
+    )
+    const experiment = applied?.variant === workflow.variant ? applied.experiment : null
+    run(
+      'INSERT INTO workflow_owners VALUES(?,?,?,?,?)',
+      workflow.id,
+      uid,
+      sessionTag,
+      request_id ?? null,
+      experiment,
+    )
+    workflow.step('identity', 'execution-context', 0, {
+      account: hash('account:' + uid).slice(0, 16),
+      sessionTag,
+      requestId: request_id,
+      experiment,
+    })
     res.flushHeaders()
     const loadStart = performance.now()
     const s = state(uid)
@@ -189,6 +221,8 @@ export async function chat(req: Request, res: Response) {
         preference ? '' : text,
         prior,
         preference || mixed ? 'catalogue' : workflow.variant,
+        false,
+        signal,
       )
       if (plan.invocation)
         workflow.step('model', 'search-hints', plan.modelMs, {
@@ -197,6 +231,7 @@ export async function chat(req: Request, res: Response) {
           cost: plan.cost,
           outcome: plan.model === 'fallback' ? 'failed' : 'completed',
         })
+      workflow.remaining()
       workflow.route(plan.intent)
       workflow.step('conversation', 'interpret', performance.now() - intentStart, {
         model: plan.model === 'fallback' ? 'fallback' : plan.model === 'local' ? 'local' : 'hosted',
@@ -219,22 +254,26 @@ export async function chat(req: Request, res: Response) {
         const invoke = () =>
           client.callTool({ name: tool, arguments: args }, undefined, {
             timeout: workflow.before(tool, args),
+            signal,
           })
         let r
         try {
           r = await invoke()
         } catch (error) {
+          workflow.remaining()
           if (error instanceof Fault) throw error
           workflow.step('transport', tool, performance.now() - start, { outcome: 'unavailable' })
           // Read operations can be retried once. An uncertain write must never be repeated.
           if (!['search_restaurants', 'get_menu', 'view_cart', 'track_order'].includes(tool))
             throw error
           await new Promise((resolve) => setTimeout(resolve, Math.min(100, workflow.remaining())))
+          workflow.remaining()
           r = await invoke()
           workflow.step('transport', tool, performance.now() - start, {
             outcome: r.isError ? 'retry-rejected' : 'recovered',
           })
         }
+        workflow.remaining()
         if (!r.isError && !coreOutput[tool].safeParse(r.structuredContent).success)
           fail(
             'INVALID_TOOL_RESULT',
@@ -1079,6 +1118,13 @@ export async function chat(req: Request, res: Response) {
       failure = result.failure
       if (req.get('X-Genie-Evaluation') === '1') send('evaluation', result.evidence())
     }
+    workflow.remaining()
+    workflow.step('result', 'commerce-outcome', 0, {
+      outcome: reply.kind,
+      total: reply.order?.total ?? reply.cart?.total,
+      receipt: reply.order?.order_id,
+      lineCount: reply.cart?.items.length,
+    })
     reply.flow_id = workflow.id
     s.turns = [...s.turns.slice(-11), { input: text, reply }]
     const persistStart = performance.now()
@@ -1099,6 +1145,7 @@ export async function chat(req: Request, res: Response) {
     workflow.finish('error', e instanceof Fault ? e.code : 'ERROR')
     send('error', errorResult(e))
   } finally {
+    res.off('close', disconnect)
     active.delete(uid)
     res.end()
   }

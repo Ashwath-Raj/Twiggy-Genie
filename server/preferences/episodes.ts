@@ -1,3 +1,4 @@
+import { recordErasure } from '../persistence/erasures.ts'
 import { all, one, db, run, user, tx } from '../db.ts'
 import { fail } from '../schema.ts'
 import { randomUUID } from 'node:crypto'
@@ -44,6 +45,7 @@ export function episodes(uid: number) {
 export function forgetEpisode(uid: number, id: string) {
   if (!run('DELETE FROM preference_episodes WHERE uid=? AND id=?', uid, id).changes)
     fail('NOT_FOUND', 'Activity record not found.', 404)
+  recordErasure(db, uid, 'episode', id)
 }
 export function pruneEpisodes() {
   run('DELETE FROM preference_episodes WHERE at<?', Date.now() - window)

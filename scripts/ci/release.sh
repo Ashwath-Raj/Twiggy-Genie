@@ -46,6 +46,7 @@ stop_cleanly() {
 }
 
 cp compose.yaml docs/operations/RELEASE.md "$bundle/"
+sed -i '/    environment:$/d; /TWIGGY_EVALUATION_ONLY/c\      - ./preflight.json:/app/preflight.json:ro' "$bundle/compose.yaml"
 printf 'TWIGGY_IMAGE=%s\nTWIGGY_PORT=3000\n' "$image" > "$bundle/.env"
 image_id="$(docker image inspect --format '{{.Id}}' "$image")"
 jq -e --arg id "$image_id" '.imageId == $id' verification/release-security.json >/dev/null

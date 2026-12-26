@@ -5,7 +5,7 @@ import { Bench } from './panels'
 import { RetrievalExplorer } from './Discovery'
 import KnowledgeGraph from './KnowledgeGraph'
 import { api } from './api'
-import type { ControlData, StepList } from '../server/control.ts'
+import type { ControlData, StepList, Investigation } from '../server/control.ts'
 import type { ProfileKey } from '../server/control-runtime.ts'
 
 const views = {
@@ -79,6 +79,7 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
   const [data, setData] = useState<ControlData>(),
     [selected, setSelected] = useState(flowId ?? ''),
     [steps, setSteps] = useState<StepList>([])
+  const [report, setReport] = useState<Investigation>()
   const [page, setPage] = useState<keyof typeof views>('workflows'),
     [stage, setStage] = useState(''),
     [query, setQuery] = useState(''),
@@ -120,6 +121,14 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
   }, [refresh])
   useEffect(() => {
     let current = true
+    if (selected)
+      api<Investigation>('control/workflows/' + selected + '/investigation')
+        .then((r) => {
+          if (current) setReport(r)
+        })
+        .catch(() => {
+          if (current) setReport(undefined)
+        })
     if (selected)
       api<StepList>('control/workflows/' + selected)
         .then((s) => {
@@ -249,6 +258,33 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                       Workflow ID <code>{selected}</code>
                     </small>
                   </p>
+                  {report && report.id === selected && (
+                    <details>
+                      <summary>Investigate this session</summary>
+                      <p>
+                        Session {report.session} · Experiment {report.experiment ?? 'None'}
+                      </p>
+                      <h4>Requests</h4>
+                      {report.requests.map((r) => (
+                        <p key={r.id}>
+                          {r.method} {r.route} · {r.status} · {r.id}
+                        </p>
+                      ))}
+                      <h4>Tasks</h4>
+                      {report.tasks.map((t) => (
+                        <p key={t.id}>
+                          {t.id}. {t.specialist} · {t.status}
+                          {t.dependency ? ' after ' + t.dependency : ''}
+                        </p>
+                      ))}
+                      <h4>Policy and tool decisions</h4>
+                      {report.decisions.map((p, i) => (
+                        <p key={i}>
+                          {p.operation} · {p.decision} {p.reason}
+                        </p>
+                      ))}
+                    </details>
+                  )}
                   {current?.reason && (
                     <div className="stack">
                       <p>

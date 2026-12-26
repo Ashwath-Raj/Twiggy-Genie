@@ -9,7 +9,14 @@ import { search, menu } from './catalogue.ts'
 import { user } from './db.ts'
 import { recordToolPolicy } from './control-runtime.ts'
 import { did, rid, edit, evalProfile, profile, orderRef, errorResult } from './schema.ts'
-import { cartSchema, receiptSchema, structuredOutput, itemOutput } from './mcp-output.ts'
+import {
+  estimateOutput,
+  availabilityOutput,
+  cartSchema,
+  receiptSchema,
+  structuredOutput,
+  itemOutput,
+} from './mcp-output.ts'
 import { recommend, recommendInput } from './recommendations.ts'
 
 export function registerCommerceMcp(server: McpServer, uid: number, key?: string) {
@@ -93,9 +100,24 @@ export function registerCommerceMcp(server: McpServer, uid: number, key?: string
     'get_recommendations',
     'Get policy-filtered recommendations with contextual explanations. Read-only.',
     recommendInput,
-    z.looseObject({
+    z.strictObject({
+      alternatives: z.int().nonnegative(),
+      context: z.strictObject({
+        city: profile.shape.city,
+        meal: z.string(),
+        occasion: z.string(),
+        budget: z.number().positive(),
+        portions: z.int().positive(),
+        weather: z.string().optional(),
+        weatherSource: z.enum(['user', 'open-meteo', 'unavailable']).nullable(),
+        temperature: z.number().optional(),
+        observedAt: z.string().optional(),
+        restaurant: z.string().optional(),
+        personalization: z.boolean(),
+      }),
       picks: z.array(
-        z.looseObject({
+        z.strictObject({
+          feedback: z.enum(['helpful', 'not_for_me']).nullable(),
           dish: itemOutput,
           reasons: z.array(z.string()),
           quantity: z.int().positive(),
@@ -103,7 +125,7 @@ export function registerCommerceMcp(server: McpServer, uid: number, key?: string
         }),
       ),
       pairs: z.array(
-        z.looseObject({
+        z.strictObject({
           items: z.array(z.strictObject({ dish: itemOutput, quantity: z.int().positive() })).min(2),
           total: z.number().positive(),
           reason: z.string(),
@@ -116,14 +138,20 @@ export function registerCommerceMcp(server: McpServer, uid: number, key?: string
     'get_delivery_estimate',
     'Read a simulated ETA range for a dish or the current cart, with preparation and straight-line travel assumptions.',
     deliveryInput,
-    z.looseObject({ minutes: z.number(), simulated: z.literal(true) }),
+    estimateOutput,
     ({ dish_id }) => delivery(uid, dish_id),
   )
   tool(
     'get_restaurant_availability',
     'Read a restaurant’s open status, listed hours and delivery-city coverage.',
     z.strictObject({ restaurant_id: rid }),
-    z.looseObject({ restaurant_id: rid, open: z.boolean(), delivers_to_city: z.boolean() }),
+    availabilityOutput.extend({
+      restaurant_id: rid,
+      name: z.string(),
+      city: profile.shape.city,
+      hours: z.string(),
+      delivers_to_city: z.boolean(),
+    }),
     ({ restaurant_id }) => availability(uid, restaurant_id),
   )
   tool(

@@ -7,7 +7,7 @@ const hints = z.strictObject({
   max_eta: z.number().nullable(),
   spice: z.enum(['hot', 'mild', 'any']),
 })
-export async function modelHint(text: string, variant: ProfileKey) {
+export async function modelHint(text: string, variant: ProfileKey, signal?: AbortSignal) {
   const { default: OpenAI } = await import('openai')
   const { zodTextFormat } = await import('openai/helpers/zod')
   const settings = modelSettings(variant)
@@ -31,28 +31,35 @@ export async function modelHint(text: string, variant: ProfileKey) {
     ],
   } as const
   const input = [...request.input]
+  signal?.throwIfAborted()
   const functionMode = process.env.GENIE_HINT_MODE === 'function'
   const res = functionMode
-    ? await client.responses.create({
-        ...request,
-        input,
-        parallel_tool_calls: false,
-        tools: [
-          {
-            type: 'function',
-            name: 'food_search',
-            description: 'Propose catalogue filters only',
-            parameters: z.toJSONSchema(hints),
-            strict: true,
-          },
-        ],
-        tool_choice: { type: 'function', name: 'food_search' },
-      })
-    : await client.responses.parse({
-        ...request,
-        input,
-        text: { format: zodTextFormat(hints, 'food_search') },
-      })
+    ? await client.responses.create(
+        {
+          ...request,
+          input,
+          parallel_tool_calls: false,
+          tools: [
+            {
+              type: 'function',
+              name: 'food_search',
+              description: 'Propose catalogue filters only',
+              parameters: z.toJSONSchema(hints),
+              strict: true,
+            },
+          ],
+          tool_choice: { type: 'function', name: 'food_search' },
+        },
+        { signal },
+      )
+    : await client.responses.parse(
+        {
+          ...request,
+          input,
+          text: { format: zodTextFormat(hints, 'food_search') },
+        },
+        { signal },
+      )
   if (res.status !== 'completed') throw Error('Incomplete search response')
   const calls = res.output.filter((item) => item.type === 'function_call')
   const hint = functionMode

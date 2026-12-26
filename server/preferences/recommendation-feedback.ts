@@ -1,3 +1,4 @@
+import { recordErasure } from '../persistence/erasures.ts'
 import { z } from 'zod'
 import { all, db, one, run, tx } from '../db.ts'
 import { mutationReceipt } from '../persistence/mutation-receipts.ts'
@@ -90,6 +91,7 @@ export function deleteRecommendationFeedback(uid: number, id: string, key?: stri
   return tx(() =>
     mutationReceipt(uid, 'recommendation-feedback:delete', key, { id }, () => {
       clearRecommendationFeedback(uid, id)
+      recordErasure(db, uid, 'feedback', id)
       return { ok: true }
     }),
   )

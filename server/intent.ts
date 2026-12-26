@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import {
   instruments,
   activeVariant,
@@ -84,6 +85,7 @@ export async function interpret(
   prior: Filters,
   variant: ProfileKey = activeVariant(),
   evaluationSearch = false,
+  signal?: AbortSignal,
 ) {
   const injection = detectPromptInjection('user', text)
   const declared = declaration(text)
@@ -260,6 +262,9 @@ export async function interpret(
     const settings = modelSettings(variant)
     invocation = {
       invocationId: randomUUID(),
+      startedAt: Date.now(),
+      endedAt: 0,
+      failureReason: null as string | null,
       provider: instruments[variant].provider,
       model: settings.model,
       promptVersion: hash(instruments[variant].prompt),
@@ -268,7 +273,7 @@ export async function interpret(
       fallback: true,
     }
     try {
-      const result = await modelHint(text, variant)
+      const result = await modelHint(text, variant, signal)
       const h = sanitizeModelHint(result.hint)
       invocation.validated = true
       invocation.fallback = false
@@ -282,11 +287,20 @@ export async function interpret(
       if (h?.max_eta && h.max_eta > 0) f.max_eta = Math.min(f.max_eta ?? Infinity, h.max_eta)
       if (h?.spice === 'hot' && !f.max_spice) f.min_spice = 4
       if (h?.spice === 'mild' && !f.min_spice) f.max_spice = 2
-    } catch {
+    } catch (error) {
+      invocation.failureReason = signal?.aborted
+        ? 'CANCELLED'
+        : error instanceof SyntaxError || error instanceof z.ZodError
+          ? 'INVALID_OUTPUT'
+          : error instanceof Error &&
+              ['Unexpected provider action', 'Incomplete search response'].includes(error.message)
+            ? 'INVALID_OUTPUT'
+            : 'PROVIDER_FAILURE'
       tokens = null
       model = 'fallback'
       cost = null
     } finally {
+      invocation.endedAt = Date.now()
       modelMs = performance.now() - hintStart
     }
   }

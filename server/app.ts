@@ -118,6 +118,21 @@ export function makeApp() {
   )
   app.use(['/api', '/mcp'], (req, res, next) => {
     Object.assign(res.locals, authenticate(req.get('Authorization')))
+    const flow = req.get('X-Genie-Workflow-Id')
+    if (
+      flow &&
+      one(
+        'SELECT 1 FROM workflow_owners WHERE flow=? AND (uid<>? OR session_tag<>?)',
+        flow,
+        res.locals.uid,
+        hash('trace:' + res.locals.session).slice(0, 20),
+      )
+    ) {
+      res
+        .status(403)
+        .json({ error: { code: 'SCOPE', message: 'Workflow belongs to another session.' } })
+      return
+    }
     next()
   })
   app.post('/api/recovery/code', recoveryLimit, async (req, res) =>

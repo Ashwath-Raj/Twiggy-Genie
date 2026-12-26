@@ -1,3 +1,4 @@
+import { initializeErasures, reconcileErasures } from './persistence/erasures.ts'
 import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import {
@@ -79,8 +80,10 @@ function validateDatabase(path: string) {
 
 export async function writeBackup(sourcePath: string, target: string, keyPath: string) {
   const key = readKey(keyPath)
-  const source = new DatabaseSync(sourcePath, { readOnly: true })
+  if (!existsSync(sourcePath)) throw Error('Source database missing')
+  const source = new DatabaseSync(sourcePath)
   try {
+    initializeErasures(source)
     await publish(target, async (scratch) => {
       const snapshot = join(scratch, 'snapshot.sqlite')
       await backup(source, snapshot)
@@ -163,6 +166,12 @@ export async function restoreBackup(archivePath: string, target: string, keyPath
       privateFile(restored, plaintext!)
       validateDatabase(restored)
       migrateRestoredDatabase(restored)
+      const db = new DatabaseSync(restored)
+      try {
+        reconcileErasures(db, dirname(target))
+      } finally {
+        db.close()
+      }
       validateDatabase(restored)
       return restored
     })

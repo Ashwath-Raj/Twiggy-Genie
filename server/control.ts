@@ -14,6 +14,7 @@ import {
   instruments,
   modelSettings,
   recentFlows,
+  policyEventsForWorkflows,
   policyEvents,
   type ProfileKey,
 } from './control-runtime.ts'
@@ -61,9 +62,42 @@ function overview() {
 }
 export type ControlData = ReturnType<typeof overview>
 export type StepList = ReturnType<typeof flowSteps>
+function investigate(id: string, uid: number) {
+  const owner = one<{ session_tag: string; request_id: string | null; experiment: string | null }>(
+    'SELECT session_tag,request_id,experiment FROM workflow_owners WHERE flow=? AND uid=?',
+    id,
+    uid,
+  )
+  if (!owner) fail('NOT_FOUND', 'Workflow not found.', 404)
+  return {
+    id,
+    session: owner.session_tag,
+    experiment: owner.experiment,
+    requests: all<{ id: string; method: string; route: string; status: number }>(
+      'SELECT id,method,route,status FROM request_traces WHERE workflow=? ORDER BY created',
+      id,
+    ),
+    tasks: owner.request_id
+      ? all<{ id: number; specialist: string; dependency: number | null; status: string }>(
+          'SELECT id,specialist,dependency,status FROM agent_request_tasks WHERE uid=? AND request_id=? ORDER BY id',
+          uid,
+          owner.request_id,
+        )
+      : [],
+    decisions: policyEventsForWorkflows([id]).map(({ operation, decision, reason }) => ({
+      operation,
+      decision,
+      reason,
+    })),
+  }
+}
+export type Investigation = ReturnType<typeof investigate>
 export function mountControl(app: Express) {
   app.use('/api/control', requireOperator)
   app.get('/api/control', (_req, res) => res.json(overview()))
+  app.get('/api/control/workflows/:id/investigation', (req, res) =>
+    res.json(investigate(z.uuid().parse(req.params.id), res.locals.uid)),
+  )
   app.get('/api/control/workflows/:id', (req, res) => {
     const id = z.uuid().parse(req.params.id)
     if (!one('SELECT id FROM control_flows WHERE id=?', id))

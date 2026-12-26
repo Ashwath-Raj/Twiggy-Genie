@@ -152,3 +152,31 @@ test('8-427 9-516 cleared memory stays absent in a new encrypted backup and rest
   )
   assert.equal(check.status, 0, check.stderr)
 })
+
+test('8-427 restoring an older snapshot honors later erasures and preserves the peer', async () => {
+  const { evaluation } = await import('../server/auth.ts')
+  const { addMemory, clearMemory } = await import('../server/memory.ts')
+  const owner = () =>
+    authenticate(
+      'Bearer ' + evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 }).token,
+    ).uid
+  const a = owner(),
+    b = owner()
+  for (const uid of [a, b]) addMemory(uid, { kind: 'dish', value: 'Mysore Masala Dosa' })
+  const file = join(root, 'older.backup')
+  await writeBackup(source, file, key)
+  clearMemory(a)
+  const unavailable = join(mkdtempSync(join(root, 'missing-')), 'new.sqlite')
+  await assert.rejects(restoreBackup(file, unavailable, key), /journal/)
+  assert.equal(existsSync(unavailable), false)
+  const dest = join(root, 'reconciled.sqlite')
+  await restoreBackup(file, dest, key)
+  const copy = new DatabaseSync(dest, { readOnly: true })
+  try {
+    const count = copy.prepare('SELECT count(*) n FROM memory_facts WHERE uid=?')
+    assert.equal(count.get(a)?.n, 0)
+    assert.equal(count.get(b)?.n, 1)
+  } finally {
+    copy.close()
+  }
+})

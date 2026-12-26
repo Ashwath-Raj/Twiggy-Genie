@@ -11,7 +11,7 @@ const { makeApp } = await import('../server/app.ts')
 const { seed } = await import('../server/seed.ts')
 const { one, run } = await import('../server/db.ts')
 const { evaluation, authenticate } = await import('../server/auth.ts')
-const { configuration, preflight } = await import('../bench/qualification.ts')
+const { configuration, preflight, verifyRelease } = await import('../bench/qualification.ts')
 const { Workflow } = await import('../server/control-runtime.ts')
 const tasks = await import('../server/runtime/agent-requests.ts')
 seed()
@@ -147,6 +147,10 @@ test('9-557 9-558 9-562 preflight rejects stale, changed, empty and regressed ev
     },
   }
   assert.ok(preflight(r, revision, config).eligible)
+  const gate = preflight(r, revision, config)
+  verifyRelease(gate, revision, config)
+  assert.throws(() => verifyRelease(gate, revision, { ...config, fingerprint: 'changed' }))
+  assert.throws(() => verifyRelease(gate, 'b'.repeat(40), config))
   for (const change of [
     { records: [] },
     { configuration: undefined },
@@ -244,4 +248,71 @@ test('production startup rejects invalid persistence, policy flags and insecure 
     run("UPDATE meta SET key='dataset' WHERE key='held'")
   }
   assert.equal((await fetch(url)).status, 200)
+})
+
+test('9-467 equivalent menu reads share a budget without merging distinct filters or writes', async () => {
+  const { actionKey } = await import('../server/runtime/limits.ts')
+  const args = { restaurant_id: 'R001', open_only: true }
+  const key = actionKey('get_menu', args)
+  assert.equal(key, actionKey('search_restaurants', args))
+  for (const other of [
+    { open_only: false },
+    { restaurant_id: 'R002' },
+    { query: 'dosa' },
+    { limit: 2 },
+  ])
+    assert.notEqual(key, actionKey('search_restaurants', { ...args, ...other }))
+  assert.notEqual(key, actionKey('add_to_cart', args))
+})
+test('5-250 strict nested availability rejects unknown fields, type coercion and missing values', async () => {
+  const { availabilityOutput } = await import('../server/mcp-output.ts')
+  const a = {
+    open: true,
+    accepts_orders: true,
+    listed_hours_open: null,
+    status_basis: 'simulator',
+    timezone: 'Asia/Kolkata',
+    enforces_daily_hours: false,
+    schedule: null,
+    reason: null,
+  }
+  assert.deepEqual(availabilityOutput.parse(a), a)
+  for (const extra of [
+    { leak: true },
+    { open: 'true' },
+    { reason: undefined },
+    { schedule: { bad: 1 } },
+  ])
+    assert.equal(availabilityOutput.safeParse({ ...a, ...extra }).success, false)
+})
+test('1-014 operator investigation requires ownership and resists foreign workflow attribution', async () => {
+  const id = crypto.randomUUID()
+  const r = await post('chat', { text: 'Find dosa', request_id: id })
+  assert.ok(r.ok)
+  await r.text()
+  const flow = one<{ flow: string }>(
+    'SELECT flow FROM workflow_owners WHERE uid=? AND request_id=?',
+    uid,
+    id,
+  )!.flow
+  const path = base + 'control/workflows/' + flow + '/investigation'
+  const report = await fetch(path, { headers: { authorization: auth } })
+  assert.equal(report.status, 200)
+  const data = await report.json()
+  assert.equal(data.id, flow)
+  assert.ok(data.requests.length)
+  assert.ok(data.tasks.length)
+  assert.ok(!JSON.stringify(data).includes(token))
+  const peer =
+    'Bearer ' + evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }).token
+  run('INSERT INTO platform_operators VALUES(?)', authenticate(peer).uid)
+  assert.equal((await fetch(path, { headers: { authorization: peer } })).status, 404)
+  assert.equal(
+    (
+      await fetch(base + 'profile', {
+        headers: { authorization: peer, 'X-Genie-Workflow-Id': flow },
+      })
+    ).status,
+    403,
+  )
 })

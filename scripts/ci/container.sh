@@ -12,7 +12,7 @@ qa() {
 case "$phase" in
   start)
     docker volume create twiggy-ci-data >/dev/null
-    docker run --detach --name twiggy-ci -p 127.0.0.1:3000:3000 -e STEP_MS=2000 \
+    docker run --detach --name twiggy-ci -p 127.0.0.1:3000:3000 -e TWIGGY_EVALUATION_ONLY=1 -e STEP_MS=2000 \
       -v twiggy-ci-data:/data "$image"
     ready
     qa 1
@@ -26,7 +26,7 @@ case "$phase" in
     docker stop --time 30 twiggy-ci >/dev/null
     [[ "$(docker inspect --format '{{.State.ExitCode}}' twiggy-ci)" == 0 ]]
     docker rm twiggy-ci >/dev/null
-    docker run --detach --name twiggy-ci -p 127.0.0.1:3000:3000 -e STEP_MS=2000 \
+    docker run --detach --name twiggy-ci -p 127.0.0.1:3000:3000 -e TWIGGY_EVALUATION_ONLY=1 -e STEP_MS=2000 \
       -v twiggy-ci-data:/data "$image" >/dev/null
     ready
     qa 3
