@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { db, hash, one, run, tx } from './db.ts'
-import { fail } from './schema.ts'
+import { db, hash, one, run, tx } from '../db.ts'
+import { fail } from '../schema.ts'
 
 export const mutationRequestKey = z.string().regex(/^[A-Za-z0-9._-]{8,128}$/)
 const lifetime = 24 * 60 * 60 * 1000

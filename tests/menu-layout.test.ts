@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { MenuLine, MenuPage } from '../server/menu-layout.ts'
+import type { MenuLine, MenuPage } from '../server/discovery/menu-layout.ts'
 
 process.env.DB_PATH = ':memory:'
-const { extractMenu } = await import('../server/menu-drafts.ts')
+const { extractMenu } = await import('../server/discovery/menu-drafts.ts')
 
 const line = (
   text: string,

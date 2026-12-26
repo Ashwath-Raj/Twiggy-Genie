@@ -1,14 +1,18 @@
-import { plannedPurchases, quotePlannedPurchase } from './planned-purchases.ts'
-import { mutationReceipt } from './mutation-receipts.ts'
-import { backtestSpending, estimateSpending, spendingCalibration } from './spending-forecast.ts'
-import { acknowledgeReminder, reminderInbox } from './reminder-inbox.ts'
-import { rememberEpisode } from './episodes.ts'
+import { plannedPurchases, quotePlannedPurchase } from './planning/planned-purchases.ts'
+import { mutationReceipt } from './persistence/mutation-receipts.ts'
+import {
+  backtestSpending,
+  estimateSpending,
+  spendingCalibration,
+} from './planning/spending-forecast.ts'
+import { acknowledgeReminder, reminderInbox } from './planning/reminder-inbox.ts'
+import { rememberEpisode } from './preferences/episodes.ts'
 import { checkStock, stock } from './inventory.ts'
-import { restaurantSimulation } from './simulation-events.ts'
+import { restaurantSimulation } from './simulation/simulation-events.ts'
 import { serviceStatus } from './opening-hours.ts'
 import { familyName } from './retrieval-ontology.ts'
-import { contextMatch, type Meal } from './recommendation-context.ts'
-import { optimizeMeals } from './plan-optimizer.ts'
+import { contextMatch, type Meal } from './preferences/recommendation-context.ts'
+import { optimizeMeals } from './planning/plan-optimizer.ts'
 import type { Express } from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'

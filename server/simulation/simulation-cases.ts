@@ -7,6 +7,7 @@ export const simulationCases = {
   repricing: 'Price changes after review',
   expiry: 'Review expires before confirmation',
   cart: 'Another session edits the cart',
+  hidden: 'Supplier warning contradicts the menu',
   restrictions: 'Menu loses allergen metadata',
   rejection: 'Kitchen rejects a simulated order',
   disconnect: 'MCP service pauses during checkout',

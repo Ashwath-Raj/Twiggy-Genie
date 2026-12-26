@@ -1392,3 +1392,27 @@ h1 {
   max-width: 100%;
   overflow-x: auto;
 }
+
+.recoveryPanel {
+  border: 1px solid #e4c9ae;
+  background: #fff9f1;
+  border-radius: 18px;
+  padding: clamp(12px, 3vw, 24px);
+  overflow-wrap: anywhere;
+}
+.recoveryPanel > div + div {
+  border-top: 1px solid #e4c9ae;
+  padding-top: 16px;
+}
+.recoveryPanel form {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.recoveryPanel input {
+  width: 100%;
+  min-width: 0;
+}
+.recoveryPanel button {
+  min-height: 44px;
+}

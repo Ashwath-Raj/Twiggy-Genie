@@ -1,11 +1,11 @@
-import { mountMenuDrafts } from './menu-drafts.ts'
+import { mountMenuDrafts } from './discovery/menu-drafts.ts'
 import { graphQuery, queryKnowledgeGraph } from './knowledge-graph.ts'
 import { evidence, foodSources, summarizeFood } from './food-knowledge.ts'
 import express, { type Express } from 'express'
 import { z } from 'zod'
 import { discover } from './retrieval-hybrid.ts'
 import { imageSearch, menuSearch } from './discovery-media.ts'
-import { menuLanguage } from './discovery-ocr.ts'
+import { menuLanguage } from './discovery/discovery-ocr.ts'
 import {
   aliasesFor,
   description,

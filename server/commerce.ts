@@ -1,6 +1,6 @@
-import { linkPlannedPurchase } from './planned-purchases.ts'
-import './order-audit.ts'
-import { initializeOrderSimulation, orderSimulation } from './simulation-events.ts'
+import { linkPlannedPurchase } from './planning/planned-purchases.ts'
+import './orders/order-audit.ts'
+import { initializeOrderSimulation, orderSimulation } from './simulation/simulation-events.ts'
 import { memory } from './memory.ts'
 import { manualFulfillment, checkStock, allocate, restoreStock } from './inventory.ts'
 import { verifyGroupCheckout, recordGroupOrder } from './groups.ts'
@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { all, db, run, one, user, tx, log, random, hash } from './db.ts'
 import { item, validate } from './catalogue.ts'
-import { mutationReceipt, mutationRequestKey } from './mutation-receipts.ts'
+import { mutationReceipt, mutationRequestKey } from './persistence/mutation-receipts.ts'
 import { edit, fail, profile, type Profile } from './schema.ts'
 const version = (uid: number) =>
   one<{ version: number }>('SELECT version FROM users WHERE id=?', uid)!.version

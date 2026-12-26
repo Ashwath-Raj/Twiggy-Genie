@@ -168,11 +168,46 @@ const digest = createHash('sha256').update(alternateToken).digest('hex')
 db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest, uid, Date.now() + 300000)
 const alternateAuth = 'Bearer ' + alternateToken
 assert.equal(authenticate(alternateAuth).uid, uid)
+// Expire an otherwise valid session before the first recovery attempt.
+db.prepare('UPDATE sessions SET expires=? WHERE hash=?').run(Date.now() - 1, digest)
+assert.equal((await invoke(alternateAuth)).status, 401)
+db.prepare('INSERT OR REPLACE INTO sessions VALUES(?,?,?)').run(digest, uid, Date.now() + 300000)
+let roleDenied = null
+if (/^\/api\/(?:control|bench|simulation|operations)\//.test(path)) {
+  const platform = db.prepare('SELECT uid FROM platform_operators WHERE uid=?').get(uid)
+  const restaurants = db.prepare('SELECT rid FROM restaurant_operators WHERE uid=?').all(uid)
+  db.prepare('DELETE FROM platform_operators WHERE uid=?').run(uid)
+  db.prepare('DELETE FROM restaurant_operators WHERE uid=?').run(uid)
+  roleDenied = (await invoke(alternateAuth)).status
+  assert.equal(roleDenied, 403, path)
+  if (platform) db.prepare('INSERT INTO platform_operators VALUES(?)').run(uid)
+  for (const { rid } of restaurants)
+    db.prepare('INSERT INTO restaurant_operators VALUES(?,?)').run(uid, rid)
+}
+assert.equal(outcome(), initial)
 const preJobs = jobs()
 const pre = snapshot()
 const first = await invoke(auth)
 const saved = snapshot()
 const savedJobs = jobs()
+const terminalJournal = () =>
+  [
+    'simulation_arm_journal',
+    'simulation_event_journal',
+    'simulation_event_effects',
+    'simulation_runs',
+  ].map((table) =>
+    db
+      .prepare(
+        'SELECT * FROM ' +
+          table +
+          ' WHERE ' +
+          (table === 'simulation_runs' ? 'id' : 'job') +
+          " IN (SELECT id FROM simulation_jobs WHERE status IN ('complete','cancelled')) ORDER BY rowid",
+      )
+      .all(),
+  )
+const terminal = terminalJournal()
 if (initial !== 'absent') assert.deepEqual(savedJobs, preJobs)
 const [second, concurrent] = await Promise.all([invoke(auth), invoke(auth)])
 const alternate = await invoke(alternateAuth)
@@ -184,6 +219,7 @@ assert.equal((await invoke(alternateAuth)).status, 401)
 const changes = (a, b) => Object.keys(a).filter((k) => a[k] !== b[k])
 assert.deepEqual(before, unrelated())
 assert.deepEqual(jobs(), savedJobs)
+assert.deepEqual(terminalJournal(), terminal)
 const delta = changes(saved, repeat)
 if (initial !== 'absent') delta.push(...changes(pre, saved))
 const pass =
@@ -201,6 +237,10 @@ console.log(
     second,
     concurrent,
     alternate,
+    expired: 401,
+    roleDenied,
+    terminalRows: terminal.map((rows) => rows.length),
+    changedTables: changes(pre, saved),
     revoked: 401,
     effect,
     final,

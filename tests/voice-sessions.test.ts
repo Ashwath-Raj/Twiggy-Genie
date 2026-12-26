@@ -2,7 +2,11 @@ import { setImmediate } from 'node:timers/promises'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Fault } from '../server/schema.ts'
-import { voiceSessions, type SpeechAdapter, type VoiceLanguage } from '../server/voice-sessions.ts'
+import {
+  voiceSessions,
+  type SpeechAdapter,
+  type VoiceLanguage,
+} from '../server/providers/voice-sessions.ts'
 
 const speech = (bytes: number) => {
   const buffer = Buffer.alloc(bytes)

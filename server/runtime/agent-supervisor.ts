@@ -1,6 +1,6 @@
-import { declaration } from './declarations.ts'
-import { preferenceRequest } from './memory.ts'
-import { planCreationPattern } from './planning-chat.ts'
+import { declaration } from '../declarations.ts'
+import { preferenceRequest } from '../memory.ts'
+import { planCreationPattern } from '../planning/planning-chat.ts'
 
 type Step = 'conversation' | 'planning-read' | 'planning-write'
 export type AgentTask = { id: number; text: string; specialist: Step; dependsOn?: number }
@@ -13,6 +13,21 @@ const protectedLanguage =
 
 export function canonicalClause(clause: string) {
   const input = clause.replace(/^(?:please |(?:could|can) you )+/iu, '').trim()
+  const draft = input
+    .replace(/[०-९]/gu, (d) => String(d.charCodeAt(0) - 2406))
+    .match(
+      /^(?:kal|कल) (?:se|से) (daily|weekly|दैनिक|साप्ताहिक) (breakfast|lunch|dinner|नाश्ता|लंच|डिनर) (?:plan|प्लान) ₹?(\d+) (?:ke andar banao|के अंदर बनाओ)$/iu,
+    )
+  if (draft) {
+    const duration = /daily|दैनिक/i.test(draft[1]) ? 'daily' : 'weekly'
+    const meal = draft[2]
+      .replace('नाश्ता', 'breakfast')
+      .replace('लंच', 'lunch')
+      .replace('डिनर', 'dinner')
+    return (
+      'Create a ' + duration + ' meal plan for ' + meal + ' starting tomorrow under ' + draft[3]
+    )
+  }
   const weekly =
     /^(?:is (?:hafte|saptah) (?:mein )?(?:maine )?kitna kharch (?:hua|kiya)|इस (?:हफ्ते|सप्ताह) (?:मैंने )?कितना खर्च (?:हुआ|किया))[?.!]?$/iu
   const monthly =

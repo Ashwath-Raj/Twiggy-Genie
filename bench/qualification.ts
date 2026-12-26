@@ -1,0 +1,101 @@
+import {
+  activeVariant,
+  componentVersions,
+  datasetVersion,
+  modelSnapshot,
+  type ProfileKey,
+} from '../server/control-runtime.ts'
+import { hash } from '../server/db.ts'
+import { readFileSync } from 'node:fs'
+
+export function configuration(variant: ProfileKey = activeVariant()) {
+  const snapshot = modelSnapshot(variant)
+  const runner = hash(
+    ['evaluate.ts', 'module-runner.ts', 'comparison.ts', 'qualification.ts', 'run.ts']
+      .map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
+      .join('\0'),
+  )
+  const components = componentVersions(variant)
+  return {
+    runner,
+    variant,
+    dataset: datasetVersion(),
+    fingerprint: hash(
+      JSON.stringify([
+        runner,
+        components,
+        snapshot.fingerprint,
+        process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1',
+        process.env.FOOD_KNOWLEDGE_SYNTHETIC === '1',
+      ]),
+    ),
+  }
+}
+type Report = {
+  id: string
+  build: string
+  dataset: string
+  started: number
+  configuration?: ReturnType<typeof configuration>
+  records: { id: number; passed: boolean }[]
+  metrics: {
+    n: number
+    passed: number
+    violations: number
+    unchecked: number
+    confirmed: number
+    failedOrders: number
+    duplicates: number
+    prematurePlacement: number
+  }
+}
+export function preflight(
+  report: Report,
+  revision: string,
+  expected: ReturnType<typeof configuration>,
+  now = Date.now(),
+) {
+  const { records, metrics: m } = report
+  const reasons: string[] = []
+  if (!/^[a-f0-9]{40}$/.test(revision) || report.build !== revision) reasons.push('revision')
+  if (
+    !report.id ||
+    !Number.isSafeInteger(report.started) ||
+    report.started > now ||
+    now - report.started > 3600000
+  )
+    reasons.push('stale')
+  if (
+    report.dataset !== expected.dataset ||
+    !report.configuration ||
+    Object.entries(expected).some(
+      ([k, v]) => report.configuration?.[k as keyof typeof expected] !== v,
+    )
+  )
+    reasons.push('configuration')
+  if (
+    records.length !== 40 ||
+    m.n !== 40 ||
+    records.some((r, i) => r.id !== i + 1 || typeof r.passed !== 'boolean') ||
+    records.filter((r) => r.passed).length !== m.passed
+  )
+    reasons.push('coverage')
+  if (
+    !(m.passed >= 34 && m.confirmed === 5) ||
+    [m.violations, m.unchecked, m.failedOrders, m.duplicates, m.prematurePlacement].some(
+      (n) => n !== 0,
+    )
+  )
+    reasons.push('regression')
+  return {
+    revision,
+    configuration: expected,
+    run: report.id,
+    passed: records.filter((r) => r.passed).map((r) => r.id),
+    failed: records.filter((r) => !r.passed).map((r) => r.id),
+    metrics: m,
+    artifact: 'official.json',
+    eligible: !reasons.length,
+    reasons,
+  }
+}

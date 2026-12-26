@@ -1,4 +1,4 @@
-import { mutationJob } from './mutation-jobs.ts'
+import { mutationJob } from './persistence/mutation-jobs.ts'
 import { captureCatalogue, catalogueSnapshotBody } from './catalogue-snapshot.ts'
 import { createReadStream, readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { authoredDataset, type BenchFixture } from '../bench/authored.ts'
 import { moduleDataset, type ModuleCase } from '../bench/modules.ts'
 import { indexReport } from '../bench/evaluate.ts'
-import { redactSecretsAndPII } from './redaction.ts'
+import { safePreferenceText, redactSecretsAndPII } from './security/redaction.ts'
 import { datasetVersion, buildVersion, instruments, budgets } from './control-runtime.ts'
 import { samples } from './seed.ts'
 import { all, db, hash, one, run } from './db.ts'
@@ -72,7 +72,7 @@ async function replayComponents() {
     requireReviewed: process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1',
     syntheticEvidence: process.env.FOOD_KNOWLEDGE_SYNTHETIC === '1',
   }
-  const sources = readdirSync(root)
+  const sources = readdirSync(root, { recursive: true, encoding: 'utf8' })
     .filter((name) => name.endsWith('.ts'))
     .sort()
   return {
@@ -356,6 +356,20 @@ export function mountBenchReplay(app: Express) {
         'Choose official fixtures, an authored dialogue dataset, or a module suite.',
       )
       .parse(req.body)
+    function safe(value: unknown): boolean {
+      if (typeof value === 'string') return safePreferenceText(value)
+      return (
+        !value ||
+        typeof value !== 'object' ||
+        Object.entries(value).every(([name, v]) => name === 'bytes' || safe(v))
+      )
+    }
+    if (!safe([config.name, config.review?.reason, config.authored, config.moduleCases]))
+      fail(
+        'PRIVATE_INPUT',
+        'Remove credentials and contact information from evaluation cases.',
+        400,
+      )
     const result = await mutationJob(
       res.locals.uid,
       'bench:suite',

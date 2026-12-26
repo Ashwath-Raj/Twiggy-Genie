@@ -1,9 +1,10 @@
+import { actionKey } from './runtime/limits.ts'
 import { readFileSync, readdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { all, db, one, run, tx, hash, onTxRollback } from './db.ts'
 import { fail } from './schema.ts'
 import { currentWorkflowId, recordTraceSpan } from './request-traces.ts'
-import { redactSecretsAndPII } from './redaction.ts'
+import { redactSecretsAndPII } from './security/redaction.ts'
 import type { Tool } from './mcp.ts'
 
 export const instruments = {
@@ -72,7 +73,7 @@ export function buildVersion() {
   if (process.env.BUILD_REVISION) return process.env.BUILD_REVISION
   if (!sourceFingerprint) {
     const root = new URL('./', import.meta.url)
-    const sources = readdirSync(root)
+    const sources = readdirSync(root, { recursive: true, encoding: 'utf8' })
       .filter((name) => name.endsWith('.ts'))
       .sort()
     sourceFingerprint =
@@ -100,7 +101,14 @@ export function modelSettings(key: ProfileKey) {
       ? process.env.GENIE_SECONDARY_OUTPUT_USD_PER_MILLION
       : process.env.GENIE_OUTPUT_USD_PER_MILLION) ?? NaN,
   )
-  const priced = [rateIn, rateOut].every((n) => Number.isFinite(n) && n >= 0)
+  const priced =
+    (secondary
+      ? [
+          process.env.GENIE_SECONDARY_INPUT_USD_PER_MILLION,
+          process.env.GENIE_SECONDARY_OUTPUT_USD_PER_MILLION,
+        ]
+      : [process.env.GENIE_INPUT_USD_PER_MILLION, process.env.GENIE_OUTPUT_USD_PER_MILLION]
+    ).every((s) => !!s?.trim()) && [rateIn, rateOut].every((n) => Number.isFinite(n) && n >= 0)
   const configuredBudget = process.env.GENIE_MAX_HINT_USD
   const budget = configuredBudget === undefined ? null : Number(configuredBudget)
   // Bound one schema-constrained call including prompt, user text, protocol/schema overhead and output.
@@ -132,6 +140,8 @@ export function modelSnapshot(key: ProfileKey) {
       local ? null : config.rateIn,
       local ? null : config.rateOut,
       config.reasoning,
+      local ? null : process.env.GENIE_HINT_MODE,
+      local ? null : process.env.GENIE_MAX_HINT_USD,
     ]),
   )
   return {
@@ -173,10 +183,15 @@ export function componentVersions(key: ProfileKey): ComponentVersions {
       local ? 'local' : settings.model,
       local ? '' : (settings.baseURL ?? 'primary'),
       local ? null : settings.reasoning,
+      local ? null : process.env.GENIE_HINT_MODE,
     ]),
   )
   const planning = hash(
-    read('planning.ts') + '\0' + read('plan-optimizer.ts') + '\0' + read('planning-mcp.ts'),
+    read('planning.ts') +
+      '\0' +
+      read('planning/plan-optimizer.ts') +
+      '\0' +
+      read('planning-mcp.ts'),
   )
   const mcpSchema = hash(
     ['schema.ts', 'mcp.ts', 'commerce-mcp.ts', 'planning-mcp.ts', 'mcp-output.ts']
@@ -317,9 +332,7 @@ export class Workflow {
       )
     }
     if (this.calls >= budgets.calls) fail('LIMIT', 'The tool budget for this turn was reached.')
-    const signature = hash(
-      tool + JSON.stringify(Object.entries(args).sort(([a], [b]) => a.localeCompare(b))),
-    )
+    const signature = hash(actionKey(tool, args))
     const n = (this.repeats.get(signature) ?? 0) + 1
     const write = ['place_order', 'cancel_order', 'add_to_cart'].includes(tool)
     if (n > budgets.repeats || (write && n > 1))

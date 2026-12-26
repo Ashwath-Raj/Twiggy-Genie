@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from './api'
 import type { Item } from '../server/catalogue.ts'
 import type { RecommendationRequest, RecommendationResult } from '../server/recommendations.ts'
-import type { FeedbackValue } from '../server/recommendation-feedback.ts'
+import type { FeedbackValue } from '../server/preferences/recommendation-feedback.ts'
 
 type Group = { id: string; restaurant: string }
 type Rating = { dish_id: string; dish?: string; value: FeedbackValue; at: number }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api } from './api'
-import type { OCRMenu } from '../server/menu-drafts.ts'
+import type { OCRMenu } from '../server/discovery/menu-drafts.ts'
 import type { dashboard } from '../server/operations.ts'
 
 type PriceRow = Pick<OCRMenu['entries'][number], 'name' | 'price' | 'currency'>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import type { dashboard } from '../server/operations.ts'
 import type { Dish } from '../server/schema.ts'
-import type { WeeklyHours } from '../server/weekly-hours.ts'
+import type { WeeklyHours } from '../server/orders/weekly-hours.ts'
 import { api } from './api'
 type Board = ReturnType<typeof dashboard>
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const

@@ -1,4 +1,4 @@
-import { mutate } from './mutation-receipts.ts'
+import { mutate } from './persistence/mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { evaluation, authenticate } from './auth.ts'
@@ -52,7 +52,10 @@ const registeredSuites = new Map<string, string[]>([
   ['constraints', ['budget', 'exclusion']],
 ])
 
-export function registerExperimentSuite(name: string, caseIds: string[]) {
+const suiteVersions = new Map<string, number>()
+export function registerExperimentSuite(name: string, caseIds: string[], version = 1) {
+  if (!Number.isSafeInteger(version) || version < 1)
+    fail('INVALID_SUITE', 'Positive suite version required.')
   if (!name.trim() || !caseIds.length || new Set(caseIds).size !== caseIds.length)
     fail('INVALID_SUITE', 'Suite name and case IDs required.')
   if (
@@ -62,6 +65,7 @@ export function registerExperimentSuite(name: string, caseIds: string[]) {
   )
     fail('INVALID_SUITE', 'Use a distinct suite name and known search fixtures.')
   registeredSuites.set(name.trim(), [...caseIds])
+  suiteVersions.set(name.trim(), version)
 }
 
 export function listExperimentSuites() {
@@ -71,7 +75,7 @@ function suiteManifest(): Suite[] {
   return [
     ...[...registeredSuites].map(([id, fixtures]): Suite => ({
       id,
-      version: 1,
+      version: suiteVersions.get(id) ?? 1,
       module: 'search',
       fixtures: [...fixtures],
     })),
@@ -187,7 +191,7 @@ async function measure(configuration: Arm, base: string, suites: Suite[]) {
         const start = performance.now()
         const literal = declaration(fixture.text).restrictions
         tighten(owner, literal)
-        const plan = await interpret(fixture.text, {}, configuration.variant)
+        const plan = await interpret(fixture.text, {}, configuration.variant, true)
         const f: Filters = { ...plan.f, limit: 8 }
         if (configuration.workflow === 'specialists') {
           // Independent literal constraint extractor tightens the discovery plan before retrieval.
@@ -239,6 +243,7 @@ async function measure(configuration: Arm, base: string, suites: Suite[]) {
               : ['interpret', 'catalogue'],
           model:
             plan.model === 'local' ? 'local' : plan.model === 'fallback' ? 'fallback' : 'hosted',
+          ...(plan.invocation ? { invocation: plan.invocation, modelMs: plan.modelMs } : {}),
           tokens: plan.tokens,
           cost: plan.cost,
           ms: Math.round(performance.now() - start),

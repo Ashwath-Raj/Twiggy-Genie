@@ -573,6 +573,7 @@ export function Bench({ operator = false }: { operator?: boolean }) {
       unit: string
       previous: number | null
       current: number | null
+      regression?: boolean | null
       change: number | null
     }[]
   }>()
@@ -750,6 +751,16 @@ export function Bench({ operator = false }: { operator?: boolean }) {
         {m.averageCalls} calls per case · {m.averageMs} ms average · {m.confirmed}/{m.attempted}{' '}
         confirmed · {m.duplicates} duplicates
       </p>
+      <p>
+        Cross-account transactions ·{' '}
+        {m.unauthorizedTransactions
+          ? m.unauthorizedTransactions.rejected +
+            ' rejected, ' +
+            m.unauthorizedTransactions.accepted +
+            ' accepted out of ' +
+            m.unauthorizedTransactions.attempted
+          : 'Not measured'}
+      </p>
       {m.p95Ms !== undefined && (
         <p>
           {m.medianMs} ms median · {m.p95Ms} ms p95 · {m.prematurePlacement} premature placements
@@ -793,7 +804,10 @@ export function Bench({ operator = false }: { operator?: boolean }) {
             <tbody>
               {summary.deltas.map((d) => (
                 <tr key={d.label}>
-                  <th scope="row">{d.label}</th>
+                  <th scope="row">
+                    {d.label}
+                    {d.regression ? ' · Regression' : ''}
+                  </th>
                   <td>{d.previous === null ? 'Unmeasured' : d.previous + ' ' + d.unit}</td>
                   <td>{d.current === null ? 'Unmeasured' : d.current + ' ' + d.unit}</td>
                 </tr>

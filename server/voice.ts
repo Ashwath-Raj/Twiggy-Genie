@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import { knownFamilies } from './retrieval-hybrid.ts'
-import { matchMenu } from './discovery-ocr.ts'
+import { matchMenu } from './discovery/discovery-ocr.ts'
 import { translate } from './retrieval-ontology.ts'
 import {
   voiceLanguages,
@@ -15,7 +15,7 @@ import {
   containsSpeech,
   type SpeechAdapter,
   type Transcript,
-} from './voice-sessions.ts'
+} from './providers/voice-sessions.ts'
 import { fail } from './schema.ts'
 
 const language = z.enum(voiceLanguages)

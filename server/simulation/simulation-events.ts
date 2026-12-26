@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { db, one, run } from './db.ts'
-import { invalidateRestaurant } from './commerce-invalidation.ts'
+import { db, one, run } from '../db.ts'
+import { invalidateRestaurant } from '../commerce-invalidation.ts'
 
 export const delayInput = z.strictObject({
   preparation: z.int().min(0).max(180),

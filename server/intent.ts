@@ -7,8 +7,10 @@ import {
 } from './control-runtime.ts'
 import { dishTerm } from './retrieval.ts'
 import { declaration } from './declarations.ts'
-import { sanitizeModelHint, detectPromptInjection } from './trust-boundary.ts'
-import { z } from 'zod'
+import { sanitizeModelHint, detectPromptInjection } from './security/trust-boundary.ts'
+import { modelHint } from './providers/search.ts'
+import { randomUUID } from 'node:crypto'
+import { hash } from './db.ts'
 import { all } from './db.ts'
 import { city, type Restaurant, type Filters } from './schema.ts'
 export type Intent =
@@ -44,48 +46,6 @@ export const normalize = (v: string) =>
     .toLowerCase()
     .replace(/[?!.,]+$/, '')
     .trim()
-const hints = z.object({
-  food: z.string().nullable(),
-  cuisine: z.string().nullable(),
-  max_price: z.number().nullable(),
-  max_eta: z.number().nullable(),
-  spice: z.enum(['hot', 'mild', 'any']),
-})
-async function modelHint(text: string, variant: ProfileKey) {
-  const { default: OpenAI } = await import('openai')
-  const { zodTextFormat } = await import('openai/helpers/zod')
-  const settings = modelSettings(variant)
-  const client = new OpenAI({
-    apiKey: settings.apiKey,
-    baseURL: settings.baseURL,
-    maxRetries: 0,
-    timeout: 4500,
-  })
-  const res = await client.responses.parse({
-    model: settings.model!,
-    store: false,
-    reasoning: settings.reasoning,
-    max_output_tokens: budgets.modelOutputTokens,
-    input: [
-      {
-        role: 'system',
-        content: instruments[variant].prompt,
-      },
-      { role: 'user', content: text },
-    ],
-    text: { format: zodTextFormat(hints, 'food_search') },
-  })
-  if (res.status !== 'completed' || !res.output_parsed) throw Error('Incomplete search response')
-  return {
-    hint: res.output_parsed,
-    tokens: res.usage?.total_tokens ?? null,
-    cost:
-      settings.priced && res.usage
-        ? (res.usage.input_tokens * settings.rateIn + res.usage.output_tokens * settings.rateOut) /
-          1e6
-        : null,
-  }
-}
 export type ConstraintPrecedence =
   'explicit_current' | 'confirmed_profile' | 'consented_memory' | 'inferred_hint'
 
@@ -123,6 +83,7 @@ export async function interpret(
   text: string,
   prior: Filters,
   variant: ProfileKey = activeVariant(),
+  evaluationSearch = false,
 ) {
   const injection = detectPromptInjection('user', text)
   const declared = declaration(text)
@@ -280,6 +241,7 @@ export async function interpret(
       f.query = query
   } else if (/sweet|meetha|mithai/.test(t)) f.cuisine = 'Desserts'
   if (/\blight\b/.test(t)) f.sort = 'prep'
+  let invocation
   let cost: number | null = 0
   let modelMs = 0
   let tokens: number | null = 0,
@@ -287,16 +249,29 @@ export async function interpret(
   if (
     instruments[variant].provider !== 'local' &&
     modelSettings(variant).available &&
-    ['discover', 'compare', 'select'].includes(intent) &&
-    !query &&
-    !cuisine &&
-    !named &&
-    ordinal < 0
+    (evaluationSearch ||
+      (['discover', 'compare', 'select'].includes(intent) &&
+        !query &&
+        !cuisine &&
+        !named &&
+        ordinal < 0))
   ) {
     const hintStart = performance.now()
+    const settings = modelSettings(variant)
+    invocation = {
+      invocationId: randomUUID(),
+      provider: instruments[variant].provider,
+      model: settings.model,
+      promptVersion: hash(instruments[variant].prompt),
+      retries: 0,
+      validated: false,
+      fallback: true,
+    }
     try {
       const result = await modelHint(text, variant)
       const h = sanitizeModelHint(result.hint)
+      invocation.validated = true
+      invocation.fallback = false
       tokens = result.tokens
       cost = result.cost
       model = modelSettings(variant).model!
@@ -388,6 +363,7 @@ export async function interpret(
     model,
     cost,
     modelMs,
+    invocation,
     tokens,
     specific,
     constraints,

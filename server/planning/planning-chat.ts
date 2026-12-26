@@ -1,6 +1,6 @@
-import { all } from './db.ts'
-import { generatePlan, spending } from './planning.ts'
-import { sharedGroups } from './groups.ts'
+import { all } from '../db.ts'
+import { generatePlan, spending } from '../planning.ts'
+import { sharedGroups } from '../groups.ts'
 
 export type PlanningTab = 'Meal plans' | 'Scheduled drafts' | 'Shared groups' | 'Spending'
 export const planCreationPattern =

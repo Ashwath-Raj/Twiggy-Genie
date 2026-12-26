@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { errorResult, fail } from './schema.ts'
+import { errorResult, fail } from '../schema.ts'
 
 export const voiceByteLimit = 960_000
 export const voiceChunkLimit = 64_000

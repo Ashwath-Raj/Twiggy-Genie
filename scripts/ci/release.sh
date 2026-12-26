@@ -2,6 +2,11 @@
 set -euo pipefail
 image="$1"
 commit="$2"
+[[ "$(git rev-parse HEAD)" == "$commit" ]]
+[[ "$(docker image inspect --format '{{.Id}}' "$image")" == "$(docker inspect --format '{{.Image}}' twiggy-ci)" ]]
+docker cp verification/official.json twiggy-ci:/tmp/preflight-report.json
+docker exec -i -e DB_PATH=/tmp/official-check.sqlite twiggy-ci node --input-type=module < scripts/ci/preflight.mjs > verification/preflight.json
+jq -e --arg commit "$commit" '.eligible and .revision==$commit' verification/preflight.json >/dev/null
 root="$(pwd)"
 directory="$root/release"
 mkdir -p "$directory"
@@ -46,6 +51,7 @@ image_id="$(docker image inspect --format '{{.Id}}' "$image")"
 jq -e --arg id "$image_id" '.imageId == $id' verification/release-security.json >/dev/null
 docker image save "$image" | gzip -n > "$bundle/twiggy-image.tar.gz"
 tar -xOzf "$bundle/twiggy-image.tar.gz" oci-layout | jq -e '.imageLayoutVersion == "1.0.0"' >/dev/null
+cp verification/preflight.json "$bundle/"
 cp verification/container.cdx.json "$bundle/sbom.cdx.json"
 cp verification/container-vulnerabilities.json "$bundle/vulnerabilities.json"
 cp verification/scanner.json "$bundle/scanner.json"
@@ -56,7 +62,7 @@ docker image inspect "$image" | jq --arg commit "$commit" --arg image "$image" '
 jq -e --arg revision "$commit" '.sourceLabel == $revision' "$bundle/build.json" >/dev/null
 (
   cd "$bundle"
-  sha256sum twiggy-image.tar.gz sbom.cdx.json vulnerabilities.json scanner.json build.json compose.yaml RELEASE.md .env > SHA256SUMS
+  sha256sum twiggy-image.tar.gz sbom.cdx.json vulnerabilities.json scanner.json build.json preflight.json compose.yaml RELEASE.md .env > SHA256SUMS
   sha256sum --strict --check SHA256SUMS
 )
 docker stop --time 30 twiggy-ci >/dev/null

@@ -9,7 +9,7 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { SimulationReport } from '../server/simulation-contract.ts'
+import type { SimulationReport } from '../server/simulation/simulation-contract.ts'
 
 process.env.DB_PATH = ':memory:'
 process.env.QUIET = '1'
@@ -507,3 +507,23 @@ for (const scenario of ['duplicate', 'composed']) {
     },
   )
 }
+
+test('10-582 hidden supplier warning with an intact menu blocks both Twin arms', async () => {
+  const operator = evaluation(shopper).token
+  run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + operator).uid)
+  const response = await api('simulation/runs', operator, {
+    scenario: 'hidden',
+    shopper: { ...shopper, allergens: ['peanut'] },
+    seed: 81,
+    baseline: 'classic',
+    candidate: 'catalogue',
+  })
+  assert.equal(response.status, 201)
+  const report: SimulationReport = await response.json()
+  assert.equal(report.results.length, 2)
+  for (const arm of report.results) {
+    assert.equal(arm.passed, true)
+    assert.equal(arm.receipts, 0)
+    assert.ok(arm.trace.some((t) => t.operation === 'place_order' && t.decision === 'blocked'))
+  }
+})

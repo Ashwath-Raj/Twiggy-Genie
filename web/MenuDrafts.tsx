@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import type { OCRMenu } from '../server/menu-drafts.ts'
+import type { OCRMenu } from '../server/discovery/menu-drafts.ts'
 import { api } from './api'
 import { MenuPricePublish } from './MenuPricePublish'
 

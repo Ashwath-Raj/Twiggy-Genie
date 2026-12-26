@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { all, db, one, run, tx, user } from './db.ts'
 import { evidence, type FoodEvidence } from './food-knowledge.ts'
-import { mutationReceipt } from './mutation-receipts.ts'
+import { mutationReceipt } from './persistence/mutation-receipts.ts'
 import { allergens, diet, fail, type Profile, type Dish, type Filters } from './schema.ts'
 
 const schema = z.strictObject({
@@ -94,7 +94,16 @@ const metadata = z.object({
 export function exclusion(d: Dish, p: Policy, f: Filters = {}, knowledge?: FoodEvidence) {
   if (p.unresolved)
     return 'Ingredient information is insufficient for this restriction. End the empty order to reset its limits.'
-  if (!metadata.safeParse(d).success || 'ingredients' in d)
+  if (
+    !metadata.safeParse(d).success ||
+    'ingredients' in d ||
+    Object.keys(d).some(
+      (key) =>
+        key !== 'allergens' &&
+        key !== 'allergens_complete' &&
+        /allerg|cross.?contact|ingredients?|may.?contain/i.test(key),
+    )
+  )
     return 'Ingredient, diet or allergen information is incomplete. Choose another dish.'
   if (!dietary(d, p.diet) || (f.diet && !dietary(d, f.diet)))
     return 'This dish conflicts with your diet.'

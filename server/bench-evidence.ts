@@ -1,5 +1,5 @@
 import { flowSteps, policyEventsForWorkflows } from './control-runtime.ts'
-import { redactSecretsAndPII } from './redaction.ts'
+import { redactSecretsAndPII } from './security/redaction.ts'
 import type { interpret } from './intent.ts'
 import type { Policy, Restrictions } from './policy.ts'
 

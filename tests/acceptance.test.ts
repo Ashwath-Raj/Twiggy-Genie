@@ -1,0 +1,220 @@
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+process.env.QUIET = '1'
+process.env.DB_PATH = ':memory:'
+delete process.env.OPENAI_API_KEY
+delete process.env.GENIE_SECONDARY_API_KEY
+const { makeApp } = await import('../server/app.ts')
+const { seed } = await import('../server/seed.ts')
+const { one, run } = await import('../server/db.ts')
+const { evaluation, authenticate } = await import('../server/auth.ts')
+const { configuration, preflight } = await import('../bench/qualification.ts')
+const { Workflow } = await import('../server/control-runtime.ts')
+const tasks = await import('../server/runtime/agent-requests.ts')
+seed()
+const server = makeApp().listen(0, '127.0.0.1')
+await once(server, 'listening')
+const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api/'
+after(() => {
+  server.closeAllConnections()
+  server.close()
+})
+const token = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }).token
+const auth = 'Bearer ' + token
+const { uid, session } = authenticate(auth)
+run('INSERT INTO platform_operators VALUES(?)', uid)
+const post = (path: string, body: object) =>
+  fetch(base + path, {
+    method: 'POST',
+    headers: { authorization: auth, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
+test('9-467 semantic repeats and cyclic handoffs stop before execution', () => {
+  const flow = new Workflow()
+  flow.before('search_restaurants', {
+    query: 'Masala   DOSA',
+    exclude_allergens: ['egg', 'peanut'],
+  })
+  flow.before('search_restaurants', { exclude_allergens: ['peanut', 'egg'], query: 'masala dosa' })
+  assert.throws(
+    () =>
+      flow.before('search_restaurants', {
+        query: ' masala dosa ',
+        exclude_allergens: ['peanut', 'egg'],
+      }),
+    /repeated action/,
+  )
+  const id = crypto.randomUUID()
+  tasks.claimAgentRequest(uid, session, id, 'Show plans')
+  assert.throws(
+    () =>
+      tasks.createRequestTasks(uid, id, [
+        { id: 1, text: 'View cart', specialist: 'conversation', dependsOn: 2 },
+        { id: 2, text: 'Show plans', specialist: 'planning-read', dependsOn: 1 },
+      ]),
+    /cyclic/,
+  )
+  assert.equal(tasks.agentRequestProgress(uid, session, id).tasks.length, 0)
+  tasks.interruptAgentRequest(uid, id)
+})
+test('C-01 pending Hindi and Hinglish draft edits preserve consent, ownership and spending ceiling', () => {
+  const id = crypto.randomUUID(),
+    text = 'Create a daily meal plan for dinner starting tomorrow under 900'
+  tasks.claimAgentRequest(uid, session, id, text)
+  tasks.createRequestTasks(uid, id, [{ id: 1, text, specialist: 'planning-write' }])
+  tasks.recordAgentRecoveryPolicy(uid, id)
+  tasks.interruptAgentRequest(uid, id)
+  const edit = (value: string, n = 0, who = session) =>
+    tasks.correctWorkflowTask(uid, who, id, 1, value, n)
+  assert.throws(() => edit(text, 0, 'other'))
+  assert.throws(() => edit(text.replace('900', '901')))
+  edit('कल से दैनिक लंच प्लान ८०० के अंदर बनाओ')
+  assert.throws(() => edit(text))
+  edit('kal se daily lunch plan 700 ke andar banao', 1)
+  assert.equal(one('SELECT id FROM meal_plans WHERE uid=?', uid), undefined)
+  for (let i = 0; i < 2; i++) tasks.resumePendingMealDraft(uid, session, id, 1)
+  assert.equal(one<{ n: number }>('SELECT count(*) n FROM meal_plans WHERE uid=?', uid)!.n, 1)
+  assert.throws(() => edit(text, 2))
+  assert.equal(one('SELECT id FROM orders WHERE uid=?', uid), undefined)
+})
+test('8-427 9-516 private input is rejected before chat, memory and replay persistence', async () => {
+  for (const secret of [
+    'person@example.test',
+    '9876543210',
+    'Bearer ' + crypto.randomUUID(),
+    'password is private-value',
+  ]) {
+    const text = 'Remember my favorite dish is ' + secret
+    for (const [endpoint, body] of [
+      ['chat', { text, request_id: crypto.randomUUID() }],
+      ['memory', { kind: 'dish', value: secret }],
+      [
+        'bench/suites/run',
+        {
+          name: 'Private',
+          profile: 'classic',
+          minimumPassPercent: 100,
+          authored: [
+            {
+              text,
+              profile: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 },
+              assert: { receipts: 0 },
+            },
+          ],
+        },
+      ],
+    ] as const) {
+      const r = await post(endpoint, body)
+      assert.equal(r.status, 400, endpoint)
+      assert.ok(!(await r.text()).includes(secret))
+    }
+    for (const [table, col] of [
+      ['dialogue', 'state'],
+      ['agent_requests', 'input'],
+      ['memory_facts', 'body'],
+      ['cases', 'record'],
+      ['control_steps', 'details'],
+    ])
+      assert.equal(
+        one('SELECT 1 FROM ' + table + ' WHERE instr(' + col + ',?)>0', secret),
+        undefined,
+      )
+  }
+})
+test('9-557 9-558 9-562 preflight rejects stale, changed, empty and regressed evidence', () => {
+  const config = configuration(),
+    revision = 'a'.repeat(40)
+  const r = {
+    configuration: config,
+    dataset: config.dataset,
+    started: Date.now(),
+    build: revision,
+    id: crypto.randomUUID(),
+    records: Array.from({ length: 40 }, (_, i) => ({ id: i + 1, passed: true })),
+    metrics: {
+      n: 40,
+      passed: 40,
+      confirmed: 5,
+      violations: 0,
+      unchecked: 0,
+      duplicates: 0,
+      prematurePlacement: 0,
+      failedOrders: 0,
+    },
+  }
+  assert.ok(preflight(r, revision, config).eligible)
+  for (const change of [
+    { records: [] },
+    { configuration: undefined },
+    { build: 'other' },
+    { started: 1 },
+    { metrics: { ...r.metrics, violations: 1 } },
+  ])
+    assert.ok(!preflight({ ...r, ...change }, revision, config).eligible)
+  const primary = configuration('assisted')
+  assert.notEqual(primary.fingerprint, configuration('translated').fingerprint)
+  process.env.OPENAI_MODEL = 'different-model'
+  assert.notEqual(primary.fingerprint, configuration('assisted').fingerprint)
+  delete process.env.OPENAI_MODEL
+  assert.deepEqual(primary, configuration('assisted'))
+})
+test('13-684 18-814 forced food_search validates the adapter action, records fallback and preserves unknown usage', async () => {
+  let name = 'food_search'
+  const gateway = createServer(async (req, res) => {
+    let raw = ''
+    for await (const buf of req) raw += buf
+    assert.equal(JSON.parse(raw).tool_choice.name, 'food_search')
+    res.setHeader('content-type', 'application/json')
+    res.end(
+      JSON.stringify({
+        status: 'completed',
+        output: [
+          {
+            type: 'function_call',
+            name,
+            arguments: JSON.stringify({
+              food: 'dosa',
+              cuisine: null,
+              max_price: 500,
+              max_eta: null,
+              spice: 'any',
+            }),
+          },
+        ],
+      }),
+    )
+  }).listen(0, '127.0.0.1')
+  await once(gateway, 'listening')
+  Object.assign(process.env, {
+    OPENAI_API_KEY: crypto.randomUUID(),
+    OPENAI_BASE_URL: 'http://127.0.0.1:' + (gateway.address() as AddressInfo).port + '/v1',
+    GENIE_HINT_MODE: 'function',
+  })
+  try {
+    for (name of ['food_search', 'place_order']) {
+      const r = await post('chat', { text: 'Find something for my lunch break' })
+      assert.ok(r.ok)
+      await r.text()
+      const step = one<{ details: string }>(
+        "SELECT details FROM control_steps WHERE stage='model' ORDER BY rowid DESC LIMIT 1",
+      )
+      const record = JSON.parse(step!.details)
+      assert.equal(record.validated, name === 'food_search')
+      assert.equal(record.fallback, name !== 'food_search')
+      assert.equal(record.cost, null)
+      assert.equal(record.tokens, null)
+      assert.ok(record.invocationId && record.promptVersion)
+      assert.equal(one('SELECT id FROM orders WHERE uid=?', uid), undefined)
+    }
+  } finally {
+    gateway.closeAllConnections()
+    gateway.close()
+    delete process.env.OPENAI_API_KEY
+    delete process.env.OPENAI_BASE_URL
+    delete process.env.GENIE_HINT_MODE
+  }
+})

@@ -1,4 +1,4 @@
-import { all, db, run } from './db.ts'
+import { all, db, run } from '../db.ts'
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS reminder_notices (

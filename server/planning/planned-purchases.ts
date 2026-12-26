@@ -1,4 +1,4 @@
-import { all, db, one, run } from './db.ts'
+import { all, db, one, run } from '../db.ts'
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS planned_cart_quotes(

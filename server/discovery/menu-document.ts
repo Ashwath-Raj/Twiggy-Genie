@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { fail, Fault } from './schema.ts'
+import { fail, Fault } from '../schema.ts'
 
 const execute = promisify(execFile)
 const maxPages = 5

@@ -3,7 +3,7 @@ import sharp from 'sharp'
 import { resolve } from 'node:path'
 import { createWorker, OEM, PSM, type Line } from 'tesseract.js'
 import { z } from 'zod'
-import { normalizeTerms, translate } from './retrieval-ontology.ts'
+import { normalizeTerms, translate } from '../retrieval-ontology.ts'
 
 export const menuLanguage = z.enum(['auto', 'eng', 'hin', 'tam', 'kan', 'tel', 'mar', 'ben'])
 export type MenuLanguage = z.infer<typeof menuLanguage>

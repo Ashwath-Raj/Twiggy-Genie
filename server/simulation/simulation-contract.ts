@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { evalProfile, did, rid } from './schema.ts'
+import { evalProfile, did, rid } from '../schema.ts'
 import { delayInput } from './simulation-events.ts'
 
 import { timelineKinds, type TimelineEvent, type TimelineKind } from './simulation-timeline.ts'

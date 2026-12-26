@@ -1,5 +1,5 @@
-import { all, db, one } from './db.ts'
-import { fail } from './schema.ts'
+import { all, db, one } from '../db.ts'
+import { fail } from '../schema.ts'
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS order_audit (

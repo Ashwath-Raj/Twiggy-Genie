@@ -11,8 +11,8 @@ process.env.DB_PATH = ':memory:'
 process.env.QUIET = '1'
 const { makeApp } = await import('../server/app.ts')
 const { evaluation, authenticate } = await import('../server/auth.ts')
-const { deliverDueReminders } = await import('../server/reminder-inbox.ts')
-const { parseMenu } = await import('../server/menu-drafts.ts')
+const { deliverDueReminders } = await import('../server/planning/reminder-inbox.ts')
+const { parseMenu } = await import('../server/discovery/menu-drafts.ts')
 const { seed } = await import('../server/seed.ts')
 const { one, run } = await import('../server/db.ts')
 seed()
@@ -117,7 +117,7 @@ test('a durable inbox retains its delivered occurrence across a process restart'
     })
   const start = `
     import './server/planning.ts'
-    import {deliverDueReminders,reminderInbox} from './server/reminder-inbox.ts'
+    import {deliverDueReminders,reminderInbox} from './server/planning/reminder-inbox.ts'
     import {db,run} from './server/db.ts'
   `
   try {
@@ -249,7 +249,7 @@ test('OCR menu rows preserve printed currency and original text; private correct
 })
 
 test('weekly service windows handle overnight spill, exceptions, DST and checkout invalidation', async () => {
-  const { isScheduledOpen, weeklyHours } = await import('../server/weekly-hours.ts')
+  const { isScheduledOpen, weeklyHours } = await import('../server/orders/weekly-hours.ts')
   const ordinary = weeklyHours.parse({
     timezone: 'Asia/Kolkata',
     week: { Mon: ['12:00-13:00', '22:00-02:00'] },

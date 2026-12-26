@@ -1,6 +1,7 @@
-import { mutate } from './mutation-receipts.ts'
-import { eraseEpisodes } from './episodes.ts'
-import { clearRecommendationFeedback } from './recommendation-feedback.ts'
+import { safePreferenceText } from './security/redaction.ts'
+import { mutate } from './persistence/mutation-receipts.ts'
+import { eraseEpisodes } from './preferences/episodes.ts'
+import { clearRecommendationFeedback } from './preferences/recommendation-feedback.ts'
 import { z } from 'zod'
 import { all, one, run, db, hash, tx, user } from './db.ts'
 import type { Item } from './catalogue.ts'
@@ -203,7 +204,12 @@ function snapshot(uid: number) {
 export function memory(uid: number) {
   return db.isTransaction ? snapshot(uid) : tx(() => snapshot(uid))
 }
-const memoryValue = z.string().trim().min(1).max(80)
+const memoryValue = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .refine(safePreferenceText, 'Remove contact details and credentials from this request.')
 function parsePriceRange(value?: string) {
   const match = value?.match(/^(\d{1,7}) *[-–] *(\d{1,7})$/)
   if (!match) return null

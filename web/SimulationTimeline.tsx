@@ -3,7 +3,7 @@ import {
   timelineKinds,
   type TimelineEvent,
   type TimelineKind,
-} from '../server/simulation-timeline.ts'
+} from '../server/simulation/simulation-timeline.ts'
 
 const acceptsAmount = (kind: TimelineKind) =>
   !['kitchen', 'outage', 'timeout', 'intermittent'].includes(kind)

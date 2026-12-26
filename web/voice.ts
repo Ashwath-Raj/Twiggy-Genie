@@ -1,5 +1,5 @@
 import { apiRaw, request } from './api'
-import type { voiceSessions, VoiceLanguage } from '../server/voice-sessions.ts'
+import type { voiceSessions, VoiceLanguage } from '../server/providers/voice-sessions.ts'
 export type Language = VoiceLanguage
 type CaptureState = ReturnType<ReturnType<typeof voiceSessions>['status']>
 export async function transcribeAudio(audio: Blob, lang: Language, signal: AbortSignal) {

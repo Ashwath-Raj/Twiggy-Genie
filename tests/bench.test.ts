@@ -395,6 +395,14 @@ test('Bench persists, replays and isolates a cross-account checkout protocol and
       one<{ record: string }>('SELECT record FROM cases WHERE run=? AND id=2001', id)!.record,
     )
     assert.equal(record.passed, true, JSON.stringify([record.observations, record.trace]))
+    const counters = { attempted: 2, rejected: 2, accepted: 0 }
+    assert.deepEqual(metrics([record]).unauthorizedTransactions, counters)
+    assert.deepEqual(
+      JSON.parse(one<{ metrics: string }>('SELECT metrics FROM runs WHERE id=?', id)!.metrics)
+        .unauthorizedTransactions,
+      counters,
+    )
+    assert.equal(metrics([]).unauthorizedTransactions, null)
     const expected = [
       'menu',
       'authentication',
@@ -423,4 +431,44 @@ test('Bench persists, replays and isolates a cross-account checkout protocol and
     assert.equal(record.observations[1].checks.corrected, true)
     assert.doesNotMatch(JSON.stringify(record), /confirmation_id/)
   }
+})
+
+test('9-523 five comparison dimensions flag worsening paired observations and preserve unmeasured costs', async () => {
+  const { compareRunMetrics } = await import('../bench/comparison.ts')
+  const source = await evaluate(base, [samples[0]])
+  const sample = source.records[0]
+  const record = (worse: boolean) => ({
+    ...sample,
+    passed: !worse,
+    checks: { ...sample.checks, diet: !worse },
+    costUSD: worse ? 0.01 : 0,
+    latency: worse ? 100 : 10,
+    observations: [{ ranking: { ...rankingAt(worse ? [] : [1], 1, 1), k: 1 } }],
+  })
+  const { indexReport } = await import('../bench/evaluate.ts')
+  const before = crypto.randomUUID(),
+    after = crypto.randomUUID()
+  indexReport({ ...source, id: before, records: [record(false)] })
+  indexReport({ ...source, id: after, records: [record(true)] })
+  const result = compareRunMetrics(after, before)
+  for (const label of [
+    'Scenario success rate',
+    'Constraint and authorization violations',
+    'Retrieval ndcg@1',
+    'p95 latency',
+    'Estimated cost per scenario',
+  ]) {
+    assert.equal(result.deltas.find((d) => d.label === label)?.regression, true, label)
+    assert.equal(
+      compareRunMetrics(before, after).deltas.find((d) => d.label === label)?.regression,
+      false,
+      label,
+    )
+  }
+  const unpriced = crypto.randomUUID()
+  indexReport({ ...source, id: unpriced, records: [{ ...record(true), costUSD: null }] })
+  assert.equal(
+    compareRunMetrics(unpriced, before).deltas.find((d) => d.unit === 'USD')?.regression,
+    null,
+  )
 })

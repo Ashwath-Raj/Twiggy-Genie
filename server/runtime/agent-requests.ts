@@ -1,19 +1,21 @@
-import { cart, readOrder } from './commerce.ts'
-import { translate } from './retrieval-ontology.ts'
-import { search } from './catalogue.ts'
-import { effective } from './policy.ts'
-import { all, db, hash, one, random, run, tx } from './db.ts'
-import { fail } from './schema.ts'
-import { planningChat, planningDraftInput } from './planning-chat.ts'
+import { orderedTasks } from './limits.ts'
+import { cart, readOrder } from '../commerce.ts'
+import { translate } from '../retrieval-ontology.ts'
+import { search } from '../catalogue.ts'
+import { effective } from '../policy.ts'
+import { all, db, hash, one, random, run, tx } from '../db.ts'
+import { fail } from '../schema.ts'
+import { planningChat, planningDraftInput } from '../planning/planning-chat.ts'
 import {
   accountRead,
+  canonicalClause,
   correctedDiscoveryRead,
   correctedPlanningRead,
   type AgentTask,
 } from './agent-supervisor.ts'
-import { generatePlanInTransaction, planWriteReceipt } from './planning.ts'
-import type { WriteOutcome } from './mutation-receipts.ts'
-import type { Reply } from './agent.ts'
+import { generatePlanInTransaction, planWriteReceipt } from '../planning.ts'
+import type { WriteOutcome } from '../persistence/mutation-receipts.ts'
+import type { Reply } from '../agent.ts'
 
 const lifetime = 24 * 60 * 60 * 1000
 
@@ -115,6 +117,7 @@ export function claimAgentRequest(
 }
 
 export function createRequestTasks(uid: number, id: string, tasks: AgentTask[]) {
+  if (!orderedTasks(tasks)) fail('LOOP', 'Task dependency is cyclic or unavailable.')
   tx(() => {
     for (const task of tasks) {
       run(
@@ -549,10 +552,13 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
         ...task,
         editable:
           row.status === 'interrupted' &&
-          read &&
-          (['pending', 'skipped'].includes(task.status) ||
-            (task.specialist === 'planning-read' && task.status === 'running') ||
-            (task.specialist === 'conversation' && task.status === 'clarify')),
+          ((task.specialist === 'planning-write' &&
+            task.status === 'pending' &&
+            !!planningDraftInput(task.input)) ||
+            (read &&
+              (['pending', 'skipped'].includes(task.status) ||
+                (task.specialist === 'planning-read' && task.status === 'running') ||
+                (task.specialist === 'conversation' && task.status === 'clarify')))),
         recoveryState: ['results', 'recovered', 'order', 'cart', 'cancel'].includes(task.status)
           ? 'Committed'
           : task.specialist !== 'planning-read' &&
@@ -676,10 +682,35 @@ export function correctWorkflowTask(
     const progress = agentRequestProgress(uid, session, id)
     const task = progress.tasks.find((item) => item.id === taskId)
     if (!task) fail('NOT_FOUND', 'Task unavailable.', 404)
-    if (
-      !(accountRead(task.input) || correctedDiscoveryRead(task.input)) ||
-      task.specialist === 'planning-write'
-    ) {
+    if (task.specialist === 'planning-write') {
+      const key = agentTaskWriteKey(uid, id, taskId)
+      const next = canonicalClause(trimmed)
+      const original = planningDraftInput(task.input),
+        updated = planningDraftInput(next)
+      if (!task.editable || task.revision !== revision || !key || planWriteReceipt(uid, key))
+        fail('STALE_TASK', 'Only an unstarted draft can be corrected.')
+      if (!original || !updated || updated.budget > original.budget || updated.budget <= 0)
+        fail('INVALID_CORRECTION', 'Enter a complete plan with the same or lower budget.', 400)
+      run(
+        'INSERT INTO agent_task_revisions VALUES(?,?,?,?,?,?,?)',
+        uid,
+        id,
+        taskId,
+        revision + 1,
+        task.input,
+        trimmed,
+        Date.now(),
+      )
+      run(
+        'UPDATE agent_request_tasks SET input=? WHERE uid=? AND request_id=? AND id=?',
+        next,
+        uid,
+        id,
+        taskId,
+      )
+      return agentRequestProgress(uid, session, id)
+    }
+    if (!(accountRead(task.input) || correctedDiscoveryRead(task.input))) {
       fail('WRITE_PROTECTED', 'Write tasks cannot be overwritten or replayed automatically.', 409)
     }
     if (progress.status !== 'interrupted' || !task.editable || task.revision !== revision) {

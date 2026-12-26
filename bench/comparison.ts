@@ -58,5 +58,12 @@ export function compareRunMetrics(runId: string, baselineId: string) {
       })
     }
   }
-  return { paired: rows.length, reason: '', deltas }
+  return {
+    paired: rows.length,
+    reason: '',
+    deltas: deltas.map((d) => ({
+      ...d,
+      regression: d.change === null ? null : d.unit === '%' ? d.change < 0 : d.change > 0,
+    })),
+  }
 }

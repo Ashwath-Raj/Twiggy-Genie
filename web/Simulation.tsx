@@ -6,8 +6,8 @@ import type {
   SimulationConfig,
   SimulationJobStatus,
   SimulationReport,
-} from '../server/simulation-contract.ts'
-import { simulationCases } from '../server/simulation-cases.ts'
+} from '../server/simulation/simulation-contract.ts'
+import { simulationCases } from '../server/simulation/simulation-cases.ts'
 
 const defaultInput: SimulationConfig = {
   scenario: 'delivery',

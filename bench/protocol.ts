@@ -25,6 +25,7 @@ export async function protocolProbe(
         const body = response.structuredContent as Record<string, unknown> | undefined
         const code = (body?.error as { code?: string } | undefined)?.code
         trace.push({
+          actor: foreign ? 'peer' : 'owner',
           tool,
           ms: Math.round(performance.now() - start),
           ok: !response.isError,

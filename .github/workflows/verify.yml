@@ -175,7 +175,7 @@ jobs:
           operator="$(docker exec -i twiggy-ci node --input-type=module <<'JS'
           import { evaluation, authenticate } from './server/auth.ts'
           import { run } from './server/db.ts'
-          import { claimAgentRequest, createRequestTasks, recordAgentRecoveryPolicy, interruptAgentRequest } from './server/agent-requests.ts'
+          import { claimAgentRequest, createRequestTasks, recordAgentRecoveryPolicy, interruptAgentRequest } from './server/runtime/agent-requests.ts'
           const { token } = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 })
           const { uid, session } = authenticate('Bearer ' + token)
           run('INSERT INTO platform_operators VALUES(?)', uid)

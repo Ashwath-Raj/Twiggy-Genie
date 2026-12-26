@@ -7,7 +7,7 @@ import { makeApp } from '../server/app.ts'
 import { authenticate, evaluation } from '../server/auth.ts'
 import { run } from '../server/db.ts'
 import { seed } from '../server/seed.ts'
-import { findCanaries } from '../server/redaction.ts'
+import { findCanaries } from '../server/security/redaction.ts'
 
 seed()
 

@@ -1,11 +1,11 @@
-import { db, hash, one, run, tx } from './db.ts'
+import { db, hash, one, run, tx } from '../db.ts'
 import {
   mutationReceipt,
   mutationRequestKey,
   reconcileMutationReceipt,
   type WriteOutcome,
 } from './mutation-receipts.ts'
-import { fail } from './schema.ts'
+import { fail } from '../schema.ts'
 
 const active = new Map<string, Promise<unknown>>()
 

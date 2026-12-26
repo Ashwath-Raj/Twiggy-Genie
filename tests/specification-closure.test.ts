@@ -12,16 +12,16 @@ import {
   reconcileAgentRequest,
   correctWorkflowTask,
   recordRequestTask,
-} from '../server/agent-requests.ts'
-import { mutate, reconcileMutationReceipt } from '../server/mutation-receipts.ts'
-import { mutationJob, reconcileMutationJob } from '../server/mutation-jobs.ts'
+} from '../server/runtime/agent-requests.ts'
+import { mutate, reconcileMutationReceipt } from '../server/persistence/mutation-receipts.ts'
+import { mutationJob, reconcileMutationJob } from '../server/persistence/mutation-jobs.ts'
 import {
   detectPromptInjection,
   wrapUntrustedData,
   sanitizeModelHint,
   type DataOrigin,
-} from '../server/trust-boundary.ts'
-import { redactSecretsAndPII, redactText, findCanaries } from '../server/redaction.ts'
+} from '../server/security/trust-boundary.ts'
+import { redactSecretsAndPII, redactText, findCanaries } from '../server/security/redaction.ts'
 import {
   createSimulationJob,
   startSimulationJob,
@@ -30,7 +30,7 @@ import {
   completeSimulationEffect,
   failSimulationEffect,
   simulationEventEffects,
-} from '../server/simulation-journal.ts'
+} from '../server/simulation/simulation-journal.ts'
 import { componentVersions, buildVersion, datasetVersion } from '../server/control-runtime.ts'
 import { registerExperimentSuite, listExperimentSuites } from '../server/control-experiments.ts'
 import { splitSpeakableSegments } from '../server/voice.ts'

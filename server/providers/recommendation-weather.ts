@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { centers, type Profile } from './schema.ts'
+import { centers, type Profile } from '../schema.ts'
 
 export const weatherSelection = z.enum(['rainy', 'hot', 'cool', 'mild'])
 export type Weather = z.infer<typeof weatherSelection>

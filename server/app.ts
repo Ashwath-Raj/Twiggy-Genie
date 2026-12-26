@@ -1,4 +1,5 @@
-import { mutate } from './mutation-receipts.ts'
+import { safePreferenceText } from './security/redaction.ts'
+import { mutate } from './persistence/mutation-receipts.ts'
 import { captureRequestTrace } from './request-traces.ts'
 import { mountCataloguePublication } from './catalogue-publication.ts'
 import { mountFoodKnowledge } from './food-knowledge-import.ts'
@@ -11,7 +12,7 @@ import {
   requireBenchVisibility,
   sameBenchDataset,
 } from './bench-replay.ts'
-import { episodes, forgetEpisode } from './episodes.ts'
+import { episodes, forgetEpisode } from './preferences/episodes.ts'
 import { mountDiscovery } from './discovery.ts'
 import { mountPlanning, dueReminders, reminderBrowserAlerts } from './planning.ts'
 import { recordSecurityEvent } from './control-runtime.ts'
@@ -26,7 +27,7 @@ import {
   correctWorkflowTask,
   resumeAgentReads,
   resumePendingMealDraft,
-} from './agent-requests.ts'
+} from './runtime/agent-requests.ts'
 import { chat, turns, reset } from './agent.ts'
 import express, { type Request, type Response, type NextFunction } from 'express'
 import { rateLimit } from 'express-rate-limit'
@@ -200,7 +201,12 @@ export function makeApp() {
   app.patch('/api/chat/requests/:id/tasks/:task', limiter(30, true), (req, res) => {
     const { text, revision } = z
       .strictObject({
-        text: z.string().trim().min(1).max(300),
+        text: z
+          .string()
+          .trim()
+          .min(1)
+          .max(300)
+          .refine(safePreferenceText, 'Remove contact details and credentials from this request.'),
         revision: z.int().min(0),
       })
       .parse(req.body)

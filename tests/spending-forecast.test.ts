@@ -5,7 +5,7 @@ import {
   estimateSpending,
   spendingCalibration,
   spendDay as day,
-} from '../server/spending-forecast.ts'
+} from '../server/planning/spending-forecast.ts'
 
 const start = Date.parse('2026-12-21T00:00:00+05:30')
 const origin = {

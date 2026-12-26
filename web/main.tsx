@@ -160,7 +160,7 @@ function App() {
     [menu, setMenu] = useState<Output<'get_menu'>>(),
     [saved, setSaved] = useState<Item[]>([])
   type RequestProgress = ReturnType<
-    typeof import('../server/agent-requests.ts').agentRequestProgress
+    typeof import('../server/runtime/agent-requests.ts').agentRequestProgress
   >
   const [requestProgress, setRequestProgress] = useState<RequestProgress>()
   const [chat, setChat] = useState(() => !!sessionStorage.getItem(activeChatRequestKey)),
@@ -1109,7 +1109,7 @@ function App() {
                 requestProgress?.id === interrupted &&
                 requestProgress.status === 'interrupted' &&
                 !pending && (
-                  <section className="stack" aria-label="Interrupted workflow tasks">
+                  <section className="stack recoveryPanel" aria-label="Interrupted workflow tasks">
                     <button
                       type="button"
                       className="outline"
@@ -1164,6 +1164,12 @@ function App() {
                               ).then(setRequestProgress, notify)
                             }}
                           >
+                            {task.specialist === 'planning-write' && (
+                              <p>
+                                Keep the same budget or lower it. Saving a correction does not
+                                create a plan.
+                              </p>
+                            )}
                             <label>
                               Correct task {task.id}
                               <input

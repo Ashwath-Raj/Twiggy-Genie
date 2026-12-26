@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api } from './api'
 import type { Item } from '../server/catalogue.ts'
 import type { Cart, Order } from '../server/commerce.ts'
-import type { orderEvents } from '../server/order-audit.ts'
+import type { orderEvents } from '../server/orders/order-audit.ts'
 
 export function DeliveryEstimate({ item }: { item: Item }) {
   const e = item.etaDetail

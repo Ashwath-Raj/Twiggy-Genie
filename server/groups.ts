@@ -1,4 +1,4 @@
-import { mutate, mutationReceipt } from './mutation-receipts.ts'
+import { mutate, mutationReceipt } from './persistence/mutation-receipts.ts'
 import { checkStock } from './inventory.ts'
 import { effective, changed } from './policy.ts'
 import { randomUUID } from 'node:crypto'

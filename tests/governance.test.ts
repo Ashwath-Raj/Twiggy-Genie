@@ -163,7 +163,7 @@ test('keyed memory and chat edits retain newer state after retries', async () =>
   await save()
   assert.deepEqual((await call(token, 'memory')).facts, [])
 
-  const { rememberEpisode } = await import('../server/episodes.ts')
+  const { rememberEpisode } = await import('../server/preferences/episodes.ts')
   rememberEpisode(id(token), 'plan created', 'test-fixture', 'One lunch')
   const episode = (await call(token, 'memory')).episodes[0].id
   const activity = 'memory/episodes/' + episode

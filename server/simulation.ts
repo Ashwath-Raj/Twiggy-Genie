@@ -1,4 +1,4 @@
-import { mutate } from './mutation-receipts.ts'
+import { mutate } from './persistence/mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -17,7 +17,7 @@ import {
   type SimulationEventCheckpoint,
   type SimulationReport,
   type SavedSimulation,
-} from './simulation-contract.ts'
+} from './simulation/simulation-contract.ts'
 
 import {
   beginSimulationEffect,
@@ -36,7 +36,7 @@ import {
   startSimulationJob,
   stopSimulationJob,
   unfinishedSimulation,
-} from './simulation-journal.ts'
+} from './simulation/simulation-journal.ts'
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS simulation_runs (

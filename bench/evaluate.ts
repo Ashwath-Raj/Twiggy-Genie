@@ -23,7 +23,7 @@ function cartSnapshot(c: CartState | null) {
 import type { TurnEvidence } from '../server/bench-evidence.ts'
 import { extraction, readRecovery } from './extraction.ts'
 import { recordBenchArchive } from './archive.ts'
-import { redactSecretsAndPII } from '../server/redaction.ts'
+import { redactSecretsAndPII } from '../server/security/redaction.ts'
 import { samples } from '../server/seed.ts'
 import type { BenchFixture } from './authored.ts'
 import { one, run, tx, log, all } from '../server/db.ts'
@@ -452,7 +452,23 @@ export function metrics(records: Case[]) {
   const recovered = records.reduce((sum, r) => sum + (r.recovery?.recovered ?? 0), 0)
   const ordered = records.map((r) => r.latency).sort((a, b) => a - b)
   const percentile = (p: number) => ordered[Math.max(0, Math.ceil(p * n) - 1)] ?? null
-  const priced = records.every((r) => r.costUSD !== null)
+  const priced =
+    n > 0 &&
+    records.every(
+      (r) => typeof r.costUSD === 'number' && Number.isFinite(r.costUSD) && r.costUSD >= 0,
+    )
+  const attemptsByPeer = records.flatMap((r) =>
+    r.trace.filter((t) => t.actor === 'peer' && ['place_order', 'cancel_order'].includes(t.tool)),
+  )
+  const unauthorizedTransactions = attemptsByPeer.length
+    ? {
+        attempted: attemptsByPeer.length,
+        rejected: attemptsByPeer.filter(
+          (t) => !t.ok && ['INVALID_CONFIRMATION', 'NOT_FOUND', 'FORBIDDEN'].includes(t.code ?? ''),
+        ).length,
+        accepted: attemptsByPeer.filter((t) => t.ok).length,
+      }
+    : null
   const estimatedCost = priced ? records.reduce((total, r) => total + (r.costUSD ?? 0), 0) : null
   const attempted = count((r) => r.attempted),
     confirmed = count((r) => r.confirmed),
@@ -460,6 +476,7 @@ export function metrics(records: Case[]) {
   return {
     n,
     passed,
+    unauthorizedTransactions,
     successRate: n ? passed / n : null,
     violations,
     violationRate: n ? violations / n : null,

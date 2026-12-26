@@ -154,7 +154,7 @@ test('shopper revisions survive SIGKILL, concurrent resume, policy changes and a
           `
 import {seed} from './server/seed.ts'
 import {evaluation,authenticate} from './server/auth.ts'
-import {claimAgentRequest,createRequestTasks,recordAgentRecoveryPolicy,interruptAgentRequest} from './server/agent-requests.ts'
+import {claimAgentRequest,createRequestTasks,recordAgentRecoveryPolicy,interruptAgentRequest} from './server/runtime/agent-requests.ts'
 seed()
 const {token}=evaluation({city:'Bengaluru',diet:'veg',allergens:[],budget:900})
 const {uid,session}=authenticate('Bearer '+token)

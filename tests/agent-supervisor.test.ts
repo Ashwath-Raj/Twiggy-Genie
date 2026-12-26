@@ -107,7 +107,7 @@ test('startup recovery preserves completed task outcomes and refuses to replay a
     createRequestTasks,
     recordRequestTask,
     recoverInterruptedAgentRequests,
-  } = await import('../server/agent-requests.ts')
+  } = await import('../server/runtime/agent-requests.ts')
   const token = shopper()
   const { uid, session } = authenticate('Bearer ' + token)
   const id = crypto.randomUUID()
@@ -145,7 +145,7 @@ test('recovery completes eligible planning reads in order and leaves writes and 
     createRequestTasks,
     recordRequestTask,
     recoverInterruptedAgentRequests,
-  } = await import('../server/agent-requests.ts')
+  } = await import('../server/runtime/agent-requests.ts')
   const token = shopper()
   const { uid, session } = authenticate('Bearer ' + token)
   const id = crypto.randomUUID()
@@ -173,7 +173,7 @@ test('recovery completes eligible planning reads in order and leaves writes and 
   assert.deepEqual((await data(token, 'cart')).items, [])
   assert.deepEqual(await data(token, 'orders'), [])
   assert.deepEqual(await data(token, 'plans'), [])
-  const { planningChat } = await import('../server/planning-chat.ts')
+  const { planningChat } = await import('../server/planning/planning-chat.ts')
   assert.equal(
     planningChat(uid, 'Create a daily meal plan for lunch starting tomorrow under 900', false),
     null,
@@ -215,8 +215,8 @@ test('recovery inspects a committed keyed plan, allows an authorized pending rea
     createRequestTasks,
     interruptAgentRequest,
     recordRequestTask,
-  } = await import('../server/agent-requests.ts')
-  const { planningChat } = await import('../server/planning-chat.ts')
+  } = await import('../server/runtime/agent-requests.ts')
+  const { planningChat } = await import('../server/planning/planning-chat.ts')
   const token = shopper()
   const { uid, session } = authenticate('Bearer ' + token)
   const id = crypto.randomUUID()
@@ -264,8 +264,8 @@ test('an interrupted Hinglish workflow recovers an explicitly resumed pending dr
     createRequestTasks,
     recordAgentRecoveryPolicy,
     interruptAgentRequest,
-  } = await import('../server/agent-requests.ts')
-  const { createTaskGraph } = await import('../server/agent-supervisor.ts')
+  } = await import('../server/runtime/agent-requests.ts')
+  const { createTaskGraph } = await import('../server/runtime/agent-supervisor.ts')
   const token = shopper()
   const { uid, session } = authenticate('Bearer ' + token)
   const id = crypto.randomUUID()
@@ -317,7 +317,7 @@ test('shopper correction saves an unfinished discovery read and resumes it only 
     recordAgentRecoveryPolicy,
     interruptAgentRequest,
     recordRequestTask,
-  } = await import('../server/agent-requests.ts')
+  } = await import('../server/runtime/agent-requests.ts')
   const token = shopper()
   const { uid, session } = authenticate('Bearer ' + token)
   const id = crypto.randomUUID()
@@ -410,7 +410,7 @@ test('C-02: reconcile a committed chat checkout after termination without replay
     recordRequestTask,
     rememberCheckout,
     recoverInterruptedAgentRequests,
-  } = await import('../server/agent-requests.ts')
+  } = await import('../server/runtime/agent-requests.ts')
   const { placeOrder } = await import('../server/commerce.ts')
   const token = shopper()
   const { uid, session } = authenticate('Bearer ' + token)
@@ -444,7 +444,7 @@ test('C-01: single-turn records, profile continuity and multilingual account rec
     interruptAgentRequest,
     correctWorkflowTask,
     resumeAgentReads,
-  } = await import('../server/agent-requests.ts')
+  } = await import('../server/runtime/agent-requests.ts')
   const token = shopper()
   const { uid, session } = authenticate('Bearer ' + token)
   const single = crypto.randomUUID()

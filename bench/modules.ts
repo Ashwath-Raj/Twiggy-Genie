@@ -1,17 +1,23 @@
+import { safePreferenceText } from '../server/security/redaction.ts'
 import { z } from 'zod'
 import { did, evalProfile, filters, rid } from '../server/schema.ts'
 import { generatePlanInput } from '../server/planning.ts'
 import { recommendInput } from '../server/recommendations.ts'
-import { simulationInput } from '../server/simulation-contract.ts'
+import { simulationInput } from '../server/simulation/simulation-contract.ts'
 
-const short = z.string().trim().min(1).max(500)
+const short = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .refine(safePreferenceText, 'Remove contact details and credentials from this request.')
 const base64 = z
   .string()
   .min(16)
   .max(580000)
   .regex(/^[A-Za-z0-9+/]+={0,2}$/)
-import { voiceLanguages } from '../server/voice-sessions.ts'
-import { menuLanguage } from '../server/discovery-ocr.ts'
+import { voiceLanguages } from '../server/providers/voice-sessions.ts'
+import { menuLanguage } from '../server/discovery/discovery-ocr.ts'
 const speechLanguage = z.enum(voiceLanguages)
 const steps = z.discriminatedUnion('module', [
   z.strictObject({

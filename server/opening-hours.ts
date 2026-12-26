@@ -1,4 +1,4 @@
-import { isScheduledOpen, type WeeklyHours } from './weekly-hours.ts'
+import { isScheduledOpen, type WeeklyHours } from './orders/weekly-hours.ts'
 import { isMainThread } from 'node:worker_threads'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { api } from './api'
 import type { memory } from '../server/memory.ts'
-import type { episodes } from '../server/episodes.ts'
+import type { episodes } from '../server/preferences/episodes.ts'
 type Model = Omit<ReturnType<typeof memory>, 'receipts'> & { episodes: ReturnType<typeof episodes> }
 export default function Memory() {
   const [model, set] = useState<Model>(),

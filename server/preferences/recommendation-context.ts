@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { familyName } from './retrieval-ontology.ts'
-import type { Item } from './catalogue.ts'
-import type { Weather } from './recommendation-weather.ts'
+import { familyName } from '../retrieval-ontology.ts'
+import type { Item } from '../catalogue.ts'
+import type { Weather } from '../providers/recommendation-weather.ts'
 
 export const meals = z.enum(['now', 'breakfast', 'lunch', 'snack', 'dinner', 'any'])
 export const occasions = z.enum(['everyday', 'work_lunch', 'family', 'celebration', 'quick_bite'])

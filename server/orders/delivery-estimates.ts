@@ -1,4 +1,4 @@
-import type { Dish, Profile } from './schema.ts'
+import type { Dish, Profile } from '../schema.ts'
 
 export const averageSpeed = 25
 

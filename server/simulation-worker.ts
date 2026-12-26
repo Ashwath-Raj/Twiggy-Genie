@@ -9,10 +9,10 @@ import { search } from './catalogue.ts'
 import { rejectOrder, track } from './commerce.ts'
 import { run, one, random, hash } from './db.ts'
 import { invalidateRestaurant } from './commerce-invalidation.ts'
-import { timelineState, timelineTicks, sortedEvents } from './simulation-timeline.ts'
+import { timelineState, timelineTicks, sortedEvents } from './simulation/simulation-timeline.ts'
 import { syncStock } from './inventory.ts'
 import { seed } from './seed.ts'
-import { setRestaurantSimulation } from './simulation-events.ts'
+import { setRestaurantSimulation } from './simulation/simulation-events.ts'
 import { setFixtureOpeningTime, setHoursPolicy } from './opening-hours.ts'
 import {
   simulationInput,
@@ -20,7 +20,7 @@ import {
   type SimulationConfig,
   type SimulationEntry,
   type SimulationEventCheckpoint,
-} from './simulation-contract.ts'
+} from './simulation/simulation-contract.ts'
 
 const { inputs, variant, restaurantId, resume } = workerData as {
   inputs: unknown
@@ -151,7 +151,7 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
   const shopper = {
     ...config.shopper,
     allergens:
-      config.scenario === 'restrictions' && !config.shopper.allergens.length
+      ['hidden', 'restrictions'].includes(config.scenario) && !config.shopper.allergens.length
         ? ['peanut']
         : config.shopper.allergens,
   }
@@ -547,6 +547,20 @@ async function runArm(variant: SimulationConfig['baseline'], base: string): Prom
       outcome.mode === 'rehydrated' ? 'rehydrated-updated' : 'updated',
       'The reviewed line was removed before checkout.',
     )
+  } else if (cfg === 'hidden') {
+    const contradict = () => {
+      replace('dishes', id, { ...body('dishes', id), supplier_allergens: ['peanut'] })
+    }
+    await runJournaledEffect(
+      'hidden',
+      1,
+      'supplier-conflict',
+      { conflict: false },
+      contradict,
+      () => ({ conflict: true }),
+      contradict,
+    )
+    note('Menu event', 'conflict', 'A supplier warning conflicts with the menu.')
   } else if (cfg === 'restrictions') {
     const dropAllergens = () => {
       const metadata = body('dishes', id)

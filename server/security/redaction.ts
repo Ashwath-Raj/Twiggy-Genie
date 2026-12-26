@@ -94,3 +94,13 @@ export function findCanaries(payload: unknown, canaries: readonly string[]): str
   if (!serialized) return []
   return canaries.filter((canary) => canary.length > 0 && serialized.includes(canary))
 }
+
+// Reject rather than rewrite shopping instructions. Removing terms can change exclusions.
+export function safePreferenceText(value: string) {
+  return (
+    redactText(value) === value &&
+    !/\b(?:passcode|password|recovery code|api key|home address|phone number)\s+(?:is\s+)?\S+/i.test(
+      value,
+    )
+  )
+}

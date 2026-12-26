@@ -1,5 +1,5 @@
-import { all, one, db, run, user, tx } from './db.ts'
-import { fail } from './schema.ts'
+import { all, one, db, run, user, tx } from '../db.ts'
+import { fail } from '../schema.ts'
 import { randomUUID } from 'node:crypto'
 
 type Kind = 'plan created' | 'meal substituted' | 'dish substituted' | 'reminder prepared'

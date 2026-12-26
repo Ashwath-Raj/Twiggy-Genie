@@ -1,5 +1,6 @@
-import { mutate } from './mutation-receipts.ts'
-import { redactSecretsAndPII } from './redaction.ts'
+import { safePreferenceText } from './security/redaction.ts'
+import { mutate } from './persistence/mutation-receipts.ts'
+import { redactSecretsAndPII } from './security/redaction.ts'
 import { correlateWorkflow } from './request-traces.ts'
 import {
   rememberCheckout,
@@ -10,13 +11,17 @@ import {
   interruptAgentRequest,
   recordRequestTask,
   recordAgentRecoveryPolicy,
-} from './agent-requests.ts'
-import { createTaskGraph, canonicalClause, correctedPlanningRead } from './agent-supervisor.ts'
+} from './runtime/agent-requests.ts'
+import {
+  createTaskGraph,
+  canonicalClause,
+  correctedPlanningRead,
+} from './runtime/agent-supervisor.ts'
 import { evaluationEvidence } from './bench-evidence.ts'
 import { addMemory, preferenceRequest } from './memory.ts'
 import { recommend, recommendRequest } from './recommendations.ts'
-import { rememberEpisode } from './episodes.ts'
-import { planningChat, planCreationPattern, type PlanningTab } from './planning-chat.ts'
+import { rememberEpisode } from './preferences/episodes.ts'
+import { planningChat, planCreationPattern, type PlanningTab } from './planning/planning-chat.ts'
 import { mealPair } from './control-workers.ts'
 import { Workflow, workerFor, datasetVersion } from './control-runtime.ts'
 import type { Request, Response } from 'express'
@@ -48,6 +53,7 @@ export type RetrievalTrace = {
   exclusions: string[]
 }
 export type Trace = {
+  actor?: 'peer' | 'owner'
   tool: Tool
   ms: number
   ok: boolean
@@ -114,7 +120,12 @@ export async function chat(req: Request, res: Response) {
     .strictObject({
       action_id: z.string().min(32).max(100).optional(),
       request_id: z.uuid().optional(),
-      text: z.string().trim().min(1).max(600),
+      text: z
+        .string()
+        .trim()
+        .min(1)
+        .max(600)
+        .refine(safePreferenceText, 'Remove contact details and credentials from this request.'),
     })
     .parse(req.body)
   const { uid, token, session } = res.locals
@@ -179,8 +190,9 @@ export async function chat(req: Request, res: Response) {
         prior,
         preference || mixed ? 'catalogue' : workflow.variant,
       )
-      if (plan.modelMs)
+      if (plan.invocation)
         workflow.step('model', 'search-hints', plan.modelMs, {
+          ...plan.invocation,
           tokens: plan.tokens,
           cost: plan.cost,
           outcome: plan.model === 'fallback' ? 'failed' : 'completed',
@@ -217,6 +229,7 @@ export async function chat(req: Request, res: Response) {
           // Read operations can be retried once. An uncertain write must never be repeated.
           if (!['search_restaurants', 'get_menu', 'view_cart', 'track_order'].includes(tool))
             throw error
+          await new Promise((resolve) => setTimeout(resolve, Math.min(100, workflow.remaining())))
           r = await invoke()
           workflow.step('transport', tool, performance.now() - start, {
             outcome: r.isError ? 'retry-rejected' : 'recovered',

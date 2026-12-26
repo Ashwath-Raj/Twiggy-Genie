@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import type { RequestHandler } from 'express'
 import { all, db, one, requestStorage, run } from './db.ts'
-import { redactSecretsAndPII } from './redaction.ts'
+import { redactSecretsAndPII } from './security/redaction.ts'
 
 export type TraceSpan = {
   spanId: string

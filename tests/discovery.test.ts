@@ -243,7 +243,7 @@ test('the explorer gates access, isolates user text and searches PostgreSQL full
 })
 
 test('explicit OCR language packs preserve source scripts and flag uncertain prices on seven menu fixtures', async () => {
-  const { menuLanguage } = await import('../server/discovery-ocr.ts')
+  const { menuLanguage } = await import('../server/discovery/discovery-ocr.ts')
   const { imageSearch } = await import('../server/discovery-media.ts')
   const { authenticate, evaluation } = await import('../server/auth.ts')
   const uid = authenticate(

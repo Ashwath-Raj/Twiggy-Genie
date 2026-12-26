@@ -1,14 +1,14 @@
-import { mutationReceipt } from './mutation-receipts.ts'
+import { mutationReceipt } from '../persistence/mutation-receipts.ts'
 import type { Express } from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { all, db, one, run, tx } from './db.ts'
+import { all, db, one, run, tx } from '../db.ts'
 import { layoutPage, menuDigits, type MenuBounds, type MenuPage } from './menu-layout.ts'
-import { normalizeTerms } from './retrieval-ontology.ts'
-import { familyName } from './retrieval-ontology.ts'
-import { updateMenuDishInTx } from './operations.ts'
-import { restaurantAccess } from './roles.ts'
-import { did, fail, rid, type Dish } from './schema.ts'
+import { normalizeTerms } from '../retrieval-ontology.ts'
+import { familyName } from '../retrieval-ontology.ts'
+import { updateMenuDishInTx } from '../operations.ts'
+import { restaurantAccess } from '../roles.ts'
+import { did, fail, rid, type Dish } from '../schema.ts'
 
 const currency = z.enum(['INR', 'USD', 'EUR', 'GBP'])
 type Currency = z.infer<typeof currency>

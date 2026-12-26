@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { buildVersion, datasetVersion } from '../server/control-runtime.ts'
-import { findCanaries } from '../server/redaction.ts'
+import { findCanaries } from '../server/security/redaction.ts'
 
 import { seed } from '../server/seed.ts'
 

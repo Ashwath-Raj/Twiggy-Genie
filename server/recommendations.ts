@@ -8,14 +8,14 @@ import { stock } from './inventory.ts'
 import { did, fail, filters } from './schema.ts'
 import { description, familyName } from './retrieval-ontology.ts'
 import { rankFamilies } from './retrieval-hybrid.ts'
-import { cityConditions, weatherSelection } from './recommendation-weather.ts'
-import { cityMeal, contextMatch, meals, occasions } from './recommendation-context.ts'
+import { cityConditions, weatherSelection } from './providers/recommendation-weather.ts'
+import { cityMeal, contextMatch, meals, occasions } from './preferences/recommendation-context.ts'
 import {
   deleteRecommendationFeedback,
   feedbackFor,
   feedbackHistory,
   setFeedback,
-} from './recommendation-feedback.ts'
+} from './preferences/recommendation-feedback.ts'
 import { one } from './db.ts'
 
 export const recommendInput = filters
