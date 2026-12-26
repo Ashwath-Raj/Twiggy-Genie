@@ -110,3 +110,5 @@ stop_cleanly
 tar --directory "$bundle" --sort=name --mtime="@$(git show -s --format=%ct "$commit")" \
   --owner=0 --group=0 --numeric-owner -cf - . | gzip -n > "$directory/twiggy-${commit:0:12}.tar.gz"
 (cd "$directory" && sha256sum "./twiggy-${commit:0:12}.tar.gz" > SHA256SUMS)
+# Publish the inner tarball digest separately from GitHub's enclosing ZIP digest.
+cp "$directory/SHA256SUMS" "$root/verification/release-SHA256SUMS"

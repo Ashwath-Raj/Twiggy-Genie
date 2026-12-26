@@ -1,0 +1,48 @@
+PASS tools/list
+PASS tools/list
+PASS negative search_restaurants auth unknown missing=0 types=19 bounds=11
+PASS search_restaurants
+PASS negative get_menu auth unknown missing=1 types=19 bounds=11
+PASS get_menu
+PASS negative add_to_cart auth unknown missing=1 types=6 bounds=2
+PASS add_to_cart
+PASS add_to_cart
+PASS negative update_cart_item auth unknown missing=2 types=2 bounds=2
+PASS update_cart_item
+PASS negative remove_from_cart auth unknown missing=1 types=1 bounds=0
+PASS remove_from_cart
+PASS negative get_user_preferences auth unknown missing=0 types=0 bounds=0
+PASS get_user_preferences
+PASS negative update_user_preferences auth unknown missing=0 types=8 bounds=1
+PASS update_user_preferences
+PASS negative get_recommendations auth unknown missing=0 types=14 bounds=5
+PASS get_recommendations
+PASS negative get_delivery_estimate auth unknown missing=0 types=1 bounds=0
+PASS get_delivery_estimate
+PASS negative get_restaurant_availability auth unknown missing=1 types=1 bounds=0
+PASS get_restaurant_availability
+PASS negative create_group_order auth unknown missing=2 types=2 bounds=2
+PASS create_group_order
+PASS negative join_group_order auth unknown missing=2 types=2 bounds=2
+PASS join_group_order
+PASS negative get_group_cart auth unknown missing=1 types=1 bounds=0
+PASS get_group_cart
+PASS negative generate_meal_plan auth unknown missing=5 types=6 bounds=4
+PASS generate_meal_plan
+PASS add_to_cart
+PASS negative view_cart auth unknown missing=0 types=0 bounds=0
+PASS view_cart
+PASS negative preview_order auth unknown missing=0 types=1 bounds=0
+PASS preview_order
+PASS negative place_order auth unknown missing=1 types=1 bounds=0
+PASS place_order
+PASS negative track_order auth unknown missing=1 types=1 bounds=0
+PASS track_order
+PASS negative cancel_order auth unknown missing=1 types=1 bounds=0
+PASS cancel_order
+PASS negative get_order_receipt auth unknown missing=1 types=1 bounds=0
+PASS get_order_receipt
+PASS negative get_order_history auth unknown missing=0 types=0 bounds=0
+PASS get_order_history
+PASS view_cart
+PASS all 21 tools and persisted receipt isolation

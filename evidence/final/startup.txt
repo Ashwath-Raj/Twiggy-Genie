@@ -1,0 +1,14 @@
+✔ 9-467 semantic repeats and cyclic handoffs stop before execution (11.120951ms)
+✔ C-01 pending Hindi and Hinglish draft edits preserve consent, ownership and spending ceiling (64.270281ms)
+✔ 8-427 9-516 private input is rejected before chat, memory and replay persistence (213.258741ms)
+✔ 9-557 9-558 9-562 preflight rejects stale, changed, empty and regressed evidence (11.218654ms)
+✔ 13-684 18-814 forced food_search validates the adapter action, records fallback and preserves unknown usage (6019.426783ms)
+✔ production startup rejects invalid persistence, policy flags and insecure origins, readiness requires seed state (24.39455ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 18692.478851

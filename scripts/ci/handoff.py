@@ -61,6 +61,7 @@ report = f"""# Exact-candidate qualification
 | Recommendation cohorts | NDCG@5 {cohorts['summary']['metrics']['ndcg']} and {cohorts['extended']['summary']['metrics']['ndcg']} on synthetic cohorts | [Cohort results](recommendation-cohorts.json) |
 | Exact image | `{security['imageId']}`, {security['releaseFindings']} HIGH/CRITICAL findings | [Scan gate](release-security.json) · [Full scan](container-vulnerabilities.json) |
 | Local package | Fresh install, restart, container replacement, encrypted backup and restore checked | [Package checks](release-smoke.log) |
+| Release preflight | [Configuration, coverage, failures and eligibility](preflight.json) | [Tarball SHA-256](release-SHA256SUMS) |
 
 ## Requirement counts
 

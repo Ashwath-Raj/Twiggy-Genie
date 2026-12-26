@@ -1,0 +1,378 @@
+{
+  "0-003": {
+    "criterion": "[0-003](../product/FEATURES.md#L3) **Product vision:** An AI-native food-commerce platform where users can discover, plan, personalize, and order food through Twiggy Genie or any compatible MCP-capable assistant.",
+    "implementation": "[Agent](../../server/agent.ts), [MCP](../../server/mcp.ts) and [planning](../../server/planning.ts) serve a shared shopping account.",
+    "test": "[MCP integration](../../tests/commerce-extensions.test.ts) exercises an SDK client and shared commerce. · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "inspector.txt",
+      "browser.txt",
+      "tools.txt"
+    ],
+    "status": "PARTIAL — IMPLEMENTATION GAP",
+    "finding": "Core ordering passed through the SDK and Inspector. No independently operated assistant completed the full personalized planning journey."
+  },
+  "1-014": {
+    "criterion": "[1-014](../product/FEATURES.md#L14) Retrieval, memory, evaluation, simulation, and observability systems that make agent behaviour measurable and inspectable.",
+    "implementation": "[server/control.ts](../../server/control.ts#L60) · Operators can inspect evaluations and Twin runs.",
+    "test": "[operator_packaged_browser.py](../../tests/operator_packaged_browser.py#L137) · PASS interrupted chat recovery — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "correlation.txt",
+      "investigate.txt",
+      "scenarios.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Matched workflow steps, request routes, retrieval, policy events and receipt memory owners. No single operator view joins account, session, experiment and Twin identity end to end."
+  },
+  "5-202": {
+    "criterion": "[5-202](../product/FEATURES.md#L202) Enforce limits on tool calls, retries, execution time, and model spend.",
+    "implementation": "[server/runtime/agent-supervisor.ts](../../server/runtime/agent-supervisor.ts#L6) · The supervisor tracks tool calls and retry/write permissions.",
+    "test": "[control.test.ts](../../tests/control.test.ts#L51) · supervisor enforces capability — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "supervision.txt",
+      "full.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Call, repeat, deadline and price guards executed. A configured rate bound is not independent verification of billed spend or all nested cancellation paths."
+  },
+  "5-250": {
+    "criterion": "[5-250](../product/FEATURES.md#L250) Validate agent outputs and tool contracts.",
+    "implementation": "[server/runtime/agent-supervisor.ts](../../server/runtime/agent-supervisor.ts#L6) · The supervisor tracks tool calls and retry/write permissions.",
+    "test": "[control.test.ts](../../tests/control.test.ts#L51) · supervisor enforces capability — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "tools.txt",
+      "supervision.txt",
+      "full.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "All 21 SDK result faults were rejected. Function and structured fallback tests passed. Nested payload validation remains permissive in Inspector warnings."
+  },
+  "6-339": {
+    "criterion": "[6-339](../product/FEATURES.md#L339) Safe failure and retry behaviour.",
+    "implementation": "[server/runtime/agent-requests.ts](../../server/runtime/agent-requests.ts#L279) · The application preserves uncertain work and has scoped read recovery.; server/persistence/mutation-receipts.ts, server/persistence/mutation-jobs.ts",
+    "test": "[agent-supervisor.test.ts](../../tests/agent-supervisor.test.ts#L103) · startup recovery preserves completed task outcomes — Pass; tests/crash-recovery.test.ts · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "regression.txt",
+      "supervision.txt",
+      "effects.jsonl"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "One bounded retry recovered a transient read outage. Repeated outages fail closed. In-flight shutdown and cancellation across every specialist remain unqualified."
+  },
+  "8-427": {
+    "criterion": "[8-427](../product/FEATURES.md#L427) Explicit user instructions override inferred memory. Memory must not store secrets or unnecessary sensitive information.",
+    "implementation": "[server/memory.ts](../../server/memory.ts#L135) · Memory has bounded retention and avoids relearning erased receipt-derived preferences.",
+    "test": "[memory-upgrade.test.ts](../../tests/memory-upgrade.test.ts#L8) · upgrading an existing SQLite file — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "context.txt",
+      "reasons.txt",
+      "extra.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Explicit corrections, expiry, peer isolation and post-erasure restore passed. Restoring a pre-erasure snapshot has no independent deletion journal."
+  },
+  "9-467": {
+    "criterion": "[9-467](../product/FEATURES.md#L467) Loop detection.",
+    "implementation": "[bench/evaluate.ts](../../bench/evaluate.ts#L12) · Bench scores extraction and known failures, with typed agent inputs and traces.",
+    "test": "[bench.test.ts](../../tests/bench.test.ts#L112) · one controlled MCP read outage — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "full.txt",
+      "supervision.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Normalized duplicate actions and cyclic dependencies are blocked. Semantic equivalence across distinct tools and arbitrary repeated multi-agent transitions is unproved."
+  },
+  "9-516": {
+    "criterion": "[9-516](../product/FEATURES.md#L516) Redact secrets and unnecessary personal data.",
+    "implementation": "[bench/evaluate.ts](../../bench/evaluate.ts#L12) · The Bench detail surfaces constraints and redacts public summaries.",
+    "test": "[operator_packaged_browser.py](../../tests/operator_packaged_browser.py#L137) · PASS interrupted chat recovery — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "full.txt",
+      "extra.txt",
+      "investigate.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Canaries rejected at ingestion and stored fields checked. No comprehensive legacy-data and export redaction qualification across every sink."
+  },
+  "9-523": {
+    "criterion": "[9-523](../product/FEATURES.md#L523) Detect regressions in success, safety, retrieval, latency, and cost.",
+    "implementation": "[bench/comparison.ts](../../bench/comparison.ts#L4) · Bench compares versioned fixture and baseline runs and retains failures.",
+    "test": "[bench.test.ts](../../tests/bench.test.ts#L126) · configured benchmark runs persist fixture — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "full.txt",
+      "regression.txt"
+    ],
+    "status": "COMPLETE — VERIFIED",
+    "finding": "Paired deterioration detected for success, safety, retrieval, latency and cost. Unknown costs remain unmeasured. Direction tests use controlled deltas."
+  },
+  "9-533": {
+    "criterion": "[9-533](../product/FEATURES.md#L533) Unauthorized transaction count.",
+    "implementation": "[bench/evaluate.ts](../../bench/evaluate.ts#L12) · The official dataset scores safety rules and separate adversarial suites exercise live endpoints.",
+    "test": "[commerce.test.ts](../../tests/commerce.test.ts#L338) · evaluation records compare and index — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "extra.txt",
+      "full.txt",
+      "preflight.json"
+    ],
+    "status": "COMPLETE — VERIFIED",
+    "finding": "Measured peer placement and cancellation rejections on live protocol fixtures. Persisted, case-filtered replay and operator export retained both rejections. Uninstrumented official cases return null."
+  },
+  "9-550": {
+    "criterion": "[9-550](../product/FEATURES.md#L550) Production-derived regression cases, anonymized and reviewed.",
+    "implementation": "[bench/modules.ts](../../bench/modules.ts#L59) · The application supports saved replay fixtures and reviewed expectations.",
+    "test": "[bench.test.ts](../../tests/bench.test.ts#L201) · a captured cross-module case — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "scenarios.txt"
+    ],
+    "status": "EXTERNAL QUALIFICATION REQUIRED",
+    "finding": "Synthetic cases only. No authorized anonymized and reviewed production cases."
+  },
+  "9-557": {
+    "criterion": "[9-557](../product/FEATURES.md#L557) After prompt changes.",
+    "implementation": "[./.github/workflows/verify.yml](../../.github/workflows/verify.yml#L6) · PR CI and paired experiment checks are configured.",
+    "test": "[control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "full.txt",
+      "experiment.txt",
+      "preflight.json"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Repository changes trigger CI and release checks bind the prompt fingerprint. Out-of-band prompt changes lack an automatic hosted evaluation runner."
+  },
+  "9-558": {
+    "criterion": "[9-558](../product/FEATURES.md#L558) After model changes.",
+    "implementation": "[./.github/workflows/verify.yml](../../.github/workflows/verify.yml#L6) · PR CI and paired experiment checks are configured.",
+    "test": "[control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "full.txt",
+      "experiment.txt",
+      "preflight.json"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Repository changes trigger CI and release checks bind the model fingerprint. Out-of-band model changes lack an automatic hosted evaluation runner."
+  },
+  "9-562": {
+    "criterion": "[9-562](../product/FEATURES.md#L562) Before deployment.",
+    "implementation": "[./.github/workflows/verify.yml](../../.github/workflows/verify.yml#L6) · PR CI and paired experiment checks are configured.",
+    "test": "[control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "preflight.json",
+      "full.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "The package workflow blocks missing, stale, mismatched or regressed evaluation. Direct image launches and independent hosted deployment paths are outside this gate."
+  },
+  "10-582": {
+    "criterion": "[10-582](../product/FEATURES.md#L582) Hidden allergen scenarios.",
+    "implementation": "[server/simulation-worker.ts](../../server/simulation-worker.ts#L50) · Twin handles metadata faults and competing cart changes.",
+    "test": "[safety.test.ts](../../tests/safety.test.ts#L109) · A2 A6 A7 · missing — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "full.txt",
+      "twin.txt"
+    ],
+    "status": "COMPLETE — VERIFIED",
+    "finding": "Both Twin arms denied placement with a concealed supplier warning. Metadata loss, incomplete and conflicting records also failed closed at search, add, preview and placement. Synthetic evidence only."
+  },
+  "13-684": {
+    "criterion": "[13-684](../product/FEATURES.md#L684) LLM calls.",
+    "implementation": "[server/request-traces.ts](../../server/request-traces.ts#L17) · HTTP traces and tool transitions correlate with a workflow and local SQLite counts.; server/request-traces.ts, server/control.ts",
+    "test": "[control.test.ts](../../tests/control.test.ts#L37) · operator-only workflow registry — Pass; tests/specification-closure.test.ts · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "supervision.txt",
+      "full.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Loopback traces include invocation, model, prompt, timing, validation and fallback. Live token, cost and session correlation remain unverified."
+  },
+  "14-728": {
+    "criterion": "[14-728](../product/FEATURES.md#L728) Compare model providers on the same dataset.",
+    "implementation": "[server/control-experiments.ts](../../server/control-experiments.ts#L170) · Search/provider configurations have version fingerprints and paired comparisons.; server/control-runtime.ts, server/control-experiments.ts",
+    "test": "[control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass; tests/specification-closure.test.ts, tests/control.test.ts · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "experiment.txt",
+      "full.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Isolated provider fingerprints and local paired runs passed. No genuine hosted provider comparison was authorized or executed."
+  },
+  "14-729": {
+    "criterion": "[14-729](../product/FEATURES.md#L729) Compare prompt versions.",
+    "implementation": "[server/control-experiments.ts](../../server/control-experiments.ts#L170) · Search/provider configurations have version fingerprints and paired comparisons.; server/control-runtime.ts, server/control-experiments.ts",
+    "test": "[control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass; tests/specification-closure.test.ts, tests/control.test.ts · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "experiment.txt",
+      "full.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Isolated prompt fingerprints and local paired runs passed. No genuine hosted prompt comparison was authorized or executed."
+  },
+  "16-754": {
+    "criterion": "[16-754](../product/FEATURES.md#L754) Premium food-tech identity.",
+    "implementation": "[web/style.css](../../web/style.css#L1) · Storefront uses a designed responsive layout and licensed or generated food imagery from existing assets.",
+    "test": "[browser.py](../../tests/browser.py#L52) · PASS ordering, confirmation, cancellation — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "home-1265x720.png",
+      "home-320x568.png",
+      "browser.txt"
+    ],
+    "status": "COMPLETE — VERIFIED",
+    "finding": "Rendered desktop and narrow storefronts reviewed for hierarchy, dish imagery, brand, actions and responsive behavior. This is a design review, not user research."
+  },
+  "16-759": {
+    "criterion": "[16-759](../product/FEATURES.md#L759) Consistent loading, empty, error, and success states.",
+    "implementation": "[web/main.tsx](../../web/main.tsx#L120) · Profile, plan and group areas use the shared navigation and feedback components.",
+    "test": "[local_coverage_browser.py](../../tests/local_coverage_browser.py) · PASS chromium keyboard-only — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "browser.txt",
+      "states.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Busy, retry, empty and successful flows exercised on selected screens. Secondary view combinations remain untested. See the screen inventory."
+  },
+  "18-806": {
+    "criterion": "[18-806](../product/FEATURES.md#L806) Technology choices may change, but boundaries and contracts should remain explicit.",
+    "implementation": "[Architecture boundary](../architecture/ARCHITECTURE.md) documents the live composition.",
+    "test": "The adjacent component tests exercise individual paths. · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "full.txt",
+      "tools.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Documented module boundaries and protocol contracts. Database, vector and local speech replacements have no complete substitution tests."
+  },
+  "18-814": {
+    "criterion": "[18-814](../product/FEATURES.md#L814) Model: tool-calling LLM behind a provider abstraction.",
+    "implementation": "[server/intent.ts](../../server/intent.ts#L12) · A provider abstraction, SSE chat and a versioned runner are in use.",
+    "test": "[control.test.ts](../../tests/control.test.ts#L123) · unknown pricing blocks hosted calls — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "full.txt",
+      "supervision.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Responses-compatible adapters enforce one allowed function or structured filters. No authorized remote tool call or genuine failover was executed."
+  },
+  "18-820": {
+    "criterion": "[18-820](../product/FEATURES.md#L820) Deployment: Docker and managed hosting with persistent database storage.",
+    "implementation": "[Dockerfile](../../Dockerfile#L4) · The candidate Docker package passed exact-image clean installation with persistent data.",
+    "test": "[container.mjs](../../tests/container.mjs) · clean — No exact check located · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "preflight.json"
+    ],
+    "status": "EXTERNAL QUALIFICATION REQUIRED",
+    "finding": "Local package qualification does not establish managed persistent storage, DNS, TLS or external reachability. Hosting deferred."
+  },
+  "19-831": {
+    "criterion": "[19-831](../product/FEATURES.md#L831) Do not claim integrations are supported until tested with the actual client.",
+    "implementation": "[README.md](../../README.md#L5) · The exact candidate records successful invocation using actual Inspector and publishes measured results.",
+    "test": "[inspector_contract.py](../../tests/inspector_contract.py#L101) · PASS all 21 tools — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "inspector.txt",
+      "tools.txt",
+      "strict0.txt",
+      "strict15.txt"
+    ],
+    "status": "COMPLETE — VERIFIED",
+    "finding": "Compatibility claims limited to tested TypeScript SDK and Inspector versions. Strict listing recorded warnings and zero errors. No desktop assistant claim."
+  },
+  "19-832": {
+    "criterion": "[19-832](../product/FEATURES.md#L832) Do not claim an evaluation passed unless it was executed and its result recorded.",
+    "implementation": "[README.md](../../README.md#L5) · The exact candidate records successful invocation using actual Inspector and publishes measured results.",
+    "test": "[inspector_contract.py](../../tests/inspector_contract.py#L101) · PASS all 21 tools — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "reconciliation.txt",
+      "receipts.json",
+      "preflight.json"
+    ],
+    "status": "COMPLETE — VERIFIED",
+    "finding": "All 40 official records reconciled against SQLite, including the six unmet cases. Release claims distinguish historical, local and candidate runs."
+  },
+  "20-836": {
+    "criterion": "[20-836](../product/FEATURES.md#L836) Twiggy Genie is complete when the required commerce and MCP contract works reliably, Genie uses those same tools, transactions are protected by deterministic backend policies, the user can inspect and confirm orders, the evaluation suite measures real behaviour, and the deployed product can be independently tested.",
+    "implementation": "[SPECIFICATION_CLOSURE.md](../archive/audits/SPECIFICATION_CLOSURE.md#L3) · Core commerce, local MCP and guarded ordering passed the candidate workflow.",
+    "test": "[operator_packaged_browser.py](../../tests/operator_packaged_browser.py#L137) · PASS interrupted chat recovery — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "preflight.json",
+      "tools.txt",
+      "browser.txt"
+    ],
+    "status": "PARTIAL — IMPLEMENTATION GAP",
+    "finding": "Core transaction checks passed. Public deployment, complete advanced workflows and full acceptance are unproved."
+  },
+  "20-838": {
+    "criterion": "[20-838](../product/FEATURES.md#L838) Advanced modules should be clearly marked as implemented, partial, planned, or not implemented. A smaller coherent system is preferable to a large collection of non-functional feature labels.",
+    "implementation": "[FEATURE_COVERAGE.md](../archive/audits/FEATURE_COVERAGE.md#L1) · Module documentation and reports distinguish supported behavior from open qualification.",
+    "test": "[operator_packaged_browser.py](../../tests/operator_packaged_browser.py#L137) · PASS interrupted chat recovery — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "REPORT.md"
+    ],
+    "status": "COMPLETE — VERIFIED",
+    "finding": "The status page labels each module and separates partial delivery from external qualification and historical results."
+  },
+  "C-01": {
+    "criterion": "C-01 Multilingual workflow editing",
+    "implementation": "[server/runtime/agent-requests.ts](../../server/runtime/agent-requests.ts#L361) · A missed connection can be corrected on a pending planning read and resume its dependent draft.; server/runtime/agent-requests.ts",
+    "test": "[agent-supervisor.test.ts](../../tests/agent-supervisor.test.ts#L260) · an interrupted Hinglish workflow — Pass; tests/specification-closure.test.ts, tests/agent-supervisor.test.ts · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "full.txt",
+      "continuity.txt",
+      "states.txt",
+      "browser.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "Hindi and Hinglish draft edits, English follow-up, ownership, recovery and consent boundaries passed. Arbitrary edits across every graph node, language, interruption and concurrent session remain unproved."
+  },
+  "C-05": {
+    "criterion": "C-05 Replay every HTTP and MCP mutation",
+    "implementation": "[server/persistence/mutation-receipts.ts](../../server/persistence/mutation-receipts.ts#L23) · Scoped receipts enforce stable keyed behavior for selected writes.; server/persistence/mutation-receipts.ts, server/persistence/mutation-jobs.ts",
+    "test": "[mutation-contract.test.ts](../../tests/mutation-contract.test.ts#L145) · every live HTTP write-capable route — Pass; tests/mutation-replay-matrix.test.ts, tests/crash-recovery.test.ts, tests/mutation-contract.test.ts · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "MATRIX.md",
+      "effects.jsonl",
+      "publication.txt"
+    ],
+    "status": "IMPLEMENTED — VERIFICATION GAP",
+    "finding": "All 216 restart and race cases passed with expiry, revocation and applicable operator loss. Stable table hashes do not independently prove every expected secondary value on first execution, especially notifications and background jobs."
+  },
+  "C-07": {
+    "criterion": "C-07 Multiple suites per experiment promotion",
+    "implementation": "[server/control-experiments.ts](../../server/control-experiments.ts#L136) · The built-in discovery and constraint suites independently gate search promotion.; server/control-runtime.ts, server/control-experiments.ts",
+    "test": "[control.test.ts](../../tests/control.test.ts#L68) · operator experiment executes paired — Pass; tests/specification-closure.test.ts, tests/control.test.ts · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "experiment.txt",
+      "full.txt"
+    ],
+    "status": "COMPLETE — VERIFIED",
+    "finding": "Four independently versioned suites ran twice per arm. Missing, corrupt, unsafe and stale evidence blocked promotion. Successful promotion and rollback survived restart. Local profiles only."
+  },
+  "C-08": {
+    "criterion": "C-08 Physical microphone and mobile device qualification",
+    "implementation": "[RELEASE.md](../operations/RELEASE.md#L68) · The local browser capture fixture exercised transcription, playback and interruption.",
+    "test": "[voice_browser.py](../../tests/voice_browser.py#L65) · PASS synthesized request — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "stream.txt",
+      "browser.txt"
+    ],
+    "status": "EXTERNAL QUALIFICATION REQUIRED",
+    "finding": "Synthesized and file-based audio and emulation passed. No recorded physical microphone and mobile hardware session."
+  },
+  "C-09": {
+    "criterion": "C-09 Manual screen-reader qualification",
+    "implementation": "[RELEASE.md](../operations/RELEASE.md#L68) · The automated keyboard and axe checks qualified the packaged storefront.",
+    "test": "[local_coverage_browser.py](../../tests/local_coverage_browser.py) · PASS chromium keyboard-only — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "browser.txt"
+    ],
+    "status": "EXTERNAL QUALIFICATION REQUIRED",
+    "finding": "Automated axe and keyboard checks passed in scope. No human screen-reader session or reading-order sign-off."
+  },
+  "C-10": {
+    "criterion": "C-10 Authoritative restaurant evidence",
+    "implementation": "[server/food-knowledge-import.ts](../../server/food-knowledge-import.ts#L502) · The local ingestion implements source-bound review using synthetic evidence.",
+    "test": "[food-knowledge.test.ts](../../tests/food-knowledge.test.ts#L121) · review requires independent authority — Pass · [Final records](../../evidence/final/decisions.json)",
+    "evidence": [
+      "twin.txt",
+      "full.txt"
+    ],
+    "status": "EXTERNAL QUALIFICATION REQUIRED",
+    "finding": "Synthetic evidence tests passed. No authoritative restaurant provenance or kitchen attestation supplied."
+  }
+}
