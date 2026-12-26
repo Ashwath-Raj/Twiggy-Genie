@@ -45,16 +45,19 @@ seed()
 const server = makeApp().listen(0, '127.0.0.1')
 await once(server, 'listening')
 try {
-  const arm = { variant: 'translated', workflow: 'single', reads: 'sequential' }
+  const [from, to] =
+    process.env.REVERSE === '1' ? ['assisted', 'translated'] : ['translated', 'assisted']
+  const arm = { variant: from, workflow: 'single', reads: 'sequential' }
   const db = await import('../server/db.ts')
   db.run(
-    "INSERT INTO control_versions(variant,previous,reason,created) VALUES('translated',NULL,'isolated baseline',?)",
+    "INSERT INTO control_versions(variant,previous,reason,created) VALUES(?,NULL,'isolated baseline',?)",
+    from,
     Date.now(),
   )
   const report = await compareExperiment(
     {
       baseline: arm,
-      candidate: { ...arm, variant: 'assisted' },
+      candidate: { ...arm, variant: to },
       allowHosted: true,
     },
     'http://127.0.0.1:' + server.address().port,
@@ -62,7 +65,7 @@ try {
 
   const { promote, rollback } = await import('../server/control-experiments.ts')
   const { activeVariant } = await import('../server/control-runtime.ts')
-  const { one, run } = await import('../server/db.ts')
+  const { one } = await import('../server/db.ts')
   assert.equal(report.baseline.snapshot.model, report.candidate.snapshot.model)
   assert.notEqual(report.baseline.snapshot.prompt, report.candidate.snapshot.prompt)
   assert.equal(report.baseline.components.provider, report.candidate.components.provider)
@@ -86,9 +89,9 @@ try {
   }
   if (report.eligible) {
     promote(1, report.id)
-    assert.equal(activeVariant(), 'assisted')
+    assert.equal(activeVariant(), to)
     rollback(1, one('SELECT max(id) id FROM control_versions').id)
-    assert.equal(activeVariant(), 'translated')
+    assert.equal(activeVariant(), from)
     console.log('PASS genuine local paired prompt comparison, promotion, rollback')
   } else {
     assert.throws(() => promote(1, report.id))
