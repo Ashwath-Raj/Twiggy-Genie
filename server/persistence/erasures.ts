@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
-import { existsSync } from 'node:fs'
+import { existsSync, openSync, closeSync, lstatSync, chmodSync } from 'node:fs'
 
 const lineage = (db: DatabaseSync) =>
   db.prepare("SELECT value FROM meta WHERE key='erasure-lineage'").get()?.value
@@ -16,7 +16,9 @@ export function initializeErasures(db: DatabaseSync) {
   try {
     if (!lineage(db)) {
       const id = randomUUID()
-      const journal = new DatabaseSync(join(directory(db), id + '.erasures'))
+      const file = join(directory(db), id + '.erasures')
+      closeSync(openSync(file, 'wx', 0o600))
+      const journal = new DatabaseSync(file)
       try {
         journal.exec(
           'CREATE TABLE erased(seq INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, created INTEGER, kind TEXT, ref TEXT)',
@@ -38,6 +40,9 @@ function attach(db: DatabaseSync, root = directory(db)) {
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) throw Error('Invalid memory lineage')
   const file = join(root, id + '.erasures')
   if (!existsSync(file)) throw Error('Missing independent memory erasure journal')
+  const info = lstatSync(file)
+  if (!info.isFile() || info.nlink !== 1) throw Error('Invalid erasure journal')
+  if (info.mode & 0o077) chmodSync(file, 0o600)
   if (!db.prepare("SELECT 1 FROM pragma_database_list WHERE name='privacy'").get())
     db.prepare('ATTACH DATABASE ? AS privacy').run(file)
   db.prepare('SELECT seq FROM privacy.erased LIMIT 1').get()

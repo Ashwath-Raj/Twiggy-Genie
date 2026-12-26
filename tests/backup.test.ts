@@ -1,7 +1,15 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  readdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -165,6 +173,9 @@ test('8-427 restoring an older snapshot honors later erasures and preserves the 
   for (const uid of [a, b]) addMemory(uid, { kind: 'dish', value: 'Mysore Masala Dosa' })
   const file = join(root, 'older.backup')
   await writeBackup(source, file, key)
+  const journals = readdirSync(root).filter((x) => x.endsWith('.erasures'))
+  assert.equal(journals.length, 1)
+  assert.equal(statSync(join(root, journals[0])).mode & 0o777, 0o600)
   clearMemory(a)
   const unavailable = join(mkdtempSync(join(root, 'missing-')), 'new.sqlite')
   await assert.rejects(restoreBackup(file, unavailable, key), /journal/)

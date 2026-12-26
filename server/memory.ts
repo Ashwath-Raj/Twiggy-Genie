@@ -268,6 +268,7 @@ function addMemoryInTx(uid: number, input: unknown, origin: 'chat' | 'inspector'
   const facts = memory(uid).facts
   const previous = facts.find((f) => f.key === key)
   if (previous?.source === 'user' && previous.value === value) return previous
+  if (previous?.source === 'user') recordErasure(db, uid, 'fact', key)
   if (previous?.source !== 'user' && facts.filter((f) => f.source === 'user').length >= 50)
     fail('LIMIT', 'Remove a saved preference before adding another.')
   const fact: Fact = {

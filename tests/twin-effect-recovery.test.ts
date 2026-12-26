@@ -129,7 +129,8 @@ test('C-04: restarted server process rehydrates already-completed non-composed e
     const deadline = Date.now() + 20_000
     while (Date.now() < deadline) {
       try {
-        const res = await fetch(`${base}/health`)
+        const res = await fetch(`${base}/health`, { headers: { Connection: 'close' } })
+        await res.arrayBuffer()
         if (res.ok) return { child, base }
       } catch {
         await new Promise((r) => setTimeout(r, 150))
@@ -150,7 +151,7 @@ test('C-04: restarted server process rehydrates already-completed non-composed e
   try {
     const tokRes = await fetch(`${proc.base}/api/eval/token`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Connection: 'close' },
       body: JSON.stringify({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }),
     })
     const { token } = (await tokRes.json()) as { token: string }
@@ -299,7 +300,8 @@ test('C-04: natural SIGKILL after real SQLite effect commit recovers repricing, 
       const deadline = Date.now() + 20_000
       while (Date.now() < deadline) {
         try {
-          const res = await fetch(`${base}/health`)
+          const res = await fetch(`${base}/health`, { headers: { Connection: 'close' } })
+          await res.arrayBuffer()
           if (res.ok) return { child, base, getStderr: () => stderrBuf }
         } catch {
           await new Promise((r) => setTimeout(r, 150))
@@ -320,7 +322,7 @@ test('C-04: natural SIGKILL after real SQLite effect commit recovers repricing, 
     try {
       const tokRes = await fetch(`${proc.base}/api/eval/token`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Connection: 'close' },
         body: JSON.stringify({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }),
       })
       const { token } = (await tokRes.json()) as { token: string }

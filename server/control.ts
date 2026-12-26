@@ -102,7 +102,9 @@ export function mountControl(app: Express) {
     const id = z.uuid().parse(req.params.id)
     if (!one('SELECT id FROM control_flows WHERE id=?', id))
       fail('NOT_FOUND', 'Workflow not found.', 404)
-    res.json(flowSteps(id))
+    const steps = flowSteps(id)
+    const foreign = one('SELECT 1 FROM workflow_owners WHERE flow=? AND uid<>?', id, res.locals.uid)
+    res.json(foreign ? steps.filter((s) => s.stage !== 'identity' && s.stage !== 'result') : steps)
   })
   app.get('/api/control/traces/:id', (req, res) => {
     const id = z.uuid().parse(req.params.id)

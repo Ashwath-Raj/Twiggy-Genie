@@ -307,6 +307,11 @@ test('1-014 operator investigation requires ownership and resists foreign workfl
     'Bearer ' + evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }).token
   run('INSERT INTO platform_operators VALUES(?)', authenticate(peer).uid)
   assert.equal((await fetch(path, { headers: { authorization: peer } })).status, 404)
+  const shared = await fetch(base + 'control/workflows/' + flow, {
+    headers: { authorization: peer },
+  })
+  assert.equal(shared.status, 200)
+  assert.ok(!(await shared.text()).includes(data.session))
   assert.equal(
     (
       await fetch(base + 'profile', {

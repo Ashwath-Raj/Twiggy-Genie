@@ -27,3 +27,7 @@ The [starting review](initial.md) reproduced an obsolete snapshot resurrecting a
 | 9-550, 18-820, C-08, C-09, C-10 | Production cases, managed hosting, physical devices, human accessibility and authoritative kitchen evidence remain external. |
 
 [Catalogue checks](catalogue.txt) use the original data. The six failures remain visible. Run `python3 evidence/closure/diagnose.py` from the checkout. No fixture or safety threshold was changed.
+
+## Independent verification
+
+[SkyDive’s follow-up on fb4f915](review-fb4f915.md) reproduced both repairs, the local assistant and the paired prompt comparisons. It also found a file-permission defect. The updated journal uses exclusive owner-only creation, rejects non-regular files and hard links, and restricts existing permissions on attachment. The backup regression checks the file mode. Operator summaries omit foreign identity and result steps. The office-order explanation distinguishes alternatives from matching items. The restart tests close health probe connections before deliberate process termination.

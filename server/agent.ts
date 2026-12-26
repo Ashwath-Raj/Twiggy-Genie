@@ -873,7 +873,7 @@ export async function chat(req: Request, res: Response) {
             const min = alternatives.dishes[0]?.price
             if (min && min * count > limit)
               return ask(
-                'Even the lowest matching price for ' +
+                'No matching option was found. Even the cheapest available alternative for ' +
                   count +
                   ' portions exceeds ₹' +
                   limit +
