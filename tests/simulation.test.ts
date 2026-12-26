@@ -445,7 +445,8 @@ for (const scenario of ['duplicate', 'composed']) {
         first.child.kill('SIGKILL')
         assert.equal((await stopped)[1], 'SIGKILL')
         assert.equal(await pending, null)
-        const restarted = await start(false)
+        const [restarted, observer] = await Promise.all([start(false), start(false)])
+        const parallel = http(observer.base, 'simulation/runs', payload, key)
         const retry = http(restarted.base, 'simulation/runs', payload, key)
         let reports: SimulationReport[] = []
         for (let attempt = 0; attempt < 600; attempt++) {
@@ -458,6 +459,9 @@ for (const scenario of ['duplicate', 'composed']) {
         const repeated = await retry
         assert.equal(repeated.status, 201)
         assert.deepEqual(await repeated.json(), reports[0])
+        const observed = await parallel
+        assert.equal(observed.status, 201)
+        assert.deepEqual(await observed.json(), reports[0])
         const changed = await http(
           restarted.base,
           'simulation/runs',

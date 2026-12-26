@@ -1,5 +1,7 @@
 import { mutate } from './mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as delay } from 'node:timers/promises'
 import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
 import type { Express } from 'express'
@@ -237,6 +239,41 @@ const executions = new Map<string, Promise<SimulationReport>>()
 function runOrObserve(job: Job) {
   const existing = executions.get(job.id)
   if (existing) return existing
+  const result = coordinateJob(job).finally(() => executions.delete(job.id))
+  executions.set(job.id, result)
+  return result
+}
+
+// Hold an OS-backed SQLite write lock outside the commerce database while a
+// worker runs. SIGKILL releases it. No lease clock or stale PID can steal a job.
+async function coordinateJob(job: Job) {
+  const file = one<{ file: string }>(
+    "SELECT file FROM pragma_database_list WHERE name='main'",
+  )?.file
+  if (!file || !['pending', 'running'].includes(job.status)) return runOrRead(job)
+  const lock = new DatabaseSync(file + '.simulation-lock')
+  try {
+    const deadline = performance.now() + 120000
+    for (;;) {
+      try {
+        lock.exec('BEGIN IMMEDIATE')
+        break
+      } catch (error) {
+        if ((error as { errcode?: number }).errcode !== 5) throw error
+        if (performance.now() >= deadline)
+          fail('BUSY', 'The scenario is still running. Check its status.', 409)
+        await delay(75)
+      }
+    }
+    const fresh = one<Job>('SELECT * FROM simulation_jobs WHERE id=? AND uid=?', job.id, job.uid)
+    if (!fresh) fail('NOT_FOUND', 'Simulation job unavailable.', 404)
+    return await runOrRead(fresh)
+  } finally {
+    lock.close()
+  }
+}
+
+function runOrRead(job: Job) {
   if (job.status === 'complete') {
     const saved = one<{ report: string }>(
       'SELECT report FROM simulation_runs WHERE uid=? AND id=?',
@@ -249,9 +286,7 @@ function runOrObserve(job: Job) {
   if (job.status === 'cancelled') fail('CANCELLED', 'The operator cancelled the scenario.')
   if (job.status === 'failed')
     fail('SIMULATION_STOPPED', 'The original simulation already stopped. Start a new run.', 409)
-  const result = runJob(job).finally(() => executions.delete(job.id))
-  executions.set(job.id, result)
-  return result
+  return runJob(job)
 }
 
 // Shutdown leaves unfinished work in the journal. Startup resumes only an unchanged build and dataset.
@@ -341,9 +376,11 @@ export function mountSimulation(app: Express) {
   app.delete('/api/simulation/active', (req, res) => {
     const uid = res.locals.uid
     const { id } = mutate(uid, 'simulation:cancel', req.get('Idempotency-Key'), {}, () => {
-      if (!active || active.uid !== uid) fail('NOT_FOUND', 'No active run for this operator.', 404)
-      stopSimulationJob(active.id, 'cancelled')
-      return { id: active.id }
+      const current = unfinishedSimulation()
+      if (!current || current.uid !== uid)
+        fail('NOT_FOUND', 'No active run for this operator.', 404)
+      stopSimulationJob(current.id, 'cancelled')
+      return { id: current.id }
     })
     if (active?.id === id) active.controller.abort()
     res.json({ ok: true })
