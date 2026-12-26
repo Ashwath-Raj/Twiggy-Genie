@@ -1,8 +1,10 @@
 # Candidate verification
 
-The product remains incomplete. The authoritative [ledger](SPECIFICATION_LEDGER.md) tracks 609 product clauses and ten supplemental criteria. Nine rows have additional direct evidence from checkout, combined catalogue filtering, profile persistence and the storefront review. The remaining classifications are retained pending direct acceptance evidence. CI writes `requirement-evidence.json` alongside the exact ledger and handoff. It matches unique test-title prefixes and browser markers to that revision's logs. A match establishes execution of the cited test only. Unmatched entries, older line references, and titles that cover only part of a requirement require independent review.
+The product remains incomplete. The authoritative [ledger](SPECIFICATION_LEDGER.md) tracks 609 product clauses and ten supplemental criteria. The [Pass 2 report](../../evidence/pass2/REPORT.md) records the additional tests, exact candidate and per-row reconciliation. CI writes `requirement-evidence.json` alongside the exact ledger and handoff. It matches unique test-title prefixes and browser markers to that revision's logs. A match establishes execution of the cited test only. Unmatched entries, older line references, and titles that cover only part of a requirement require independent review.
 
 ## C-05 process recovery
+
+The [supplemental matrix](../../evidence/pass2/effects.jsonl) adds two contending server processes and checks the recovered owner records. Twin recovery uses a separate SQLite lock file beside the application database. Keep its directory writable and shared by the recovering processes. The [publication checks](../../evidence/pass2/publication.txt) separately interrupt the two projection renames.
 
 Run `npm ci`, `npm run models`, then `BUILD_REVISION=$(git rev-parse HEAD) bash tests/run-crash-matrix.sh /tmp/new-matrix.jsonl` on Linux with Node 24.21.0. The destination must be new. The runner creates private disposable synthetic SQLite fixtures from successful integration requests. It removes them on exit. Only the result JSONL belongs in the artifact.
 

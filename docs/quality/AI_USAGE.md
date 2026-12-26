@@ -31,3 +31,7 @@ Codex reproduced the independent audit cases, implemented the order-policy migra
 Codex implemented and tested local hybrid retrieval, photo retrieval and OCR, governed memory, planning and group workflows, operator roles and inventory, supervised execution, experiments and local speech. An evaluator wrote labelled dish-family queries separately from the retrieval implementation. The Chromium speech test uses synthetic microphone audio. Runtime models, measured results and remaining verification boundaries are recorded in [Product verification](../archive/historical-status/PRODUCT_VERIFICATION.md).
 
 Codex performed the full specification audit, added scoped local features and regression checks, and recorded synthetic browser sessions for the updated showcase. The Hindi/Hinglish chapter uses a synthesized recording submitted through the real file chooser. The official evaluation still has six unmet cases. The [audit report](../archive/audits/FEATURE_COVERAGE.md) records the measured results and release prerequisites.
+
+## PR 6 · acceptance pass 2
+
+Codex ran isolated local and CI checks, fixed failures in menu retry, experiments, trace identity, delay explanations and concurrent Twin recovery, and added browser, MCP, SQLite and process-interruption evidence. [Report and limitations](../../evidence/pass2/REPORT.md). Test-only fault adapters supplied failures. They provide no live provider or human accessibility qualification.

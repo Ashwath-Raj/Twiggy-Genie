@@ -1,6 +1,6 @@
 # Twiggy Genie product status
 
-See [candidate verification and evidence boundaries](VALIDATION.md) for the current checks. Older run links describe their respective commits.
+See [the Pass 2 report and evidence](../../evidence/pass2/REPORT.md) and [candidate verification and evidence boundaries](VALIDATION.md) for the current checks. Older run links describe their respective commits.
 
 **Incomplete.** The local ordering product supports the supplied catalogue, account-scoped commerce, explicit checkout, simulated fulfillment, authenticated MCP, durable Digital Twin effect journaling, HTTP/MCP replay matrices, and full Bench run evidence inspection. PRs [#1](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/1), [#2](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/2), [#3](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/3), [#4](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/4), and [#5](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/5) are merged into `main` (PR #5 merge commit `3e44ba68ccc44b8247769191fd360df9dc090067`, exact candidate `4d4e77411fc19206c2ecc5ab15128a099e59fcb5`, exact CI run [`51762258422`](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/51762258422)). Integration on `main` does not constitute independent full-product approval. [Merged PR #5](https://github.com/Ashwath-Raj/Twiggy-Genie/pull/5) · [Engineering handoff](ENGINEERING_HANDOFF.md)
 
@@ -14,27 +14,27 @@ The columns below count individual requirements. A section can contain verified 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Product vision and principle | 1 | 0 | 1 | 0 | 0 | 0 |
 | 1. Product Definition | 5 | 1 | 0 | 0 | 0 | 0 |
-| 2. User-Facing Experience | 29 | 9 | 0 | 0 | 0 | 0 |
-| 3. Core Commerce Platform | 44 | 5 | 0 | 0 | 0 | 0 |
-| 4. MCP Interoperability | 42 | 2 | 0 | 0 | 0 | 0 |
-| 5. Genie Agentic Intelligence | 40 | 26 | 0 | 0 | 0 | 0 |
-| 6. Genie Guard — Deterministic Safety and Transaction Policy | 33 | 10 | 0 | 0 | 0 | 0 |
-| 7. Retrieval Intelligence | 21 | 14 | 0 | 0 | 0 | 0 |
-| 8. Memory and Personalization | 10 | 15 | 0 | 0 | 0 | 0 |
-| 9. Genie Bench — Evaluation and Regression Platform | 54 | 48 | 0 | 0 | 1 | 0 |
-| 10. Simulation and Digital Twin | 21 | 3 | 0 | 0 | 0 | 0 |
-| 11. Recommendations and Meal Intelligence | 8 | 3 | 0 | 0 | 0 | 1 |
-| 12. Advanced Experiences | 35 | 6 | 0 | 0 | 0 | 0 |
-| 13. Genie Control Room — Agent Observability | 18 | 20 | 0 | 0 | 0 | 0 |
-| 14. Experimentation and Agent Optimization | 4 | 4 | 0 | 0 | 0 | 1 |
-| 15. Restaurant Operations Console | 7 | 2 | 0 | 0 | 0 | 0 |
-| 16. Product Design and Interaction | 11 | 13 | 0 | 0 | 0 | 0 |
-| 17. Security, Privacy, and Reliability | 12 | 4 | 0 | 0 | 0 | 0 |
-| 18. Suggested Technical Components | 3 | 5 | 0 | 0 | 1 | 5 |
-| 19. Product Boundaries and Non-Goals | 5 | 4 | 0 | 0 | 0 | 0 |
+| 2. User-Facing Experience | 38 | 0 | 0 | 0 | 0 | 0 |
+| 3. Core Commerce Platform | 49 | 0 | 0 | 0 | 0 | 0 |
+| 4. MCP Interoperability | 44 | 0 | 0 | 0 | 0 | 0 |
+| 5. Genie Agentic Intelligence | 64 | 2 | 0 | 0 | 0 | 0 |
+| 6. Genie Guard — Deterministic Safety and Transaction Policy | 42 | 1 | 0 | 0 | 0 | 0 |
+| 7. Retrieval Intelligence | 35 | 0 | 0 | 0 | 0 | 0 |
+| 8. Memory and Personalization | 24 | 1 | 0 | 0 | 0 | 0 |
+| 9. Genie Bench — Evaluation and Regression Platform | 95 | 7 | 0 | 0 | 1 | 0 |
+| 10. Simulation and Digital Twin | 23 | 1 | 0 | 0 | 0 | 0 |
+| 11. Recommendations and Meal Intelligence | 11 | 0 | 0 | 0 | 0 | 1 |
+| 12. Advanced Experiences | 41 | 0 | 0 | 0 | 0 | 0 |
+| 13. Genie Control Room — Agent Observability | 37 | 1 | 0 | 0 | 0 | 0 |
+| 14. Experimentation and Agent Optimization | 6 | 2 | 0 | 0 | 0 | 1 |
+| 15. Restaurant Operations Console | 9 | 0 | 0 | 0 | 0 | 0 |
+| 16. Product Design and Interaction | 22 | 2 | 0 | 0 | 0 | 0 |
+| 17. Security, Privacy, and Reliability | 16 | 0 | 0 | 0 | 0 | 0 |
+| 18. Suggested Technical Components | 6 | 2 | 0 | 0 | 1 | 5 |
+| 19. Product Boundaries and Non-Goals | 7 | 2 | 0 | 0 | 0 | 0 |
 | 20. Definition of a Complete Product | 0 | 1 | 1 | 0 | 0 | 0 |
 | Additional closure criteria | 4 | 3 | 0 | 0 | 3 | 0 |
-| Total | 407 | 198 | 2 | 0 | 5 | 7 |
+| Total | 579 | 26 | 2 | 0 | 5 | 7 |
 
 ## Open acceptance work
 
