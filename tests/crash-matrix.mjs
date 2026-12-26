@@ -36,7 +36,9 @@ async function run(i) {
     'before-receipt',
     'before-committed',
     'after-committed',
-    ...([0, 1, 2, 3, 4, 5].includes(i) ? ['before-reserved', 'after-reserved'] : []),
+    ...([0, 1, 2, 3, 4, 5].includes(i)
+      ? ['before-reserved', 'after-reserved', 'before-job-result']
+      : []),
   ]) {
     const tmp = mkdtempSync(tmpdir() + '/tg-worker-')
     const file = tmp + '/db'
@@ -68,6 +70,7 @@ async function run(i) {
         point === 'after-committed'
           ? 'committed'
           : point === 'after-reserved' ||
+              point === 'before-job-result' ||
               (point === 'before-committed' && [0, 1, 2, 3, 4, 5].includes(i))
             ? 'reserved'
             : 'absent'
@@ -75,7 +78,16 @@ async function run(i) {
       try {
         observed = JSON.parse(result.out.trim().split('\n').at(-1))
       } catch {}
-      const pass = result?.code === 0 && observed.pass && observed.initial === expected
+      const restart = result?.code === 0 ? await child('restart') : null
+      let resumed = {}
+      if (restart?.code === 0) resumed = JSON.parse(restart.out.trim().split('\n').at(-1))
+      const pass =
+        !!resumed.pass &&
+        resumed.initial === observed.final &&
+        resumed.effect === observed.effect &&
+        result?.code === 0 &&
+        observed.pass &&
+        observed.initial === expected
       const row = {
         build: process.env.BUILD_REVISION,
         i,
@@ -86,6 +98,7 @@ async function run(i) {
         expected,
         signal: crash.signal,
         observed,
+        resumed,
         pass,
       }
       rows.push(row)
@@ -105,7 +118,7 @@ await Promise.all(
 )
 
 if (process.argv.length === 2) {
-  assert.equal(rows.length, 210)
-  assert.equal(new Set(rows.map((r) => r.route + ' ' + r.point)).size, 210)
+  assert.equal(rows.length, 216)
+  assert.equal(new Set(rows.map((r) => r.route + ' ' + r.point)).size, 216)
   assert.ok(rows.every((r) => r.pass))
 }

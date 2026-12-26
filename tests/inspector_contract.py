@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
@@ -52,6 +53,52 @@ def inspect(token, name=None, args=None, extensions="", request_key=None):
     return payload.get("structuredContent", payload)
 
 
+def transport(token, name, args):
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    payload = {"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+               "params": {"name": name, "arguments": args}}
+    request = Request(BASE + "/mcp?extensions=all", json.dumps(payload).encode(), headers)
+    try:
+        with urlopen(request, timeout=20) as response:
+            raw = response.read().decode()
+    except HTTPError as error:
+        assert not token and error.code == 401, (name, error.code)
+        return
+    assert token, name
+    result = json.loads(next((line[5:] for line in raw.splitlines() if line.startswith("data:")), raw))
+    assert result["id"] == 7
+    if "error" in result:
+        assert result["error"]["code"] == -32602 and result["error"]["message"], name
+    else:
+        error = result["result"]
+        assert error.get("isError") and error["content"][0]["type"] == "text" and error["content"][0]["text"], name
+        if "structuredContent" in error:
+            details = error["structuredContent"]
+            assert set(details) == {"error"} and details == json.loads(error["content"][0]["text"]), name
+            assert details["error"]["code"] in {"NOT_FOUND", "INVALID_INPUT"} and details["error"]["message"], name
+
+
+def negative_contract(tools, name, args, token):
+    schema = tools[name]["inputSchema"]
+    assert schema["type"] == tools[name]["outputSchema"]["type"] == "object"
+    assert tools[name]["description"].strip()
+    transport(None, name, args)
+    transport(token, name, {**args, "unexpected": True})
+    required = schema.get("required", [])
+    for prop in required:
+        transport(token, name, {k: v for k, v in args.items() if k != prop})
+    count = 0
+    for prop, rule in schema.get("properties", {}).items():
+        transport(token, name, {**args, prop: {"invalid": True} if rule.get("type") != "object" else 0})
+        for constraint, step in (("minimum", -1), ("maximum", 1)):
+            if constraint in rule:
+                transport(token, name, {**args, prop: rule[constraint] + step})
+                count += 1
+    print(f"PASS negative {name} auth unknown missing={len(required)} types={len(schema.get('properties', {}))} bounds={count}", flush=True)
+
+
 def main():
     token = api("eval/token", PROFILE)["token"]
     guest = api("eval/token", PROFILE)["token"]
@@ -62,7 +109,13 @@ def main():
     assert {tool["name"] for tool in all_tools} == CORE | COMMERCE | PLANNING
     assert all(tool.get("inputSchema") and tool.get("outputSchema") for tool in all_tools)
 
+    tools = {t["name"]: t for t in all_tools}
+    exercised = set()
+
     def call(name, args=None, *, bearer=token, key=None):
+        if name not in exercised:
+            negative_contract(tools, name, args or {}, bearer)
+            exercised.add(name)
         return inspect(bearer, name, args, extension, key)
 
     dish = call("search_restaurants", {"limit": 1})["dishes"][0]
@@ -98,6 +151,10 @@ def main():
     assert call("get_order_receipt", reference)["order"]["status"] == "CANCELLED"
     assert len(call("get_order_history")["orders"]) == len(api("orders", token=token)) == 1
     assert api("orders", token=guest) == []
+    assert exercised == set(tools)
+    for name in ("track_order", "get_order_receipt", "cancel_order"):
+        transport(guest, name, reference)
+    assert not call("view_cart", bearer=guest)["items"]
     print("PASS all 21 tools and persisted receipt isolation")
 
 

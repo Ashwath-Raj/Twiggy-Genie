@@ -23,7 +23,7 @@ const now = Date.now,
   offset = now() - Math.trunc(statSync(fixture + '.db').mtimeMs)
 Date.now = () => now() - offset
 const { makeApp } = await import('../server/app.ts')
-const { db } = await import('../server/db.ts')
+const { db, random } = await import('../server/db.ts')
 if (path.endsWith('rebuild-catalogue'))
   (await import('../server/retrieval-index.ts')).configureCatalogueIndex(process.env.DB_PATH)
 const { authenticate, evaluation } = await import('../server/auth.ts')
@@ -70,7 +70,7 @@ async function invoke(authorization) {
   }
 }
 const initial = outcome()
-if (point !== 'retry') {
+if (!['retry', 'restart'].includes(point)) {
   assert.equal(initial, 'absent')
   const kill = () => {
     writeSync(1, 'INJECT ' + point + '\n')
@@ -79,6 +79,13 @@ if (point !== 'retry') {
   const prepare = DatabaseSync.prototype.prepare
   db.prepare = function (sql) {
     const statement = prepare.call(this, sql)
+    if (point === 'before-job-result' && sql.startsWith('UPDATE mutation_receipts SET response=')) {
+      const run = statement.run.bind(statement)
+      statement.run = (...args) => {
+        if (args.includes(hash) && db.isTransaction) kill()
+        return run(...args)
+      }
+    }
     if (
       point === 'before-receipt' &&
       /^INSERT INTO (mutation_receipts|plan_requests|cart_requests|group_creation_requests)\b/i.test(
@@ -133,15 +140,47 @@ const snapshot = () =>
       ]),
   )
 const jobs = () => db.prepare('SELECT id FROM simulation_jobs ORDER BY id').all()
+function jobEffect() {
+  const receipt = db
+    .prepare(
+      "SELECT scope,response FROM mutation_receipts WHERE uid=? AND key_hash=? AND scope LIKE 'job:%'",
+    )
+    .get(uid, hash)
+  if (!receipt || receipt.response === 'null') return null
+  const { reference } = JSON.parse(receipt.response)
+  if (path.includes('rebuild-catalogue')) {
+    assert.equal(reference.rebuilding, false)
+    assert.ok(reference.durableConfigured && reference.refreshed)
+    return 'catalogue refresh'
+  }
+  if (path.includes('discovery')) {
+    assert.ok(
+      db.prepare('SELECT 1 FROM menu_drafts WHERE id=? AND uid=?').get(reference.draftId, uid),
+    )
+    return 'menu_drafts'
+  }
+  const table = path.includes('bench') ? 'runs' : 'control_experiments'
+  assert.ok(db.prepare('SELECT 1 FROM ' + table + ' WHERE id=?').get(reference.id))
+  return table
+}
+const alternateToken = random()
+const digest = createHash('sha256').update(alternateToken).digest('hex')
+db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest, uid, Date.now() + 300000)
+const alternateAuth = 'Bearer ' + alternateToken
+assert.equal(authenticate(alternateAuth).uid, uid)
 const preJobs = jobs()
 const pre = snapshot()
 const first = await invoke(auth)
 const saved = snapshot()
 const savedJobs = jobs()
 if (initial !== 'absent') assert.deepEqual(savedJobs, preJobs)
-const second = await invoke(auth)
+const [second, concurrent] = await Promise.all([invoke(auth), invoke(auth)])
+const alternate = await invoke(alternateAuth)
+const effect = jobEffect()
 const final = outcome()
 const repeat = snapshot()
+db.prepare('DELETE FROM sessions WHERE hash=?').run(digest)
+assert.equal((await invoke(alternateAuth)).status, 401)
 const changes = (a, b) => Object.keys(a).filter((k) => a[k] !== b[k])
 assert.deepEqual(before, unrelated())
 assert.deepEqual(jobs(), savedJobs)
@@ -150,6 +189,9 @@ if (initial !== 'absent') delta.push(...changes(pre, saved))
 const pass =
   !delta.length &&
   (initial === 'reserved'
+    ? concurrent.uncertain && alternate.uncertain
+    : concurrent.ok && (alternate.ok || alternate.code === 'IDEMPOTENCY_CONFLICT')) &&
+  (initial === 'reserved'
     ? first.uncertain && second.uncertain && final === 'reserved'
     : first.ok && second.ok && final === 'committed')
 console.log(
@@ -157,6 +199,10 @@ console.log(
     initial,
     first,
     second,
+    concurrent,
+    alternate,
+    revoked: 401,
+    effect,
     final,
     delta,
     pass,

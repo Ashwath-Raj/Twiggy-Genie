@@ -218,6 +218,29 @@ test('cart totals, set, remove, isolation and rollback', async () => {
       quantity * 343,
     )
 })
+test('2-049: inclusive price, spice, preparation and delivery boundaries never restore excluded allergens', async () => {
+  const t = await fresh({ diet: 'nonveg' })
+  const query = async (filters: Record<string, unknown>) =>
+    (await api('/api/restaurants/search', t, { restaurant_id: 'R001', limit: 100, ...filters }))
+      .dishes
+  const sample = (await query({})).find(
+    (d: Dish) => d.allergens.length && d.spice_level > 1 && d.prep_minutes > 1,
+  )
+  assert.ok(sample)
+  const has = async (f: Record<string, unknown>) =>
+    (await query(f)).some((d: Dish) => d.id === sample.id)
+  for (const [key, limit] of Object.entries({
+    max_price: sample.price,
+    max_spice: sample.spice_level,
+    max_prep: sample.prep_minutes,
+    max_eta: sample.eta,
+  })) {
+    assert.ok(await has({ [key]: limit }), key)
+    assert.equal(await has({ [key]: Number(limit) - 1 }), false, key)
+  }
+  assert.equal(await has({ exclude_allergens: [sample.allergens[0]] }), false)
+})
+
 test('eligibility filters, ETA, Jain, eggetarian, all allergens, closed and unavailable', async () => {
   for (const diet of ['veg', 'nonveg', 'eggetarian', 'jain']) {
     const t = await fresh({ diet })
@@ -226,12 +249,15 @@ test('eligibility filters, ETA, Jain, eggetarian, all allergens, closed and unav
       min_rating: 3,
       min_spice: 1,
       max_spice: 4,
+      max_prep: 25,
       max_eta: 40,
       limit: 100,
     })
     assert.ok(found.length)
     for (const d of found) {
       assert.ok(d.price <= 350 && d.eta <= 40 && d.eta >= d.prep_minutes && d.is_open)
+      assert.ok(d.spice_level >= 1 && d.spice_level <= 4 && d.prep_minutes <= 25)
+      if (diet === 'veg') assert.equal(d.veg_type, 'veg')
       if (diet === 'jain') assert.ok(d.jain_friendly && d.veg_type === 'veg')
       if (diet !== 'nonveg') assert.notEqual(d.veg_type, 'nonveg')
     }

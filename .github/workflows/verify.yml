@@ -83,7 +83,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run models
           bash tests/run-crash-matrix.sh crash-matrix.jsonl
-          jq -se --arg build "$BUILD_REVISION" 'length == 210 and all(.[]; .pass and .build == $build)' crash-matrix.jsonl
+          jq -se --arg build "$BUILD_REVISION" 'length == 216 and all(.[]; .pass and .build == $build)' crash-matrix.jsonl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

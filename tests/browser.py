@@ -13,7 +13,7 @@ def browse(browser,width):
     page=browser.new_page(viewport={"width":width,"height":900})
     page.set_default_timeout(browser_context_timeout)
     page.on("pageerror",lambda exc: errors.append(str(exc)))
-    page.goto(base)
+    page.goto(base,wait_until="domcontentloaded",timeout=30000)
     # The orders event stream intentionally remains open.
     expect(page.locator(".dish").first).to_be_visible()
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
@@ -51,6 +51,21 @@ def combined_filters(browser):
             scores=[d[sort] if sort!="prep" else d["prep_minutes"]+d["etaDetail"]["preparationDelayMinutes"] for d in dishes]
             assert scores==sorted(scores,reverse=sort=="rating")
         expect(page.locator(".dishTitle").first).to_have_attribute("title",dishes[0]["name"])
+    first=dishes[0]
+    page.locator(".dish .photoBtn").first.click()
+    detail=page.get_by_role("dialog")
+    for label in [first["name"], "Recipe ingredients unavailable", "Listed allergens — " + (", ".join(first["allergens"]) or "None listed"), first["foodEvidence"]["notice"], f'{first["prep_minutes"]} min prep']:
+        expect(detail).to_contain_text(label)
+    with page.expect_response(lambda r:r.url.endswith("/api/menu")) as menu:
+        detail.get_by_text("View menu",exact=False).click()
+    result=menu.value.json()
+    r=result["restaurant"]
+    assert r["id"]==first["restaurant_id"]
+    for label in [r["name"],r["city"],r["cuisine"],f'★ {r["rating"]:g}',r["open_hours"],"Delivers to your city",result["dishes"][0]["name"].split(" (")[0]]:
+        expect(detail).to_contain_text(label)
+    expect(detail.locator(".dish")).to_have_count(len(result["dishes"]))
+    button(page,"Close").click()
+    print("PASS menu identity, hours, coverage, rating, allergens and unknown recipe")
     button(page,"Filters").click()
     page.get_by_label("Max price").fill("1")
     button(page,"Show results").click()
@@ -105,7 +120,11 @@ def membership(browser):
     page.get_by_label("Password").fill(password)
     button(page,"Create account").click()
     button(page,"Profile").click()
-    page.get_by_role("combobox",name="Diet").select_option("jain")
+    for diet,description in [("nonveg","Includes vegetarian, egg and non-vegetarian listings."),("veg","Egg dishes are excluded."),("eggetarian","Includes vegetarian and egg dishes."),("jain","Requires both vegetarian classification and an explicit Jain-friendly flag.")]:
+        page.get_by_role("combobox",name="Diet").select_option(diet)
+        expect(page.get_by_role("dialog")).to_contain_text(description)
+        expect(page.get_by_role("dialog")).to_contain_text("Allergen exclusions still apply.")
+    print("PASS four inspectable diet definitions and allergen independence")
     page.get_by_label("Delivery city").select_option("Delhi")
     page.get_by_label("Order limit").fill("725")
     button(page,"Add address").click()

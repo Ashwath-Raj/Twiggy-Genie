@@ -185,7 +185,10 @@ test('OCR menu rows preserve printed currency and original text; private correct
   assert.equal(response.status, 200)
   const scan = await response.json()
   assert.equal((await concurrent.json()).draftId, scan.draftId)
-  assert.equal((await (await scanImage()).json()).draftId, scan.draftId)
+  for (const retry of await Promise.all([scanImage(), scanImage()])) {
+    assert.equal(retry.status, 200)
+    assert.equal((await retry.json()).draftId, scan.draftId)
+  }
   assert.equal((await scanImage(imagePath.replace('eng', 'hin'))).status, 409)
   const document = () => {
     const form = new FormData()
@@ -199,9 +202,10 @@ test('OCR menu rows preserve printed currency and original text; private correct
   const firstDocument = await document()
   assert.equal(firstDocument.status, 200)
   const savedDocument = await firstDocument.json()
-  const repeatedDocument = await document()
-  assert.equal(repeatedDocument.status, 200)
-  assert.equal((await repeatedDocument.json()).draftId, savedDocument.draftId)
+  for (const retry of await Promise.all([document(), document()])) {
+    assert.equal(retry.status, 200)
+    assert.equal((await retry.json()).draftId, savedDocument.draftId)
+  }
   assert.equal((await api(token, 'discovery/menu-drafts')).length, 2)
   assert.match(scan.menu.source.checksum, /^[a-f0-9]{64}$/u)
   const path = 'discovery/menu-drafts/' + scan.draftId

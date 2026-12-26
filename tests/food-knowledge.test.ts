@@ -17,7 +17,7 @@ process.env.QUIET = '1'
 process.env.STEP_MS = '300000'
 const { makeApp } = await import('../server/app.ts')
 const { authenticate, evaluation, register } = await import('../server/auth.ts')
-const { db, one, run } = await import('../server/db.ts')
+const { db, one, run, hash } = await import('../server/db.ts')
 const { seed } = await import('../server/seed.ts')
 seed()
 const server = makeApp().listen(0, '127.0.0.1')
@@ -225,6 +225,7 @@ test('reviewed ingredient aliases, graph and nutrition are source-bound and lega
     nutrition: { nutrient: 'energy', unit: 'kcal', max: 130, serving: { amount: 100, unit: 'g' } },
   })
   assert.equal(search.dishes[0].id, 'D0001')
+  assert.ok(search.dishes[0].foodEvidence.ingredientNames.includes('Quinoa'))
   assert.deepEqual(
     (
       await api(token, 'restaurants/search', {
@@ -570,6 +571,24 @@ test('scoped graph traverses reviewed ingredient paths, uses them to rank and tr
   const approved = await submit(revised)
   await review(approved.id)
   const graph = await api(token, 'discovery/graph', { root: 'dish:D0001', depth: 2 })
+  const cuisine = 'cuisine:' + hash('South Indian').slice(0, 24)
+  for (const id of ['dish:D0001', 'restaurant:R001', 'ingredient:fixture-quinoa', cuisine]) {
+    const node = graph.nodes.find((n: { id: string }) => n.id === id)
+    assert.equal(node?.kind, id.split(':')[0], id)
+    assert.ok(node.label)
+  }
+  for (const [from, relation, to] of [
+    ['restaurant:R001', 'SERVES', 'dish:D0001'],
+    ['restaurant:R001', 'BELONGS_TO', cuisine],
+    ['dish:D0001', 'CONTAINS', 'ingredient:fixture-quinoa'],
+  ])
+    assert.ok(
+      graph.edges.some(
+        (e: { from: string; relation: string; to: string }) =>
+          e.from === from && e.relation === relation && e.to === to,
+      ),
+      relation,
+    )
   assert.ok(
     graph.nodes.some(
       (n: { id: string; hops: number }) => n.id === 'dish:' + candidate && n.hops === 2,

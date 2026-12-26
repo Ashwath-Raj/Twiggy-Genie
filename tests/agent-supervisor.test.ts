@@ -492,6 +492,13 @@ test('6-336: a recovery burst is limited by authenticated account without blocki
     for (let i = 0; i < 30; i++) assert.equal(await probe(first), 404)
     assert.equal(await probe(first), 429)
     assert.equal(await probe(shopper()), 404)
+    const now = Date.now
+    try {
+      Date.now = () => now() + 60_001
+      assert.equal(await probe(first), 404)
+    } finally {
+      Date.now = now
+    }
   } finally {
     fresh.closeAllConnections()
     fresh.close()

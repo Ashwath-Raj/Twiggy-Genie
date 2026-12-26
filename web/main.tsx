@@ -1447,6 +1447,12 @@ function App() {
                 {menu.restaurant.is_open ? 'Open' : 'Closed'} · ★ {menu.restaurant.rating}
               </p>
               <p>
+                {menu.restaurant.city === profile.city
+                  ? 'Delivers to your city'
+                  : 'Outside your delivery city'}{' '}
+                · City-level coverage only
+              </p>
+              <p>
                 {menu.restaurant.availability.schedule
                   ? 'Simulated weekly schedule · ' + menu.restaurant.availability.timezone
                   : 'Listed hours ' +
@@ -1537,6 +1543,15 @@ function App() {
               <p>
                 {item.veg_type} {item.jain_friendly ? '· Jain friendly' : ''} · Spice{' '}
                 {item.spice_level}/5 · {item.prep_minutes} min prep
+              </p>
+              <p>
+                {item.foodEvidence?.ingredientNames?.length
+                  ? (item.foodEvidence.state === 'synthetic'
+                      ? 'Synthetic ingredients'
+                      : 'Reported ingredients') +
+                    ' — ' +
+                    item.foodEvidence.ingredientNames.join(', ')
+                  : 'Recipe ingredients unavailable'}
               </p>
               <p>
                 Listed allergens —{' '}

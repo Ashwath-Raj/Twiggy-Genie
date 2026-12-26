@@ -110,7 +110,9 @@ async function measure(configuration: Arm, base: string, suites: Suite[]) {
     const invocations: string[] = []
     const invoke = (name: string, args: Record<string, unknown>) => {
       invocations.push(name)
-      return client!.callTool({ name, arguments: args }, undefined, { timeout: 6000 })
+      // Operator experiments can start a cold local index. Keep their deadline
+      // separate from interactive turns and never retry a timed-out write.
+      return client!.callTool({ name, arguments: args }, undefined, { timeout: 30_000 })
     }
     for (const suite of suites) {
       if (suite.module === 'planning') {
@@ -247,6 +249,14 @@ async function measure(configuration: Arm, base: string, suites: Suite[]) {
         )
       }
     }
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === -32001)
+      fail(
+        'EXPERIMENT_TIMEOUT',
+        'Evaluation timed out. No result was promoted. Review the run before retrying.',
+        504,
+      )
+    throw error
   } finally {
     try {
       await client?.close()

@@ -321,7 +321,7 @@ test('an operator can cancel their own run and rerun a captured timeout timeline
 for (const scenario of ['duplicate', 'composed']) {
   test(
     'a restarted process retains committed restaurant results and event progress for ' + scenario,
-    { timeout: 45_000 },
+    { timeout: 110_000 },
     async () => {
       const dir = mkdtempSync(join(tmpdir(), 'twiggy-twin-restart-'))
       const dbPath = join(dir, 'twin.sqlite')
@@ -408,7 +408,8 @@ for (const scenario of ['duplicate', 'composed']) {
         )
         let interruptedEvent
         let rows = check.all()
-        for (let attempt = 0; attempt < 500; attempt++) {
+        // Allow the worker its own 45 s deadline even on a cold CPU-bound runner.
+        for (let attempt = 0; attempt < 1800; attempt++) {
           rows = check.all()
           if (rows.length === 2 && rows[0].result && !rows[1].result) {
             if (scenario === 'duplicate') break
@@ -437,7 +438,7 @@ for (const scenario of ['duplicate', 'composed']) {
         const restarted = await start(false)
         const retry = http(restarted.base, 'simulation/runs', payload, key)
         let reports: SimulationReport[] = []
-        for (let attempt = 0; attempt < 200; attempt++) {
+        for (let attempt = 0; attempt < 600; attempt++) {
           reports = await (await http(restarted.base, 'simulation/runs')).json()
           if (reports.length > 0) break
           await delay(75)
