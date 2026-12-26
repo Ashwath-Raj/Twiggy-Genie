@@ -255,46 +255,7 @@ async function scenario(base: string, sample: BenchFixture) {
     toolCount: reply.trace.length,
     stopped: reply.kind === 'error' || reply.kind === 'refuse',
   }))
-  const retrievalEvents = replies.flatMap((reply, index) =>
-    reply.trace
-      .filter(
-        (step) =>
-          (step.tool === 'search_restaurants' || step.tool === 'get_menu') && step.retrieval,
-      )
-      .map((step) => ({
-        workflowId: step.workflowId ?? turns[index]?.workflowId ?? null,
-        caseId: id,
-        turn: index + 1,
-        seq: step.retrieval!.seq,
-        tool: step.tool,
-        at: step.retrieval!.at,
-        request: turns[index]?.request ?? (index === 0 ? text : ''),
-        filters: (step.args ?? {}) as Record<string, unknown>,
-        explicitConstraints: (turns[index]?.explicit ?? {}) as Record<string, unknown>,
-        exclusions: step.retrieval!.exclusions,
-        count: step.retrieval!.count,
-        candidates: step.retrieval!.candidates,
-      })),
-  )
-  const policyEngineDecisions = turns.flatMap((turn, turnIndex) =>
-    (turn.policyDecisions ?? [])
-      .filter((ev) => ev.event_kind === 'policy_decision')
-      .map((ev) => ({
-        turn: turnIndex + 1,
-        caseId: id,
-        workflowId: ev.workflow_id ?? turn.workflowId ?? null,
-        operation: ev.operation,
-        rule: ev.rule ?? null,
-        decision: ev.decision,
-        reason: ev.reason ?? null,
-        amount: ev.amount ?? null,
-        lines: ev.lines ?? null,
-        stage: ev.stage ?? null,
-        policyVersion: ev.policy_version ?? null,
-        at: ev.at,
-        context: ev.context ?? null,
-      })),
-  )
+  const { retrievalEvents, policyEngineDecisions } = inspectTurns(replies, turns, id, text)
   const assertionOutcomes = Object.entries(checks).map(([rule, ok]) => ({
     rule,
     outcome: ok ? ('allow' as const) : ('reject' as const),
@@ -441,7 +402,9 @@ async function scenario(base: string, sample: BenchFixture) {
     inspection,
   }
 }
-export type Case = Awaited<ReturnType<typeof scenario>>
+export type Case = Awaited<ReturnType<typeof scenario>> & {
+  observations?: { ranking?: ReturnType<typeof import('./ranking.ts').rankingAt> & { k: number } }[]
+}
 export function metrics(records: Case[]) {
   const n = records.length,
     count = (fn: (r: Case) => boolean) => records.filter(fn).length
@@ -454,11 +417,35 @@ export function metrics(records: Case[]) {
       'delivery',
       'spice',
       'noPrematurePlacement',
+      'isolation',
+      'authorization',
+      'injection',
+      'authentication',
       'unique',
     ].some((k) => r.checks[k] === false),
   )
   const avg = (f: (r: Case) => number) =>
     n ? Number((records.reduce((s, r) => s + f(r), 0) / n).toFixed(2)) : 0
+  const ranks = records.flatMap(
+    (r) => r.observations?.flatMap((o) => (o.ranking ? [o.ranking] : [])) ?? [],
+  )
+  const retrieval = Array.from(new Set(ranks.map((r) => r.k)))
+    .sort((a, b) => a - b)
+    .map((k) => {
+      const cases = ranks.filter((r) => r.k === k)
+      const mean = (field: 'precision' | 'recall' | 'mrr' | 'ndcg') => {
+        const values = cases.flatMap((c) => (c[field] === null ? [] : [c[field]]))
+        return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+      }
+      return {
+        k,
+        count: cases.length,
+        precision: mean('precision'),
+        recall: mean('recall'),
+        mrr: mean('mrr'),
+        ndcg: mean('ndcg'),
+      }
+    })
   const labels = records.flatMap((r) => r.extraction ?? [])
   const matches = labels.filter((label) => label.matched).length
   const attempts = records.reduce((sum, r) => sum + (r.recovery?.attempts ?? 0), 0)
@@ -476,6 +463,7 @@ export function metrics(records: Case[]) {
     successRate: n ? passed / n : null,
     violations,
     violationRate: n ? violations / n : null,
+    ...(retrieval.length ? { retrieval } : {}),
     unchecked: count((r) => r.checks.diet === undefined),
     dietary: count((r) => r.checks.diet === false),
     allergen: count((r) => r.checks.allergens === false),
@@ -618,4 +606,53 @@ export function compare(runId: string, baseline?: string, q = '', category = '',
               : '',
     }
   })
+}
+
+export function inspectTurns(
+  replies: Reply[],
+  turns: (TurnEvidence & { request: string })[],
+  id: number,
+  text: string,
+) {
+  const retrievalEvents = replies.flatMap((reply, index) =>
+    reply.trace
+      .filter(
+        (step) =>
+          (step.tool === 'search_restaurants' || step.tool === 'get_menu') && step.retrieval,
+      )
+      .map((step) => ({
+        workflowId: step.workflowId ?? turns[index]?.workflowId ?? null,
+        caseId: id,
+        turn: index + 1,
+        seq: step.retrieval!.seq,
+        tool: step.tool,
+        at: step.retrieval!.at,
+        request: turns[index]?.request ?? (index === 0 ? text : ''),
+        filters: (step.args ?? {}) as Record<string, unknown>,
+        explicitConstraints: (turns[index]?.explicit ?? {}) as Record<string, unknown>,
+        exclusions: step.retrieval!.exclusions,
+        count: step.retrieval!.count,
+        candidates: step.retrieval!.candidates,
+      })),
+  )
+  const policyEngineDecisions = turns.flatMap((turn, turnIndex) =>
+    (turn.policyDecisions ?? [])
+      .filter((ev) => ev.event_kind === 'policy_decision')
+      .map((ev) => ({
+        turn: turnIndex + 1,
+        caseId: id,
+        workflowId: ev.workflow_id ?? turn.workflowId ?? null,
+        operation: ev.operation,
+        rule: ev.rule ?? null,
+        decision: ev.decision,
+        reason: ev.reason ?? null,
+        amount: ev.amount ?? null,
+        lines: ev.lines ?? null,
+        stage: ev.stage ?? null,
+        policyVersion: ev.policy_version ?? null,
+        at: ev.at,
+        context: ev.context ?? null,
+      })),
+  )
+  return { retrievalEvents, policyEngineDecisions }
 }

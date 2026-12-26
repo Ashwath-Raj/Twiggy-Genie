@@ -134,6 +134,7 @@ async function execute(
                   eff.eventId,
                   eff.effectId,
                   eff.afterState ?? {},
+                  workerId,
                 )
                 // Deterministic test-only failpoint (disabled unless env var is explicitly set).
                 if (process.env.TWIGGY_TEST_SIM_EXIT_AFTER_EFFECT === eff.effectId) {
@@ -149,6 +150,7 @@ async function execute(
                   eff.eventId,
                   eff.effectId,
                   eff.reason ?? 'Simulated effect failure',
+                  workerId,
                 )
                 worker.postMessage({ effectAck: eff.seq, alreadyCompleted: false })
               }

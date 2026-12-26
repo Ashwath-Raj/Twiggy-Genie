@@ -1,3 +1,4 @@
+import './isolated-db.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -240,7 +241,7 @@ test('Workstream E: Digital Twin event-effect journal prevents duplicate effect 
       beforeState: { stock: 5 },
     })
     assert.equal(first.alreadyCompleted, false)
-    completeSimulationEffect(job.id, 0, eventId, effectId, { stock: 4 })
+    completeSimulationEffect(job.id, 0, eventId, effectId, { stock: 4 }, 'w-1')
     const replay = beginSimulationEffect({
       job: job.id,
       position: 0,
@@ -252,6 +253,11 @@ test('Workstream E: Digital Twin event-effect journal prevents duplicate effect 
       beforeState: { stock: 4 },
     })
     assert.equal(replay.alreadyCompleted, true)
+    assert.throws(
+      () => completeSimulationEffect(job.id, 0, eventId, effectId, { stock: 0 }, 'w-1'),
+      /no longer owns/,
+    )
+    assert.deepEqual(simulationEventEffects(job.id, 0).at(-1)?.after_state, { stock: 4 })
   }
   beginSimulationEffect({
     job: job.id,
@@ -263,11 +269,27 @@ test('Workstream E: Digital Twin event-effect journal prevents duplicate effect 
     attempt: 1,
     beforeState: { status: 'open' },
   })
-  failSimulationEffect(job.id, 0, 'evt-fail', 'eff-fail', 'Simulated dependency outage')
+  failSimulationEffect(job.id, 0, 'evt-fail', 'eff-fail', 'Simulated dependency outage', 'w-1')
   const effects = simulationEventEffects(job.id, 0)
   assert.equal(effects.length, 7)
   assert.equal(effects.at(-1)?.state, 'failed')
   assert.equal(effects.at(-1)?.failure_reason, 'Simulated dependency outage')
+  const retry = beginSimulationEffect({
+    job: job.id,
+    position: 0,
+    eventId: 'evt-fail',
+    tick: 9,
+    effectId: 'eff-fail',
+    workerId: 'w-2',
+    attempt: 2,
+    beforeState: { status: 'open' },
+  })
+  assert.equal(retry.record.attempt, 2)
+  assert.throws(
+    () => failSimulationEffect(job.id, 0, 'evt-fail', 'eff-fail', 'late', 'w-1'),
+    /no longer owns/,
+  )
+  completeSimulationEffect(job.id, 0, 'evt-fail', 'eff-fail', { status: 'closed' }, 'w-2')
   // Release the single-worker slot so subsequent test suites sharing DB_PATH can run Digital Twin jobs.
   run("UPDATE simulation_jobs SET status='complete' WHERE id=?", job.id)
 })

@@ -401,3 +401,71 @@ test('Hindi and code-switched restrictions persist across English turns without 
     assert.deepEqual(await data(token, 'orders'), [])
   }
 })
+
+test('C-02: reconcile a committed chat checkout after termination without replaying the order', async () => {
+  const { authenticate } = await import('../server/auth.ts')
+  const {
+    claimAgentRequest,
+    createRequestTasks,
+    recordRequestTask,
+    rememberCheckout,
+    recoverInterruptedAgentRequests,
+  } = await import('../server/agent-requests.ts')
+  const { placeOrder } = await import('../server/commerce.ts')
+  const token = shopper()
+  const { uid, session } = authenticate('Bearer ' + token)
+  const preview = await say(base, token, 'Add a masala dosa')
+  const confirmation = preview.action_id!
+  assert.ok(confirmation)
+  const id = crypto.randomUUID()
+  claimAgentRequest(uid, session, id, 'Confirm order', confirmation)
+  createRequestTasks(uid, id, [{ id: 1, specialist: 'conversation', text: 'Confirm order' }])
+  recordRequestTask(uid, id, 1, 'running')
+  assert.throws(() => rememberCheckout(uid, 'another session', id, confirmation))
+  rememberCheckout(uid, session, id, confirmation)
+  const receipt = placeOrder(uid, session, confirmation)
+  recoverInterruptedAgentRequests()
+  recoverInterruptedAgentRequests()
+  const progress = await data(token, 'chat/requests/' + id)
+  assert.equal(progress.receipt.order_id, receipt.order_id)
+  assert.equal(progress.status, 'done')
+  assert.equal(progress.tasks[0].recoveryState, 'Committed')
+  assert.ok(!JSON.stringify(progress).includes(confirmation))
+  assert.equal((await data(token, 'orders')).length, 1)
+})
+
+test('C-01: single-turn records, profile continuity and multilingual account recovery do not replay cart edits', async () => {
+  const { authenticate } = await import('../server/auth.ts')
+  const { updateProfile } = await import('../server/commerce.ts')
+  const {
+    claimAgentRequest,
+    createRequestTasks,
+    recordAgentRecoveryPolicy,
+    interruptAgentRequest,
+    correctWorkflowTask,
+    resumeAgentReads,
+  } = await import('../server/agent-requests.ts')
+  const token = shopper()
+  const { uid, session } = authenticate('Bearer ' + token)
+  const single = crypto.randomUUID()
+  await (await request(base, 'chat', token, { text: 'मेरा कार्ट दिखाओ', request_id: single })).text()
+  assert.equal((await data(token, 'chat/requests/' + single)).tasks[0].status, 'cart')
+  updateProfile(uid, { budget: 650 }, undefined, true)
+  assert.equal((await data(token, 'chat')).at(-1).input, 'मेरा कार्ट दिखाओ')
+  const id = crypto.randomUUID()
+  claimAgentRequest(uid, session, id, 'View cart then track my order')
+  createRequestTasks(uid, id, [
+    { id: 1, specialist: 'conversation', text: 'View cart' },
+    { id: 2, specialist: 'conversation', text: 'Track my order', dependsOn: 1 },
+  ])
+  recordAgentRecoveryPolicy(uid, id)
+  interruptAgentRequest(uid, id)
+  assert.throws(() => correctWorkflowTask(uid, 'other login', id, 1, 'View cart', 0))
+  correctWorkflowTask(uid, session, id, 1, 'मेरा कार्ट दिखाओ', 0)
+  assert.throws(() => correctWorkflowTask(uid, session, id, 1, 'View cart', 0))
+  correctWorkflowTask(uid, session, id, 2, 'मेरे ऑर्डर दिखाओ', 0)
+  const tasks = resumeAgentReads(uid, session, id).tasks
+  assert.match(tasks[0].outcome.text, /खाली/)
+  assert.match(tasks[1].outcome.text, /कोई ऑर्डर नहीं/)
+  assert.deepEqual((await data(token, 'cart')).items, [])
+})

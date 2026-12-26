@@ -1,7 +1,10 @@
 import { z } from 'zod'
-import { did, rid } from './schema.ts'
+import { did, rid, dish, ticket } from './schema.ts'
 
 export const itemOutput = z.looseObject({
+  ...dish.shape,
+  available: z.boolean(),
+  is_open: z.boolean(),
   id: did,
   restaurant_id: rid,
   name: z.string(),
@@ -43,7 +46,7 @@ export const coreOutput = {
   add_to_cart: cartSchema,
   view_cart: cartSchema,
   preview_order: cartSchema.extend({
-    confirmation_id: z.string(),
+    confirmation_id: ticket,
     expires_at: z.int(),
     requires_renewal: z.boolean(),
   }),
@@ -60,8 +63,8 @@ export function structuredOutput(success: z.ZodObject) {
     .partial()
     .extend({ error: z.strictObject({ code: z.string(), message: z.string() }).optional() })
     .superRefine((value, context) => {
-      if (!value.error && !success.safeParse(value).success)
-        context.addIssue({ code: 'custom', message: 'Missing required tool result fields.' })
+      if (value.error ? Object.keys(value).length !== 1 : !success.safeParse(value).success)
+        context.addIssue({ code: 'custom', message: 'Invalid or ambiguous tool result.' })
     })
     .meta({ oneOf: [{ required: ['error'] }, { required }] })
 }

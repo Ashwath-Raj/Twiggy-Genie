@@ -7,7 +7,7 @@ import { tighten, endOrder } from './policy.ts'
 import { declaration } from './declarations.ts'
 import { interpret } from './intent.ts'
 import { captureCatalogue, captureCatalogueInTransaction } from './catalogue-snapshot.ts'
-import { all, one, run, tx } from './db.ts'
+import { all, one, run, tx, hash } from './db.ts'
 import {
   activeVariant,
   buildVersion,
@@ -45,20 +45,23 @@ const planningFixture = {
   input: { name: 'Experiment lunch', start: '2027-01-11', days: 1, meals: ['Lunch'], budget: 900 },
 }
 type Suite = { id: string; version: number; module: 'search' | 'planning'; fixtures: string[] }
+const generation = () =>
+  one<{ id: number }>('SELECT COALESCE(MAX(id),0) id FROM control_versions')!.id
 const registeredSuites = new Map<string, string[]>([
   ['discovery', ['literal', 'alias', 'spelling', 'underspecified']],
   ['constraints', ['budget', 'exclusion']],
 ])
 
 export function registerExperimentSuite(name: string, caseIds: string[]) {
-  if (!name.trim() || !caseIds.length) fail('INVALID_SUITE', 'Suite name and case IDs required.')
+  if (!name.trim() || !caseIds.length || new Set(caseIds).size !== caseIds.length)
+    fail('INVALID_SUITE', 'Suite name and case IDs required.')
   if (
     registeredSuites.has(name.trim()) ||
     name.trim() === 'planning' ||
     caseIds.some((id) => !cases.some((fixture) => fixture.id === id))
   )
     fail('INVALID_SUITE', 'Use a distinct suite name and known search fixtures.')
-  registeredSuites.set(name.trim(), [...new Set(caseIds)])
+  registeredSuites.set(name.trim(), [...caseIds])
 }
 
 export function listExperimentSuites() {
@@ -293,7 +296,20 @@ function promotionSuites(baseline: Measurement, candidate: Measurement, suites: 
   const consistent = [baseline, candidate].every(
     (arm) =>
       arm.samples.length === suites.reduce((n, s) => n + s.fixtures.length, 0) &&
-      arm.samples.every((s) => measured(s) && s.calls === (s.suiteId === 'planning' ? 1 : 2)) &&
+      arm.samples.every(
+        (s) =>
+          measured(s) &&
+          (s.suiteId === 'planning'
+            ? s.calls === 1
+            : s.calls === 2 &&
+              s.stages.join() ===
+                (arm.configuration.workflow === 'specialists'
+                  ? 'interpret,literal-constraints,catalogue,menu-crosscheck,rank'
+                  : 'interpret,catalogue') &&
+              (s.model === 'local') ===
+                (instruments[arm.configuration.variant].provider === 'local') &&
+              (!s.hit || s.id === 'underspecified' || s.candidates.length > 0)),
+      ) &&
       arm.calls === arm.samples.reduce((n, s) => n + s.calls, 0) &&
       arm.ms === arm.samples.reduce((n, s) => n + s.ms, 0) &&
       arm.cost === arm.samples.reduce((n, s) => n + s.cost!, 0) &&
@@ -395,12 +411,14 @@ export async function compareExperiment(
     dataset = datasetVersion(),
     build = buildVersion()
   try {
+    const version = generation()
     const manifest = suiteManifest()
     const catalogue = captureCatalogue()
     const baseline = await measure(input.baseline, base, manifest)
     if (captureCatalogue() !== catalogue) fail('STALE', 'Catalogue changed during comparison.')
     const candidate = await measure(input.candidate, base, manifest)
     if (
+      generation() !== version ||
       captureCatalogue() !== catalogue ||
       datasetVersion() !== dataset ||
       buildVersion() !== build ||
@@ -429,6 +447,7 @@ export async function compareExperiment(
         input.candidate.variant,
         JSON.stringify(result),
       )
+      run('INSERT INTO control_evidence VALUES(?,?,?)', id, version, hash(JSON.stringify(result)))
       complete?.({ id })
     })
     return { id, started, dataset, build, ...result }
@@ -438,9 +457,17 @@ export async function compareExperiment(
 }
 type RecordRow = { id: string; started: number; dataset: string; build: string; result: string }
 export const experiments = () =>
-  all<RecordRow>(
-    'SELECT id,started,dataset,build,result FROM control_experiments ORDER BY started DESC LIMIT 30',
-  ).map(({ result, ...r }) => ({ ...r, ...(JSON.parse(result) as ExperimentResult) }))
+  all<RecordRow & { generation: number | null; digest: string | null }>(
+    'SELECT c.id,c.started,c.dataset,c.build,c.result,e.generation,e.digest FROM control_experiments c LEFT JOIN control_evidence e ON e.experiment=c.id ORDER BY c.started DESC LIMIT 30',
+  ).map(({ result, generation: version, digest, ...r }) => ({
+    ...r,
+    ...(JSON.parse(result) as ExperimentResult),
+    stale:
+      version !== generation() ||
+      digest !== hash(result) ||
+      r.build !== buildVersion() ||
+      r.dataset !== datasetVersion(),
+  }))
 export function experiment(id: string) {
   const row = one<RecordRow>(
     'SELECT id,started,dataset,build,result FROM control_experiments WHERE id=?',
@@ -456,6 +483,15 @@ export function promote(uid: number, id: string, key?: string) {
       RecordRow & { baseline: z.infer<typeof variant>; candidate: z.infer<typeof variant> }
     >('SELECT * FROM control_experiments WHERE id=?', id)
     if (!row) fail('NOT_FOUND', 'Experiment not found.', 404)
+    const evidence = one<{ generation: number; digest: string }>(
+      'SELECT generation,digest FROM control_evidence WHERE experiment=?',
+      id,
+    )
+    if (!evidence || generation() !== evidence.generation || evidence.digest !== hash(row.result))
+      fail(
+        'REGRESSION',
+        'Evidence is missing, changed or predates the active version. Run another comparison.',
+      )
     const result = JSON.parse(row.result) as ExperimentResult
     const manifest = suiteManifest()
     const evaluations = promotionSuites(result.baseline, result.candidate, manifest)

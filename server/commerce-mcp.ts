@@ -8,7 +8,7 @@ import { search, menu } from './catalogue.ts'
 import { user } from './db.ts'
 import { recordToolPolicy } from './control-runtime.ts'
 import { did, rid, edit, evalProfile, profile, orderRef, errorResult } from './schema.ts'
-import { cartSchema, receiptSchema, structuredOutput } from './mcp-output.ts'
+import { cartSchema, receiptSchema, structuredOutput, itemOutput } from './mcp-output.ts'
 import { recommend, recommendInput } from './recommendations.ts'
 
 export function registerCommerceMcp(server: McpServer, uid: number, key?: string) {
@@ -92,7 +92,23 @@ export function registerCommerceMcp(server: McpServer, uid: number, key?: string
     'get_recommendations',
     'Get policy-filtered recommendations with contextual explanations. Read-only.',
     recommendInput,
-    z.looseObject({ picks: z.array(z.unknown()), pairs: z.array(z.unknown()) }),
+    z.looseObject({
+      picks: z.array(
+        z.looseObject({
+          dish: itemOutput,
+          reasons: z.array(z.string()),
+          quantity: z.int().positive(),
+          total: z.number().positive(),
+        }),
+      ),
+      pairs: z.array(
+        z.looseObject({
+          items: z.array(z.strictObject({ dish: itemOutput, quantity: z.int().positive() })).min(2),
+          total: z.number().positive(),
+          reason: z.string(),
+        }),
+      ),
+    }),
     (data) => recommend(uid, data),
   )
   tool(
@@ -113,7 +129,17 @@ export function registerCommerceMcp(server: McpServer, uid: number, key?: string
     'get_order_receipt',
     'Read a simulated receipt and the recorded status history for one of your own orders.',
     orderRef,
-    z.object({ order: receiptSchema, events: z.array(z.unknown()) }),
+    z.object({
+      order: receiptSchema,
+      events: z.array(
+        z.strictObject({
+          status: receiptSchema.shape.status,
+          previous: receiptSchema.shape.status.nullable(),
+          recorded: z.int(),
+          source: z.string(),
+        }),
+      ),
+    }),
     ({ order_id }) => ({ order: track(uid, order_id), events: orderEvents(uid, order_id) }),
   )
 

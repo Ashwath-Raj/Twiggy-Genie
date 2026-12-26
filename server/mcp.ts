@@ -59,7 +59,7 @@ export const tools = {
   ),
   get_menu: define(
     'get_menu',
-    'Get restaurant details and dishes with dietary and budget filters.',
+    'Read restaurant details and eligible dishes in the delivery city. Account and current-order restrictions still apply.',
     filters.extend({ restaurant_id: rid }),
     menu,
   ),
@@ -71,19 +71,19 @@ export const tools = {
   ),
   view_cart: define(
     'view_cart',
-    'Read the current cart with server totals and ETA.',
+    'Read your cart, including any blocked lines, server totals and simulated ETA. This does not authorize checkout.',
     z.strictObject({}),
     cartView,
   ),
   preview_order: define(
     'preview_order',
-    'Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.',
+    'Creates a single-use, five-minute preview tied to this login and exact cart, replacing earlier previews. Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.',
     previewInput,
     (u, a, session, key) => preview(u, session, a.renew_confirmation_id, key),
   ),
   place_order: define(
     'place_order',
-    'Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once.',
+    'Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once, reserves stock and clears the cart. Retry with the original Idempotency-Key.',
     place,
     (u, a, session, key) => placeOrder(u, session, a.confirmation_id, key),
   ),
@@ -95,7 +95,7 @@ export const tools = {
   ),
   cancel_order: define(
     'cancel_order',
-    'Cancel your PLACED or ACCEPTED order after explicit approval.',
+    'Cancel your own PLACED or ACCEPTED order after explicit approval. Restores its reserved inventory. Retry with the original Idempotency-Key.',
     orderRef,
     (u, a, _session, key) => cancel(u, a.order_id, key),
   ),

@@ -18,6 +18,25 @@ const authoredExample = JSON.stringify(
 const moduleExample = JSON.stringify(
   [
     {
+      name: 'Checkout safety and preference correction',
+      profile: { city: 'Bengaluru', diet: 'veg', allergens: ['gluten'], budget: 500 },
+      steps: [
+        {
+          fixture: { module: 'checkout-protocol' },
+          expect: [{ path: ['cancelled'], equals: true }],
+        },
+        {
+          fixture: {
+            module: 'memory-cycle',
+            original: 'Mysore Masala Dosa',
+            replacement: 'Idli Sambar',
+          },
+          expect: [{ path: ['deleted'], equals: true }],
+        },
+      ],
+      receipts: 1,
+    },
+    {
       name: 'Spending and commerce',
       profile: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 },
       steps: [
@@ -52,6 +71,17 @@ type CartSnapshot = {
 }
 
 type RunEvidenceCase = {
+  observations?: {
+    ranking?: Record<string, number | null>
+    module: string
+    status: string
+    checks?: Record<string, boolean>
+    operations: string[]
+    assertions: boolean[]
+  }[]
+  expected?: unknown
+  profile?: unknown
+  usage?: { tokens: number | null; costUSD: number | null }
   id: number
   category: string
   passed: boolean
@@ -239,6 +269,9 @@ export function BenchSuite({
     }
   }, [active])
   const inspected = evidence?.cases.find((item) => item.id === selectedCase) ?? evidence?.cases[0]
+  const moduleIndex = context?.moduleCaseIds?.indexOf(inspected?.id ?? 0) ?? -1
+  const original = context?.fixtures.find((f) => f.id === inspected?.id)
+  const moduleCase = context?.moduleCases?.[moduleIndex]
   return (
     <div className="stack">
       <details>
@@ -381,6 +414,12 @@ export function BenchSuite({
             Exact replay uses these inputs and checks the original build, runner and catalogue
             version.
           </p>
+          {context.review && (
+            <p>
+              Regression from {context.review.run} · case {context.review.caseId} ·{' '}
+              {context.review.failure} · {context.review.reason}
+            </p>
+          )}
           {context.authoredDataset && (
             <button
               type="button"
@@ -445,6 +484,119 @@ export function BenchSuite({
               ))}
             </select>
           </label>
+          {inspected.usage && (
+            <p>
+              Tokens {inspected.usage.tokens ?? 'unmeasured'} · USD{' '}
+              {inspected.usage.costUSD ?? 'unmeasured'}
+            </p>
+          )}
+          {inspected.observations?.map((step, i) => (
+            <details key={i}>
+              <summary>
+                {step.module} · {step.status}
+              </summary>
+              <p>{step.operations.join(' → ')}</p>
+              {step.ranking && (
+                <p>
+                  {Object.entries(step.ranking)
+                    .map(([k, v]) => k + ' ' + (v === null ? 'unmeasured' : Number(v.toFixed(4))))
+                    .join(' · ')}
+                </p>
+              )}
+              {Object.entries(step.checks ?? {}).map(([name, ok]) => (
+                <p key={name}>
+                  {name} · {ok ? 'Pass' : 'Fail'}
+                </p>
+              ))}
+              <p>Assertions {step.assertions.map((ok) => (ok ? 'Pass' : 'Fail')).join(' · ')}</p>
+            </details>
+          ))}
+          {!inspected.passed && inspected.profile != null && (
+            <details key={active + inspected.id}>
+              <summary>Review failure and run as a new regression</summary>
+              <p>{inspected.failure} · Original expectation</p>
+              <pre>{JSON.stringify(inspected.expected, null, 2)}</pre>
+              <form
+                className="stack"
+                onSubmit={async (event) => {
+                  event.preventDefault()
+                  const data = new FormData(event.currentTarget)
+                  setBusy(true)
+                  try {
+                    const expected = JSON.parse(String(data.get('expected')))
+                    const dataset = moduleCase
+                      ? {
+                          moduleCases: [
+                            {
+                              ...moduleCase,
+                              receipts: expected.receipts,
+                              steps: moduleCase.steps.map((s, i) => ({
+                                ...s,
+                                expect: expected.assertions[i],
+                              })),
+                            },
+                          ],
+                        }
+                      : {
+                          authored: [
+                            {
+                              text: inspected.input,
+                              profile: inspected.profile,
+                              followups: original?.authored?.followups ?? [],
+                              assert: expected,
+                            },
+                          ],
+                        }
+                    const run = await api<{ id: string }>('bench/suites/run', {
+                      name: 'Regression ' + inspected.id,
+                      minimumPassPercent: 100,
+                      profile: context?.profile ?? 'catalogue',
+                      ...dataset,
+                      review: {
+                        run: active,
+                        caseId: inspected.id,
+                        approved: data.has('approve'),
+                        reason: data.get('reason'),
+                      },
+                    })
+                    await useRun(run.id)
+                  } catch (e) {
+                    setError((e as Error).message)
+                  } finally {
+                    setBusy(false)
+                  }
+                }}
+              >
+                <label>
+                  Reviewed expectations (JSON)
+                  <textarea
+                    required
+                    name="expected"
+                    rows={6}
+                    defaultValue={JSON.stringify(
+                      moduleCase
+                        ? {
+                            receipts: moduleCase.receipts,
+                            assertions: moduleCase.steps.map((s) => s.expect),
+                          }
+                        : (original?.authored?.assert ?? { reply: 'clarify', receipts: 0 }),
+                      null,
+                      2,
+                    )}
+                  />
+                </label>
+                <label>
+                  Reason for review
+                  <input name="reason" minLength={8} maxLength={240} required />
+                </label>
+                <label>
+                  <input type="checkbox" required name="approve" /> I approve these expectations for
+                  a separate test. The original result stays unchanged.
+                </label>
+                <button disabled={busy}>Run reviewed regression</button>
+              </form>
+            </details>
+          )}
           {inspected.comparison && (
             <p>
               <strong>Original vs Replay:</strong> original{' '}

@@ -1,3 +1,4 @@
+import { cart, readOrder } from './commerce.ts'
 import { translate } from './retrieval-ontology.ts'
 import { search } from './catalogue.ts'
 import { effective } from './policy.ts'
@@ -5,6 +6,7 @@ import { all, db, hash, one, random, run, tx } from './db.ts'
 import { fail } from './schema.ts'
 import { planningChat, planningDraftInput } from './planning-chat.ts'
 import {
+  accountRead,
   correctedDiscoveryRead,
   correctedPlanningRead,
   type AgentTask,
@@ -39,6 +41,11 @@ db.exec(`
     status TEXT NOT NULL DEFAULT 'pending',
     outcome TEXT,
     PRIMARY KEY(uid,request_id,id),
+    FOREIGN KEY(uid,request_id) REFERENCES agent_requests(uid,id) ON DELETE CASCADE
+  );
+  CREATE TABLE IF NOT EXISTS agent_checkout_attempts(
+    uid INTEGER NOT NULL, request_id TEXT NOT NULL, digest TEXT NOT NULL,
+    PRIMARY KEY(uid,request_id),
     FOREIGN KEY(uid,request_id) REFERENCES agent_requests(uid,id) ON DELETE CASCADE
   );
   CREATE TABLE IF NOT EXISTS agent_task_write_keys(
@@ -193,6 +200,47 @@ export function finishAgentRequest(uid: number, id: string, reply: Reply) {
   )
 }
 
+// Bind the request only while its owner and session still have this live preview.
+export function rememberCheckout(uid: number, session: string, id: string, confirmation: string) {
+  const digest = hash(confirmation)
+  const bound = run(
+    `INSERT INTO agent_checkout_attempts
+    SELECT r.uid,r.id,c.hash FROM agent_requests r JOIN confirmations c ON c.uid=r.uid AND c.session=r.session
+    WHERE r.uid=? AND r.session=? AND r.id=? AND r.status='running' AND c.hash=? AND c.expires>?`,
+    uid,
+    session,
+    id,
+    digest,
+    Date.now(),
+  )
+  if (!bound.changes)
+    fail('INVALID_CONFIRMATION', 'This preview is no longer active. Request a fresh one.')
+}
+
+function reconcileCheckout(uid: number, id: string) {
+  const match = one<{ oid: string }>(
+    `SELECT o.id oid FROM agent_checkout_attempts a
+    JOIN orders o ON o.uid=a.uid AND o.confirmation=a.digest
+    JOIN agent_requests r ON r.uid=a.uid AND r.id=a.request_id
+    WHERE a.uid=? AND a.request_id=? AND r.status='interrupted'`,
+    uid,
+    id,
+  )
+  if (!match) return
+  const order = readOrder(uid, match.oid)
+  const reply: Reply = {
+    kind: 'order',
+    text: 'Recovered your simulated order. No new order was placed.',
+    order,
+    trace: [],
+    model: 'local',
+    tokens: null,
+    intent: 'request-recovery',
+  }
+  recordRequestTask(uid, id, 1, 'order', reply)
+  finishAgentRequest(uid, id, reply)
+}
+
 export function interruptAgentRequest(uid: number, id: string) {
   run(
     "UPDATE agent_requests SET status='interrupted' WHERE uid=? AND id=? AND status='running'",
@@ -204,6 +252,12 @@ export function interruptAgentRequest(uid: number, id: string) {
 export function recoverInterruptedAgentRequests() {
   tx(() => {
     run("UPDATE agent_requests SET status='interrupted' WHERE status='running'")
+    for (const row of all<{
+      uid: number
+      request_id: string
+    }>(`SELECT a.uid,a.request_id FROM agent_checkout_attempts a
+      JOIN agent_requests r ON r.uid=a.uid AND r.id=a.request_id WHERE r.status='interrupted'`))
+      reconcileCheckout(row.uid, row.request_id)
     const requests = all<{ uid: number; id: string; session: string }>(
       `SELECT a.uid,a.id,a.session FROM agent_requests a
        JOIN sessions s ON s.hash=a.session AND s.uid=a.uid AND s.expires>?
@@ -287,6 +341,9 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
   return tx(() => {
     const before = agentRequestProgress(uid, session, id)
     if (before.status !== 'interrupted') return before
+    reconcileCheckout(uid, id)
+    if (agentRequestProgress(uid, session, id).status === 'done')
+      return agentRequestProgress(uid, session, id)
     reconcileTasksInTx(uid, id)
     for (const task of agentRequestProgress(uid, session, id).tasks) {
       if (task.specialist !== 'conversation' || task.status !== 'pending' || !task.revision)
@@ -308,6 +365,43 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
           'STALE_POLICY',
           'The original restrictions could not be confirmed. Start a fresh request.',
         )
+      const view = accountRead(task.input)
+      if (view) {
+        const hindi = /[\u0900-\u097f]/u.test(task.input)
+        let text: string
+        if (view === 'cart') {
+          const current = cart(uid)
+          text =
+            (hindi ? 'कार्ट' : 'Current cart') +
+            ' · ₹' +
+            current.total +
+            ' · ' +
+            (current.items
+              .map((i) => i.quantity + ' × ' + i.name + (i.blocked ? ' (' + i.blocked + ')' : ''))
+              .join(', ') || (hindi ? 'खाली' : 'Empty'))
+        } else {
+          const orders = all<{ status: string; created: number }>(
+            'SELECT status,created FROM orders WHERE uid=? ORDER BY created DESC,rowid DESC LIMIT ?',
+            uid,
+            view === 'latest' ? 1 : 10,
+          )
+          text =
+            (hindi ? 'सिम्युलेटेड ऑर्डर' : 'Recorded simulated orders') +
+            ' · ' +
+            (orders.map((o) => new Date(o.created).toISOString() + ' ' + o.status).join(', ') ||
+              (hindi ? 'कोई ऑर्डर नहीं' : 'No orders'))
+        }
+        recordRequestTask(uid, id, task.id, 'recovered', {
+          kind: 'results',
+          text,
+          intent: 'account-recovery',
+          model: 'local',
+          tokens: null,
+          trace: [],
+        })
+        resumePlanningReadsInTx(uid, id)
+        continue
+      }
       const query = correctedDiscoveryRead(task.input)
       if (!query) continue
       const raw =
@@ -323,8 +417,17 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
       const term = translate(query)
       if (!term || term.length > 100)
         fail('INVALID_CORRECTION', 'Enter a named dish or restaurant.', 400)
-      const { dishes } = search(uid, { query: term, limit: 8 })
-      recordRequestTask(uid, id, task.id, dishes.length ? 'recovered' : 'clarify', {
+      const { dishes } = search(uid, { query: term, limit: 4 })
+      // A recovered list must be the list used by the next ordinal selection.
+      const later = one(
+        `SELECT 1 FROM agent_requests a JOIN agent_requests b ON a.uid=b.uid
+        WHERE b.uid=? AND b.id=? AND a.rowid>b.rowid`,
+        uid,
+        id,
+      )
+      const previous = one<{ state: string }>('SELECT state FROM dialogue WHERE uid=?', uid)
+      const turns = previous ? JSON.parse(previous.state).turns : []
+      const reply: Reply = {
         kind: dishes.length ? 'results' : 'clarify',
         text: dishes.length
           ? (hindi ? 'मिले विकल्प: ' : mixed ? 'Ye options mile: ' : 'Recovered discovery: ') +
@@ -340,7 +443,21 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
         model: 'local',
         tokens: null,
         trace: [],
-      })
+      }
+      if (later)
+        reply.text +=
+          ' These results are for reference only. Your newer conversation is still active.'
+      else
+        run(
+          'INSERT OR REPLACE INTO dialogue VALUES(?,?)',
+          uid,
+          JSON.stringify({
+            turns: [...turns.slice(-11), { input: raw, reply }],
+            filters: {},
+            choices: dishes,
+          }),
+        )
+      recordRequestTask(uid, id, task.id, dishes.length ? 'recovered' : 'clarify', reply)
       resumePlanningReadsInTx(uid, id)
     }
     return agentRequestProgress(uid, session, id)
@@ -420,11 +537,14 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
   return {
     id,
     input: row.input,
+    receipt:
+      row.status === 'done' && row.reply ? (JSON.parse(row.reply) as Reply).order : undefined,
     status: row.status,
     tasks: tasks.map((task) => {
       const read =
         task.specialist === 'planning-read' ||
-        (task.specialist === 'conversation' && !!correctedDiscoveryRead(task.input))
+        (task.specialist === 'conversation' &&
+          !!(accountRead(task.input) || correctedDiscoveryRead(task.input)))
       return {
         ...task,
         editable:
@@ -433,7 +553,7 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
           (['pending', 'skipped'].includes(task.status) ||
             (task.specialist === 'planning-read' && task.status === 'running') ||
             (task.specialist === 'conversation' && task.status === 'clarify')),
-        recoveryState: ['results', 'recovered', 'order'].includes(task.status)
+        recoveryState: ['results', 'recovered', 'order', 'cart', 'cancel'].includes(task.status)
           ? 'Committed'
           : task.specialist !== 'planning-read' &&
               ['running', 'preview', 'error'].includes(task.status)
@@ -478,7 +598,7 @@ export function correctAgentPlanningRead(
       taskId,
       revision + 1,
       task.input,
-      input,
+      text,
       Date.now(),
     )
     run(
@@ -556,16 +676,20 @@ export function correctWorkflowTask(
     const progress = agentRequestProgress(uid, session, id)
     const task = progress.tasks.find((item) => item.id === taskId)
     if (!task) fail('NOT_FOUND', 'Task unavailable.', 404)
-    if (!correctedDiscoveryRead(task.input) || task.specialist === 'planning-write') {
+    if (
+      !(accountRead(task.input) || correctedDiscoveryRead(task.input)) ||
+      task.specialist === 'planning-write'
+    ) {
       fail('WRITE_PROTECTED', 'Write tasks cannot be overwritten or replayed automatically.', 409)
     }
     if (progress.status !== 'interrupted' || !task.editable || task.revision !== revision) {
       fail('STALE_TASK', 'Only an unfinished non-write task can be edited.')
     }
+    const view = accountRead(trimmed)
     const query = correctedDiscoveryRead(trimmed)
-    if (!query)
-      fail('INVALID_CORRECTION', 'Enter one discovery request, such as Find masala dosa.', 400)
-    const input = 'Find ' + query
+    if (!query && !view)
+      fail('INVALID_CORRECTION', 'Use one search, cart, order history or tracking request.', 400)
+    const input = view ? trimmed : 'Find ' + query
     run(
       'INSERT INTO agent_task_revisions VALUES(?,?,?,?,?,?,?)',
       uid,

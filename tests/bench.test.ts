@@ -246,6 +246,31 @@ test('authored datasets assert real receipt state, replay identical inputs, and 
   )
   assert.equal((await json('runs/' + id, customer)).status, 404)
   assert.equal((await json('bench/archive/' + id, customer)).status, 404)
+  const review = { run: id, caseId: 1003, reason: 'Preview must wait for approval', approved: true }
+  const regression = { ...input, authored: [input.authored[0]], review }
+  assert.equal(
+    (
+      await json('bench/suites/run', operator, {
+        ...regression,
+        review: { ...review, approved: false },
+      })
+    ).status,
+    400,
+  )
+  assert.equal(
+    (
+      await json('bench/suites/run', operator, {
+        ...regression,
+        review: { ...review, caseId: 1001 },
+      })
+    ).status,
+    404,
+  )
+  const converted = await json('bench/suites/run', operator, regression)
+  assert.equal(converted.status, 201, JSON.stringify(converted.body))
+  assert.equal(converted.body.context.review.run, id)
+  assert.equal(converted.body.context.passed, true)
+  assert.equal((await json('runs/' + id, operator)).body[2].passed, false)
   const { id: publicRun } = await evaluate(base, [samples[0]])
   const history = (await json('runs', customer)).body
   assert.ok(history.some((entry: { id: string }) => entry.id === publicRun))
@@ -270,7 +295,12 @@ test('a captured cross-module case shares synthetic profile state and replays in
       expect: [{ path: ['facts', 0, 'value'], equals: 'Mysore Masala Dosa' }],
     },
     {
-      fixture: { module: 'retrieval', filters: { query: 'Mysore Masala Dosa', limit: 1 } },
+      fixture: {
+        module: 'retrieval',
+        filters: { query: 'Mysore Masala Dosa', limit: 1 },
+        relevant: ['D0001'],
+        k: 1,
+      },
       expect: [{ path: ['dishes', 0, 'veg_type'], equals: 'veg' }],
     },
     {
@@ -308,6 +338,7 @@ test('a captured cross-module case shares synthetic profile state and replays in
     'SELECT record FROM cases WHERE run=? AND id=2001',
     launched.body.id,
   )!
+  assert.equal(JSON.parse(row.record).observations[1].ranking.k, 1)
   assert.deepEqual(
     JSON.parse(row.record).observations.map((step: { status: string }) => step.status),
     Array(5).fill('passed'),
@@ -326,4 +357,47 @@ test('a captured cross-module case shares synthetic profile state and replays in
     2,
   )
   assert.equal(one<{ n: number }>('SELECT COUNT(*) n FROM memory_facts')!.n, before)
+})
+
+test('Bench persists, replays and isolates a cross-account checkout protocol and memory revision cycle', async () => {
+  const moduleCases = [
+    {
+      name: 'MCP lifecycle',
+      profile: { ...profile, allergens: ['gluten'] },
+      receipts: 1,
+      steps: [
+        {
+          fixture: { module: 'checkout-protocol' },
+          expect: [{ path: ['cancelled'], equals: true }],
+        },
+        {
+          fixture: {
+            module: 'memory-cycle',
+            original: 'Mysore Masala Dosa',
+            replacement: 'Idli Sambar',
+          },
+          expect: [{ path: ['deleted'], equals: true }],
+        },
+      ],
+    },
+  ]
+  const launched = await json('bench/suites/run', operator, {
+    name: 'Protocol',
+    moduleCases,
+    profile: 'catalogue',
+    minimumPassPercent: 100,
+  })
+  assert.equal(launched.status, 201, JSON.stringify(launched.body))
+  const replay = await json('bench/replay', operator, { runId: launched.body.id, id: 2001 })
+  assert.equal(replay.status, 200)
+  for (const id of [launched.body.id, replay.body.id]) {
+    const record = JSON.parse(
+      one<{ record: string }>('SELECT record FROM cases WHERE run=? AND id=2001', id)!.record,
+    )
+    assert.equal(record.passed, true, JSON.stringify([record.observations, record.trace]))
+    assert.equal(Object.keys(record.observations[0].checks).length, 16)
+    assert.deepEqual(record.receipts.states, ['CANCELLED'])
+    assert.equal(record.observations[1].checks.corrected, true)
+    assert.doesNotMatch(JSON.stringify(record), /confirmation_id/)
+  }
 })

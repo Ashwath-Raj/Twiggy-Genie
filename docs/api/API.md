@@ -86,7 +86,7 @@ Reminder creation, reminder actions and acknowledgements, reminder settings, pre
 
 Spending responses include `forecastBacktest` with the number of closed historical windows, scored windows, mean absolute error and interval hits. The estimate uses comparable weekday windows and abstains with sparse history. Four recent windows consistently outside the older interquartile range can shift the estimate. Backtests use only history available before each evaluated origin and preserve the existing account and local-day boundaries.
 
-`POST /api/chat/requests/:id/resume-reads` refreshes eligible read-only planning tasks for an interrupted request owned by the current session. A read waits for its recorded prerequisite to finish successfully. Checkout and other uncertain writes remain behind their existing authorization and approval boundaries.
+`POST /api/chat/requests/:id/resume-reads` refreshes eligible planning reads and explicitly corrected discovery, cart and order reads for an interrupted request owned by the current session. A read waits for its recorded prerequisite to finish successfully. Checkout and other uncertain writes remain behind their existing authorization and approval boundaries.
 
 ## Catalogue publication and recovery
 
@@ -94,7 +94,7 @@ Platform operators can submit structured INR catalogue records to `POST /api/cat
 
 `GET /api/simulation/jobs` lists the authenticated operator’s durable scenario jobs and completed arm counts. A scenario may supply two to four distinct `restaurants` in the shopper’s city in place of a single catalogue `dish`. Each restaurant runs the same timeline in isolation. Startup resumes unfinished arms when the build, catalogue and operator match.
 
-`PATCH /api/chat/requests/:id/tasks/:task` accepts `text` and the current `revision`. It changes an unfinished planning read owned by the current authenticated session. It preserves the dependency link and audits the revision. `POST /api/chat/requests/:id/resume-reads` also inspects the transaction receipts of eligible meal-plan writes.
+`PATCH /api/chat/requests/:id/tasks/:task` accepts `text` and the current `revision`. It changes an unfinished planning or supported conversation read owned by the current authenticated session. It preserves the dependency link and audits the revision. `POST /api/chat/requests/:id/resume-reads` also inspects the transaction receipts of eligible meal-plan writes. Interrupted chat checkout is reconciled by matching the recorded account and preview digest to a persisted order. A match exposes the saved receipt and never repeats placement.
 
 `POST /api/bench/suites/run` accepts one of `cases`, `authored` or `moduleCases`. Module fixtures contain a synthetic `profile`, `name`, `steps` with typed `fixture` and scalar `expect` assertions, and a final `receipts` count. Use the [module fixture contract](../../bench/modules.ts) for the available adapters and input types. Captured cases use the existing run journal and comparison/replay endpoints.
 
@@ -119,3 +119,9 @@ For Bench runs, experiments, projection rebuilds, and saved media requests, the 
 New catalogue snapshots capture the active reviewed recipe projections, ingredient aliases, provenance, and reviewed-evidence policy flag used by checkout and discovery. Raw supplier submissions and authenticated shopper state stay out of snapshots. Replays still require a compatible application build and runner. Select `food-evidence` in a module suite to inspect ingredient-to-dish provenance through the ordinary scoped graph endpoint. Earlier operational snapshots did not record these fields.
 
 Captured Bench runs store application, dependency and installed text-model fingerprints in `context.components`. A mismatch or a legacy capture without these fields returns `REPLAY_CONTEXT` on captured replay. Existing report reads remain available.
+
+### Bench regression inputs
+
+The operator suite endpoint supports a separate reviewed regression with `review` containing `run`, `caseId`, `approved: true` and a reason of 8–240 characters. Submit one authored or module case with the original failed inputs and reviewed expectations. The new context records the source case, reviewer and review time. Historical results remain intact.
+
+The isolated `checkout-protocol` fixture uses Bengaluru, vegetarian, gluten exclusion, ₹500 and one expected cancelled receipt. The `memory-cycle` fixture takes two catalogue dish names as `original` and `replacement`. A retrieval fixture accepts distinct relevant dish IDs in `relevant` and an optional positive cutoff `k` (default 5). Comparisons group ranking results by cutoff. Promotion requires a fresh experiment after a version change, including rollback. Comparisons predating the evidence digest remain readable.

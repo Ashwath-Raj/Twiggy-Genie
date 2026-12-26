@@ -148,6 +148,12 @@ test('operator experiment executes paired read plans and supports gated promotio
     assert.deepEqual(exported.candidate.samples, paired.candidate.samples)
     for (const corrupt of [
       (value: typeof paired) => {
+        value.baseline.samples[0].stages = ['made-up']
+      },
+      (value: typeof paired) => {
+        value.candidate.samples[0].candidates = []
+      },
+      (value: typeof paired) => {
         value.candidate.samples[0].cost = -1
       },
       (value: typeof paired) => {
@@ -210,6 +216,7 @@ test('operator experiment executes paired read plans and supports gated promotio
     assert.equal((await rollback()).status, 200)
     assert.equal((await promote()).status, 200)
     assert.equal(activeVariant(), 'catalogue')
+    assert.equal((await request('control/promote', operator, { id: paired.id })).status, 409)
     const stored = one<{ result: string }>(
       'SELECT result FROM control_experiments WHERE id=?',
       paired.id,
@@ -256,6 +263,7 @@ test('live conversational meal-pair specialist returns a validated same-kitchen 
     .find((s) => s.event === 'reply').value
   assert.equal(reply.kind, 'results', JSON.stringify(reply))
   assert.equal(reply.dishes.length, 2)
+  assert.match(reply.text, /One portion each.*compared [1-9]\d* eligible combinations/)
   assert.equal(reply.dishes[0].restaurant_id, reply.dishes[1].restaurant_id)
   assert.ok(reply.dishes.every((d: { veg_type: string }) => d.veg_type === 'veg'))
   assert.ok(reply.dishes[0].price + reply.dishes[1].price <= 500)

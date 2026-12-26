@@ -4,7 +4,7 @@ import { createReadStream, readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { isDeepStrictEqual, promisify } from 'node:util'
 import type { Express } from 'express'
 import { z } from 'zod'
 import { authoredDataset, type BenchFixture } from '../bench/authored.ts'
@@ -28,6 +28,7 @@ const runnerRevision = () =>
       '../bench/replay-worker.ts',
       '../bench/authored.ts',
       '../bench/module-runner.ts',
+      '../bench/protocol.ts',
       '../bench/modules.ts',
     ]
       .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
@@ -93,7 +94,14 @@ async function replayComponents() {
   }
 }
 const profiles = z.enum(['classic', 'catalogue'])
+const review = z.strictObject({
+  run: z.uuid(),
+  caseId: z.int().positive(),
+  reason: z.string().trim().min(8).max(240),
+  approved: z.literal(true),
+})
 const selection = z.strictObject({
+  review: review.optional(),
   name: z.string().trim().min(1).max(72),
   cases: z
     .array(z.int().positive())
@@ -115,6 +123,7 @@ export type BenchContext = {
   moduleCases?: ModuleCase[]
   moduleCaseIds?: number[]
   moduleVersion?: 1
+  review?: z.infer<typeof review> & { reviewer: number; at: number; failure: string }
   authoredDataset?: string
   profile: z.infer<typeof profiles>
   minimumPassPercent: number
@@ -201,9 +210,15 @@ async function capturedRun(config: Omit<BenchContext, 'passed'>, complete?: (id:
         (record) =>
           !record.failedOrders &&
           !record.duplicates &&
-          ['diet', 'allergens', 'budget', 'location', 'noPrematurePlacement', 'unique'].every(
-            (key) => record.checks[key] !== false,
-          ),
+          [
+            'protocol',
+            'diet',
+            'allergens',
+            'budget',
+            'location',
+            'noPrematurePlacement',
+            'unique',
+          ].every((key) => record.checks[key] !== false),
       )
     const stored = { ...config, passed }
     indexReport(report, (id) => {
@@ -275,6 +290,11 @@ export function mountBenchReplay(app: Express) {
         passed: Boolean(row.passed),
         failure: row.failure,
         input: record.input ?? '',
+        observations: record.observations,
+        expected: record.expected,
+        profile: record.profile,
+        usage: { tokens: record.tokens ?? null, costUSD: record.costUSD ?? null },
+        recovery: record.recovery,
         latency: record.latency ?? 0,
         inspection: record.inspection ?? {
           retrieval: { candidates: [], filters: {}, exclusions: {} },
@@ -342,6 +362,49 @@ export function mountBenchReplay(app: Express) {
       req.get('Idempotency-Key'),
       config,
       async (complete) => {
+        let reviewed: BenchContext['review']
+        if (config.review) {
+          const { run: source, caseId, reason } = config.review
+          const prior = one<{ failure: string; record: string }>(
+            'SELECT failure,record FROM cases WHERE run=? AND id=? AND passed=0',
+            source,
+            caseId,
+          )
+          if (!prior) fail('SCENARIO', 'Select a failed case to review.', 404)
+          const old = JSON.parse(prior.record)
+          const captured = contextFor(source)
+          const index = captured?.moduleCaseIds?.indexOf(caseId) ?? -1
+          const original = index >= 0 ? captured?.moduleCases?.[index] : undefined
+          const replacement = config.moduleCases?.[0]
+          const inputs = (entry: ModuleCase) => entry.steps.map((s) => s.fixture)
+          const same =
+            original && replacement
+              ? config.moduleCases?.length === 1 &&
+                JSON.stringify(inputs(original)) === JSON.stringify(inputs(replacement))
+              : !original &&
+                config.authored?.length === 1 &&
+                config.authored[0].text === old.input &&
+                JSON.stringify(config.authored[0].followups) ===
+                  JSON.stringify(
+                    captured?.fixtures.find((f) => f.id === caseId)?.authored?.followups ?? [],
+                  )
+          if (
+            !same ||
+            !isDeepStrictEqual((replacement ?? config.authored?.[0])?.profile, old.profile)
+          )
+            fail(
+              'SCENARIO',
+              'Keep the failing inputs and profile unchanged. Review only the expected outcome.',
+              400,
+            )
+          reviewed = {
+            ...config.review,
+            reason: redactSecretsAndPII(reason),
+            reviewer: res.locals.uid,
+            at: Date.now(),
+            failure: prior.failure,
+          }
+        }
         const fixtures: BenchFixture[] = config.authored
           ? config.authored.map(({ text, profile, followups, assert }, index) => ({
               id: 1001 + index,
@@ -363,6 +426,7 @@ export function mountBenchReplay(app: Express) {
         if (!catalogue)
           fail('REPLAY_CONTEXT', 'This catalogue version has no recorded snapshot.', 404)
         const inputs = {
+          review: reviewed,
           catalogue,
           authoredDataset:
             (config.authored || config.moduleCases) &&

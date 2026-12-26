@@ -15,6 +15,14 @@ const sensitiveKeys = new Set([
   'apiKey',
   'api_key',
   'apikey',
+  'renew_confirmation_id',
+  'renewconfirmationid',
+  'confirmationid',
+  'actionid',
+  'recoverycode',
+  'addresses',
+  'latitude',
+  'longitude',
   'confirmation_id',
   'confirmationId',
   'action_id',
@@ -56,12 +64,14 @@ export function redactText(input: string): string {
 }
 
 export function redactSecretsAndPII<T>(value: T, depth = 0): T {
-  if (depth > 8 || value === null || value === undefined) return value
+  if (depth > 32) return '[REDACTED:DEPTH]' as T
+  if (value === null || value === undefined) return value
   if (typeof value === 'string') return redactText(value) as T
   if (typeof value !== 'object') return value
   if (Array.isArray(value)) return value.map((item) => redactSecretsAndPII(item, depth + 1)) as T
   const out: Record<string, unknown> = {}
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (key === '__proto__') continue
     if (sensitiveKeys.has(key) || sensitiveKeys.has(key.toLowerCase())) {
       out[key] = '[REDACTED:' + key.toUpperCase() + ']'
       continue

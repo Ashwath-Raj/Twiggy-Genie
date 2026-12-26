@@ -61,6 +61,7 @@ export function configureControl() {
       stage TEXT NOT NULL, operation TEXT NOT NULL, duration INTEGER NOT NULL, details TEXT NOT NULL, PRIMARY KEY(flow,seq));
     CREATE TABLE IF NOT EXISTS control_versions(id INTEGER PRIMARY KEY, variant TEXT NOT NULL, previous TEXT, reason TEXT NOT NULL, experiment TEXT, created INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS control_experiments(id TEXT PRIMARY KEY, started INTEGER NOT NULL, dataset TEXT NOT NULL, build TEXT NOT NULL, baseline TEXT NOT NULL, candidate TEXT NOT NULL, result TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS control_evidence(experiment TEXT PRIMARY KEY REFERENCES control_experiments(id) ON DELETE CASCADE,generation INTEGER NOT NULL,digest TEXT NOT NULL);
   `)
 }
 configureControl()
@@ -177,7 +178,11 @@ export function componentVersions(key: ProfileKey): ComponentVersions {
   const planning = hash(
     read('planning.ts') + '\0' + read('plan-optimizer.ts') + '\0' + read('planning-mcp.ts'),
   )
-  const mcpSchema = hash(JSON.stringify(Object.keys(workerFor).sort()))
+  const mcpSchema = hash(
+    ['schema.ts', 'mcp.ts', 'commerce-mcp.ts', 'planning-mcp.ts', 'mcp-output.ts']
+      .map(read)
+      .join('\0'),
+  )
   const compatibility = hash(
     JSON.stringify({ prompt, orchestration, retrieval, policy, provider, planning, mcpSchema }),
   )

@@ -106,7 +106,35 @@ export function beginSimulationEffect(entry: {
         failure_reason: existing.failure_reason ? String(existing.failure_reason) : null,
         updated: Number(existing.updated),
       }
-      return { alreadyCompleted: parsed.state === 'completed', record: parsed }
+      if (entry.tick !== parsed.tick)
+        fail('EFFECT_CONFLICT', 'Effect tick changed during recovery.')
+      if (parsed.state === 'completed') return { alreadyCompleted: true, record: parsed }
+      if (entry.attempt <= parsed.attempt) fail('STALE_EFFECT', 'A new worker attempt is required.')
+      // Only the disposable simulation worker may rebuild incomplete effects.
+      const updated = Date.now()
+      run(
+        "UPDATE simulation_event_effects SET worker_id=?,attempt=?,before_state=?,state='started',failure_reason=NULL,updated=? WHERE job=? AND position=? AND event_id=? AND effect_id=?",
+        entry.workerId,
+        entry.attempt,
+        JSON.stringify(entry.beforeState),
+        updated,
+        entry.job,
+        entry.position,
+        entry.eventId,
+        entry.effectId,
+      )
+      return {
+        alreadyCompleted: false,
+        record: {
+          ...parsed,
+          state: 'started',
+          attempt: entry.attempt,
+          worker_id: entry.workerId,
+          before_state: entry.beforeState,
+          failure_reason: null,
+          updated,
+        },
+      }
     }
     const now = Date.now()
     const beforeJson = JSON.stringify(entry.beforeState)
@@ -148,17 +176,20 @@ export function completeSimulationEffect(
   eventId: string,
   effectId: string,
   afterState: unknown,
+  workerId: string,
 ) {
-  run(
+  const result = run(
     `UPDATE simulation_event_effects SET state='completed',after_state=?,failure_reason=NULL,updated=?
-     WHERE job=? AND position=? AND event_id=? AND effect_id=?`,
+     WHERE job=? AND position=? AND event_id=? AND effect_id=? AND state='started' AND worker_id=?`,
     JSON.stringify(afterState),
     Date.now(),
     job,
     position,
     eventId,
     effectId,
+    workerId,
   )
+  if (!result.changes) fail('STALE_EFFECT', 'This worker no longer owns the pending effect.')
 }
 
 export function failSimulationEffect(
@@ -167,17 +198,20 @@ export function failSimulationEffect(
   eventId: string,
   effectId: string,
   reason: string,
+  workerId: string,
 ) {
-  run(
+  const result = run(
     `UPDATE simulation_event_effects SET state='failed',failure_reason=?,updated=?
-     WHERE job=? AND position=? AND event_id=? AND effect_id=? AND state!='completed'`,
+     WHERE job=? AND position=? AND event_id=? AND effect_id=? AND state='started' AND worker_id=?`,
     reason.slice(0, 240),
     Date.now(),
     job,
     position,
     eventId,
     effectId,
+    workerId,
   )
+  if (!result.changes) fail('STALE_EFFECT', 'This worker no longer owns the pending effect.')
 }
 
 export function simulationEventEffects(job: string, position?: number): EventEffectRecord[] {

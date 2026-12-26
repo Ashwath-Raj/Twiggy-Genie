@@ -19,7 +19,19 @@ const steps = z.discriminatedUnion('module', [
     text: short,
     followups: z.array(short).max(4).default([]),
   }),
-  z.strictObject({ module: z.literal('retrieval'), filters }),
+  z.strictObject({
+    module: z.literal('retrieval'),
+    filters,
+    relevant: z
+      .array(did)
+      .min(1)
+      .max(100)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .optional(),
+    k: z.int().min(1).max(100).optional(),
+  }),
+  z.strictObject({ module: z.literal('checkout-protocol') }),
+  z.strictObject({ module: z.literal('memory-cycle'), original: short, replacement: short }),
   z.strictObject({ module: z.literal('food-evidence'), dish: did }),
   z.strictObject({
     module: z.literal('recommendations'),
@@ -63,7 +75,7 @@ export const moduleDataset = z
       name: z.string().trim().min(1).max(72),
       profile: evalProfile,
       steps: z
-        .array(z.strictObject({ fixture: steps, expect: z.array(assertion).min(1).max(8) }))
+        .array(z.strictObject({ fixture: steps, expect: z.array(assertion).min(1).max(16) }))
         .min(1)
         .max(5),
       receipts: z.int().min(0).max(1).default(0),

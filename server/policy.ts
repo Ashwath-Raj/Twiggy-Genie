@@ -12,6 +12,14 @@ const schema = z.strictObject({
 })
 export type Restrictions = z.infer<typeof schema>
 export type Policy = Profile & { unresolved?: boolean }
+// Preserve the shopper's history, but never reuse selections or approvals across orders.
+export function clearOrderContext(uid: number) {
+  run(
+    "UPDATE dialogue SET state=json_object('turns',COALESCE(json_extract(state,'$.turns'),json('[]')),'filters',json('{}'),'choices',json('[]')) WHERE uid=?",
+    uid,
+  )
+}
+
 export function changed(uid: number) {
   run('UPDATE users SET version=version+1 WHERE id=?', uid)
   run('DELETE FROM confirmations WHERE uid=?', uid)
@@ -58,7 +66,7 @@ export function endOrder(uid: number, version: number, key?: string) {
       if (one('SELECT 1 FROM cart WHERE uid=?', uid))
         fail('NOT_EMPTY', 'Empty the cart before ending this order.')
       run('DELETE FROM order_policy WHERE uid=?', uid)
-      run('DELETE FROM dialogue WHERE uid=?', uid)
+      clearOrderContext(uid)
       run('DELETE FROM invitations WHERE uid=?', uid)
       run('DELETE FROM proposals WHERE uid=?', uid)
       changed(uid)

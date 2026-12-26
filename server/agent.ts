@@ -2,6 +2,7 @@ import { mutate } from './mutation-receipts.ts'
 import { redactSecretsAndPII } from './redaction.ts'
 import { correlateWorkflow } from './request-traces.ts'
 import {
+  rememberCheckout,
   agentTaskWriteKey,
   claimAgentRequest,
   createRequestTasks,
@@ -10,7 +11,7 @@ import {
   recordRequestTask,
   recordAgentRecoveryPolicy,
 } from './agent-requests.ts'
-import { createTaskGraph } from './agent-supervisor.ts'
+import { createTaskGraph, canonicalClause, correctedPlanningRead } from './agent-supervisor.ts'
 import { evaluationEvidence } from './bench-evidence.ts'
 import { addMemory, preferenceRequest } from './memory.ts'
 import { recommend, recommendRequest } from './recommendations.ts'
@@ -20,6 +21,7 @@ import { mealPair } from './control-workers.ts'
 import { Workflow, workerFor, datasetVersion } from './control-runtime.ts'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
+import { coreOutput } from './mcp-output.ts'
 import { connect, type Tool, type Output } from './mcp.ts'
 import { one, run, hash, random, tx, log } from './db.ts'
 import { memory, exclusion, type Item } from './catalogue.ts'
@@ -40,8 +42,8 @@ export type RetrievalTrace = {
     restaurantId: string
     price: number
     eta: number
-    vegType: string
-    allergens: string[]
+    vegType: Item['veg_type']
+    allergens: Item['allergens']
   }[]
   exclusions: string[]
 }
@@ -220,6 +222,11 @@ export async function chat(req: Request, res: Response) {
             outcome: r.isError ? 'retry-rejected' : 'recovered',
           })
         }
+        if (!r.isError && !coreOutput[tool].safeParse(r.structuredContent).success)
+          fail(
+            'INVALID_TOOL_RESULT',
+            'The tool returned incomplete data. Check your cart and orders before continuing.',
+          )
         const body = r.structuredContent as
           | {
               error?: { message: string; code: string }
@@ -522,6 +529,7 @@ export async function chat(req: Request, res: Response) {
               return ask(
                 'High-value review is separate from final confirmation. Would you like a fresh preview?',
               )
+            if (request_id && action_id) rememberCheckout(uid, session, request_id, action_id)
             const order = await call('place_order', { confirmation_id: action_id })
             s.filters = {}
             s.choices = []
@@ -600,7 +608,7 @@ export async function chat(req: Request, res: Response) {
               available,
             )
             workflow.step('cart', 'compare-meal-combinations', performance.now() - started, {
-              count: result.dishes.length,
+              count: pair?.compared ?? 0,
               total: pair?.total,
             })
             if (!pair)
@@ -620,7 +628,23 @@ export async function chat(req: Request, res: Response) {
                 pair.total +
                 ' together. Their estimated delivery is ' +
                 pair.eta +
-                ' minutes. Choose a dish to add.',
+                ' minutes. One portion each. I compared ' +
+                pair.compared +
+                ' eligible combinations by dish rating, delivery time and price.' +
+                (pair.alternative
+                  ? ' For ₹' +
+                    (pair.total - pair.alternative.total) +
+                    ' less, ' +
+                    pair.alternative.dishes.map((d) => d.name).join(' and ') +
+                    ' from ' +
+                    pair.alternative.dishes[0].restaurant +
+                    ' cost ₹' +
+                    pair.alternative.total +
+                    ' with a ' +
+                    pair.alternative.eta +
+                    ' minute estimate.'
+                  : '') +
+                ' Choose a dish to add.',
             }
           }
           case 'usual': {
@@ -764,6 +788,8 @@ export async function chat(req: Request, res: Response) {
           .filter((d) => !f.query || normalize(d.name).includes(f.query))
         if (direct && !options[Math.max(ordinal, 0)]) return ask('Which dish should I add?')
         const chosen = options[Math.max(ordinal, 0)]
+        if (direct && chosen && chosen.id !== s.choices[Math.max(ordinal, 0)]?.id)
+          return ask('That option is no longer eligible. Would you like a fresh search?')
         if (!chosen) {
           s.choices = []
           const clash = f.query?.includes('egg')
@@ -1002,15 +1028,32 @@ export async function chat(req: Request, res: Response) {
       }
       workflow.route('mixed')
     } else {
+      const planningRead = !action_id && correctedPlanningRead(text)
+      const canonical = canonicalClause(text)
+      const single =
+        planningRead ||
+        (!action_id && ['View cart', 'Add the first one', 'Add the second one'].includes(canonical)
+          ? canonical
+          : text)
       const planWrite = !!request_id && !action_id && planCreationPattern.test(text)
-      if (planWrite) {
-        createRequestTasks(uid, request_id!, [{ id: 1, text, specialist: 'planning-write' }])
+      if (request_id) {
+        createRequestTasks(uid, request_id, [
+          {
+            id: 1,
+            text: planningRead || text,
+            specialist: planWrite
+              ? 'planning-write'
+              : planningRead
+                ? 'planning-read'
+                : 'conversation',
+          },
+        ])
         recordAgentRecoveryPolicy(uid, request_id!)
         recordRequestTask(uid, request_id!, 1, 'running')
       }
       const writeKey = planWrite ? agentTaskWriteKey(uid, request_id!, 1) : undefined
-      const result = await makeReply(text, action_id, false, writeKey)
-      if (planWrite) recordRequestTask(uid, request_id!, 1, result.reply.kind, result.reply)
+      const result = await makeReply(single, action_id, false, writeKey)
+      if (request_id) recordRequestTask(uid, request_id, 1, result.reply.kind, result.reply)
       reply = result.reply
       action = result.action
       failure = result.failure

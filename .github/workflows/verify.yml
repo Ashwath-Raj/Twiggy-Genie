@@ -192,6 +192,7 @@ jobs:
           )"
           echo "::add-mask::$operator"
           OPERATOR_TOKEN="$operator" "$RUNNER_TEMP/browser/bin/python" tests/operator_packaged_browser.py | tee verification/operator_packaged_browser.log
+          OPERATOR_TOKEN="$operator" "$RUNNER_TEMP/browser/bin/python" tests/bench_review_browser.py | tee verification/bench_review_browser.log
           grep -F "PASS shopper reload, correction, dependency-aware discovery resume" verification/operator_packaged_browser.log
           grep -F "PASS operator cross-module experiment and structured comparison download" verification/operator_packaged_browser.log
       - name: Exercise the authenticated MCP registry with Inspector

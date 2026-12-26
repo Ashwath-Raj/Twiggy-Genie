@@ -415,7 +415,14 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                           ))}
                         </ul>
                       )}
-                      <p>Promotion gate · {x.eligible ? 'Passed at evaluation' : 'Blocked'}</p>
+                      <p>
+                        Promotion gate ·{' '}
+                        {x.stale
+                          ? 'Stale evidence. Run a fresh comparison.'
+                          : x.eligible
+                            ? 'Passed at evaluation'
+                            : 'Blocked'}
+                      </p>
                       <table>
                         <thead>
                           <tr>
@@ -459,7 +466,8 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                       >
                         Export comparison
                       </button>
-                      {x.eligible &&
+                      {!x.stale &&
+                        x.eligible &&
                         x.baseline.configuration.variant === data.active &&
                         x.candidate.configuration.variant !== data.active && (
                           <button disabled={busy} onClick={() => act('promote', { id: x.id })}>

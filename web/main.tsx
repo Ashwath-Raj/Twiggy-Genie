@@ -471,7 +471,24 @@ function App() {
         : await api<RequestProgress>(route)
       setRequestProgress(result)
       if (result.status === 'done') {
-        setTurns(await api<Turn[]>('chat'))
+        const history = await api<Turn[]>('chat')
+        await loadCart()
+        const order = result.receipt
+        if (order && !history.some((t) => t.reply.order?.order_id === order.order_id)) {
+          history.push({
+            input: result.input,
+            reply: {
+              kind: 'order',
+              text: 'Recovered the saved simulated receipt. See Orders for its current status.',
+              order,
+              trace: [],
+              intent: 'request-recovery',
+              model: 'local',
+              tokens: null,
+            },
+          })
+        }
+        setTurns(history)
         sessionStorage.removeItem(activeChatRequestKey)
         setInterrupted(undefined)
         setRequestProgress(undefined)

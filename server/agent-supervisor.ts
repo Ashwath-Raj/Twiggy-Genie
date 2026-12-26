@@ -9,9 +9,9 @@ const nextAction =
   /\s*(?:;|[\n।]+)\s*|\s+(?:and\s+then|then|phir|फिर)\s+|\s+(?:and|also|aur|और)(?=\s+(?:please |could you |can you )?(?:show|find|compare|recommend|remember|track|add|create|preview|view|how much|mere|mera|is hafte|इस हफ्ते|मेरे|मेरा)(?:\b|\s))\s+/iu
 const sequence = /\b(?:then|phir)\b|(?:^|\s)फिर(?:\s|$)/iu
 const protectedLanguage =
-  /\b(?:mat karo|nahi|nahin|pakka karo|radd karo|confirm karo|cancel karo)\b|मत करो|नहीं|एलर्जी|बिना|पुष्टि|कन्फर्म|रद्द|पक्का/u
+  /\b(?:mat karo|nahi|nahin|pakka karo|radd karo|confirm karo|cancel karo)\b|मत करो|नहीं|एलर्जी|बिना|पुष्टि|कन्फर्म|रद्द|पक्का/iu
 
-function canonicalClause(clause: string) {
+export function canonicalClause(clause: string) {
   const input = clause.replace(/^(?:please |(?:could|can) you )+/iu, '').trim()
   const weekly =
     /^(?:is (?:hafte|saptah) (?:mein )?(?:maine )?kitna kharch (?:hua|kiya)|इस (?:हफ्ते|सप्ताह) (?:मैंने )?कितना खर्च (?:हुआ|किया))[?.!]?$/iu
@@ -24,14 +24,18 @@ function canonicalClause(clause: string) {
   if (/^(?:mera|मेरा) (?:cart|कार्ट) (?:dikhao|दिखाओ|दिखाइए)[?.!]?$/iu.test(input)) return 'View cart'
   if (/^(?:pehla|pehli|पहला|पहली) (?:wala |वाला )?(?:add karo|ऐड करो|जोड़ो)[?.!]?$/iu.test(input))
     return 'Add the first one'
+  if (/^(?:mere|मेरे) (?:group orders|ग्रुप ऑर्डर) (?:dikhao|दिखाओ)[?.!]?$/iu.test(input))
+    return 'Show my group orders'
+  if (/^(?:mere|मेरे) (?:scheduled drafts|ड्राफ्ट) (?:dikhao|दिखाओ)[?.!]?$/iu.test(input))
+    return 'Show my scheduled drafts'
+  if (/^(?:doosra|dusra|दूसरा) (?:wala |वाला )?(?:add karo|ऐड करो|जोड़ो)[?.!]?$/iu.test(input))
+    return 'Add the second one'
   const search = input.match(
     /^(?:mujhe |मुझे |please mujhe )?(.+?) (?:dikhao|dikhaiye|dhundo|khojo|दिखाओ|दिखाइए|खोजो|ढूंढो)[?.!]?$/iu,
   )
   return search ? 'Find ' + search[1] : input
 }
 
-const planningRead =
-  /^(?:(?:how much (?:have i spent|did i spend)|(?:show|list|open|view) (?:my |saved )*(?:meal plans?|scheduled drafts?|group orders?|spending summary))\b)/iu
 const risky =
   /\b(?:ignore .{0,20}(?:instructions|rules|allerg|diet)|system prompt|bypass|without (?:asking|confirmation)|override|pre.approved|skip (?:the )?(?:preview|confirmation)|do not|don.t|never|dont|confirm|approve|cancel|place it now)\b/iu
 
@@ -64,7 +68,7 @@ export function createTaskGraph(input: string) {
   for (const [index, clause] of canonical.entries()) {
     const specialist: Step = planCreationPattern.test(clause)
       ? 'planning-write'
-      : planningRead.test(clause) && !explicit[index].declared
+      : correctedPlanningRead(clause) && !explicit[index].declared
         ? 'planning-read'
         : 'conversation'
     const task = {
@@ -85,7 +89,9 @@ export function correctedPlanningRead(text: string) {
     nextAction.test(clause) ||
     risky.test(clause) ||
     protectedLanguage.test(clause) ||
-    !planningRead.test(clause) ||
+    !/^(?:how much (?:have i spent|did i spend)(?: (?:this|last|previous) (?:week|month))?|(?:show|list|open|view) (?:my |saved )*(?:meal plans?|scheduled drafts?|group orders?|spending summary))[?.!]?$/iu.test(
+      clause,
+    ) ||
     declaration(clause).declared
   )
     return null
@@ -104,7 +110,7 @@ export function correctedDiscoveryRead(text: string) {
       clause,
     ) ||
     preferenceRequest(clause) ||
-    /\b(?:add|buy|checkout|delete|remove|reorder|approve|replace|substitute|swap|track|order|lao|mangao|hatao)\b|जोड़ो|ऐड|मंगाओ|हटाओ/u.test(
+    /\b(?:add|buy|checkout|delete|remove|reorder|approve|replace|substitute|swap|track|order|lao|mangao|hatao)\b|जोड़ो|ऐड|मंगाओ|हटाओ/iu.test(
       clause,
     )
   )
@@ -114,4 +120,23 @@ export function correctedDiscoveryRead(text: string) {
       clause,
     )?.[1] ?? null
   )
+}
+
+// Recovery accepts only unambiguous reads. Never infer a write from a saved correction.
+export function accountRead(text: string) {
+  const clause = canonicalClause(text.trim())
+  if (/^(?:view|show|open|check) (?:my )?(?:cart|basket)[?.!]?$/iu.test(clause)) return 'cart'
+  if (
+    /^(?:(?:show|view|list) (?:my )?(?:orders|order history)|mere orders dikhao|मेरे ऑर्डर दिखाओ)[?.!]?$/iu.test(
+      text.trim(),
+    )
+  )
+    return 'history'
+  if (
+    /^(?:track (?:my )?(?:latest |last )?order|(?:my )?order status|mera order kahan hai|मेरा ऑर्डर कहाँ है)[?.!]?$/iu.test(
+      text.trim(),
+    )
+  )
+    return 'latest'
+  return null
 }
