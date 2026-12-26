@@ -44,10 +44,16 @@ globalThis.fetch = async (url, options = {}) => {
     (!String(url).includes('save=1') || !process.argv[1].endsWith('local-product.test.ts'))
   )
     return original(url, options)
+  // A peer deleting an absent rating also receives 200. Capture an owner's
+  // effective deletion so crash recovery must preserve a real state change.
+  const feedbackCount = () => db.prepare('SELECT count(*) AS n FROM recommendation_feedback').get().n
+  const before =
+    http[id] === 'DELETE /api/recommendations/feedback/:id' ? feedbackCount() : undefined
   const tmp = root + '/' + randomUUID()
   db.prepare('VACUUM INTO ?').run(tmp)
   try {
     const response = await original(url, options)
+    if (before !== undefined && feedbackCount() !== before - 1) return response
     if (response.ok && !existsSync(target + '.json')) {
       const payload = await response.clone().text()
       if (!payload.includes('"isError":true') && !existsSync(target + '.json')) {

@@ -573,6 +573,12 @@ export async function chat(req: Request, res: Response) {
               }
             }
             const slowest = order.items.reduce((a, b) => (a.eta >= b.eta ? a : b))
+            const { preparation = 0, delivery = 0 } = order.simulation ?? {}
+            const active = !['REJECTED', 'CANCELLED', 'DELIVERED'].includes(order.status)
+            const change =
+              active && preparation + delivery > 0
+                ? ` Simulated delays add ${preparation} minutes for preparation and ${delivery} for delivery. The revised estimate is ${order.eta + preparation + delivery} minutes from checkout.`
+                : ''
             const estimate =
               'At checkout, the estimated ' +
               slowest.eta +
@@ -588,7 +594,8 @@ export async function chat(req: Request, res: Response) {
                 'Your simulated order is ' +
                 order.status.toLowerCase().replaceAll('_', ' ') +
                 '. ' +
-                estimate,
+                estimate +
+                change,
             }
           }
           case 'combine': {

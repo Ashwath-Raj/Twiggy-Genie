@@ -159,6 +159,13 @@ test('restaurant can adjust simulated delays and reject an unaccepted ticket wit
   const snapshot = await (await api('orders/track', user, { order_id: order.order_id })).json()
   assert.equal(snapshot.eta, order.eta)
   assert.deepEqual(snapshot.simulation, modified)
+  const { say } = await import('../bench/evaluate.ts')
+  const follow = () => say(url.slice(0, -5), user, 'Track my order')
+  const changed = await follow()
+  assert.equal(changed.order?.order_id, order.order_id)
+  assert.match(changed.text, /12 minutes for preparation and 9 for delivery/)
+  assert.ok(changed.text.includes(order.eta + 21 + ' minutes from checkout'))
+  assert.equal(changed.order?.eta, order.eta)
   assert.equal((await api(path, ops, { stage: 'REJECTED' })).status, 200)
   assert.equal(
     one<{ status: string }>(
@@ -168,6 +175,9 @@ test('restaurant can adjust simulated delays and reject an unaccepted ticket wit
     )!.status,
     'REJECTED',
   )
+  const rejected = await follow()
+  assert.equal(rejected.order?.status, 'REJECTED')
+  assert.doesNotMatch(rejected.text, /minutes from checkout/)
   assert.equal((await api(path + '/delay', ops, modified, 'PUT')).status, 409)
   const board = await (await api(restaurantPath, ops)).json()
   assert.equal(board.summary.rejected, 1)
