@@ -224,12 +224,27 @@ export function Receipt({ cart, edit }: { cart: Cart; edit?: (d: Item, n: number
       {cart.items.some((i) => i.foodEvidence?.state === 'synthetic') && (
         <small>Synthetic food evidence for testing. No real restaurant claims.</small>
       )}
+      <div aria-label="Price breakdown" role="group">
+        {[
+          ['Subtotal', cart.subtotal],
+          ['Delivery fee', cart.delivery_fee],
+          ['Tax', cart.tax],
+          ['Discount', cart.discount],
+        ].map(([label, value]) => (
+          <div className="between" key={label}>
+            <small>{label}</small>
+            <small>
+              {label === 'Discount' && value ? '−' : ''}₹{value}
+            </small>
+          </div>
+        ))}
+      </div>
       <div className="between total">
         <strong>Total</strong>
         <strong>₹{cart.total}</strong>
       </div>
       <small>
-        To {cart.destination} · {cart.eta} min estimate · No extra fees
+        To {cart.destination} · {cart.eta} min estimate · Simulated payment. No money is collected.
       </small>
     </div>
   )

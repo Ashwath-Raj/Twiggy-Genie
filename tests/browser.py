@@ -19,6 +19,47 @@ def browse(browser,width):
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     return page
 
+def price_breakdown(receipt):
+    amounts=receipt.get_by_role("group",name="Price breakdown")
+    expect(amounts).to_be_visible()
+    values={}
+    for row in amounts.locator(".between").all():
+        label,amount=row.locator("small").all_text_contents()
+        values[label]=int(amount.replace("−","").removeprefix("₹"))
+    assert values["Subtotal"]>0
+    total=values["Subtotal"]+values["Delivery fee"]+values["Tax"]-values["Discount"]
+    expect(receipt.locator(".total strong").last).to_have_text("₹"+str(total))
+    expect(receipt).to_contain_text("No money is collected")
+    return values
+
+def combined_filters(browser):
+    page=browse(browser,1280)
+    for sort in ["price","rating","eta","prep","recommended"]:
+        button(page,"Filters").click()
+        page.get_by_role("combobox",name="Cuisine").select_option("South Indian")
+        page.get_by_label("Minimum restaurant rating").fill("4")
+        page.get_by_label("Max price").fill("300")
+        page.get_by_label("Sort by").select_option(sort)
+        with page.expect_response(lambda r:r.url.endswith("/api/restaurants/search") and r.request.post_data_json.get("sort")==sort) as response:
+            button(page,"Show results").click()
+        result=response.value.json()
+        dishes=result["dishes"]
+        assert len(dishes)>1 and result["restaurants"]
+        assert all(d["price"]<=300 for d in dishes)
+        assert all(r["rating"]>=4 and r["cuisine"]=="South Indian" and r["is_open"] for r in result["restaurants"])
+        if sort!="recommended":
+            scores=[d[sort] if sort!="prep" else d["prep_minutes"]+d["etaDetail"]["preparationDelayMinutes"] for d in dishes]
+            assert scores==sorted(scores,reverse=sort=="rating")
+        expect(page.locator(".dishTitle").first).to_have_attribute("title",dishes[0]["name"])
+    button(page,"Filters").click()
+    page.get_by_label("Max price").fill("1")
+    button(page,"Show results").click()
+    expect(page.get_by_text("No dishes match those filters.",exact=False)).to_be_visible()
+    button(page,"Reset").click()
+    expect(page.locator(".dish").first).to_be_visible()
+    page.close()
+    print("PASS combined restaurant filters, five sort choices and empty-result recovery")
+
 def workflow(browser,width):
     page=browse(browser,width)
     page.locator(".dish .photoBtn").first.click()
@@ -32,6 +73,7 @@ def workflow(browser,width):
     approve=page.get_by_role("button",name="Confirm order")
     expect(approve).to_be_visible()
     expect(page.locator(".answer").last).to_contain_text("within five minutes")
+    preview=price_breakdown(page.locator(".answer").last.locator(".receipt"))
     approve.click()
     expect(page.locator(".tracker").last).to_contain_text("placed")
     button(page,"Cancel order").click()
@@ -39,6 +81,7 @@ def workflow(browser,width):
     expect(page.locator(".tracker").last).to_contain_text("cancelled")
     button(page,"Orders").click()
     expect(page.get_by_role("dialog")).to_contain_text("cancelled")
+    assert price_breakdown(page.locator("dialog .receipt").first)==preview
     button(page,"Close").click()
     page.reload()
     button(page,"Spicy under ₹300").click()
@@ -63,10 +106,19 @@ def membership(browser):
     button(page,"Create account").click()
     button(page,"Profile").click()
     page.get_by_role("combobox",name="Diet").select_option("jain")
+    page.get_by_label("Delivery city").select_option("Delhi")
+    page.get_by_label("Order limit").fill("725")
+    button(page,"Add address").click()
+    page.get_by_label("Address 1",exact=True).fill("Test entrance")
     button(page,"dairy").click()
     button(page,"Save preferences").click()
     expect(page.get_by_role("dialog")).not_to_be_visible()
+    page.reload()
     button(page,"Profile").click()
+    expect(page.get_by_label("Delivery city")).to_have_value("Delhi")
+    expect(page.get_by_label("Order limit")).to_have_value("725")
+    expect(page.get_by_label("Address 1",exact=True)).to_have_value("Test entrance")
+    expect(button(page,"dairy")).to_have_attribute("aria-pressed","true")
     expect(page.get_by_role("combobox",name="Diet")).to_have_value("jain")
     page.get_by_text("Account recovery", exact=True).click()
     page.get_by_label("Current password", exact=True).fill(password)
@@ -127,6 +179,7 @@ with sync_playwright() as pw:
         workflow(browser,1440)
         workflow(browser,390)
         membership(browser)
+        combined_filters(browser)
         dashboard(browser)
         group(browser)
         assert not errors,errors

@@ -472,6 +472,19 @@ export function FilterForm({ initial, apply }: { initial: Filters; apply: (f: Fi
       </label>
       <div className="row">
         <label>
+          Minimum restaurant rating
+          <input
+            type="number"
+            step="0.1"
+            min="0"
+            max="5"
+            value={f.min_rating ?? ''}
+            onChange={(e) =>
+              set({ ...f, min_rating: e.target.value === '' ? undefined : Number(e.target.value) })
+            }
+          />
+        </label>
+        <label>
           Max price (₹)
           <input
             type="number"
@@ -480,6 +493,8 @@ export function FilterForm({ initial, apply }: { initial: Filters; apply: (f: Fi
             onChange={(e) => set({ ...f, max_price: +e.target.value || undefined })}
           />
         </label>
+      </div>
+      <div className="row">
         <label>
           Delivery within (min)
           <input

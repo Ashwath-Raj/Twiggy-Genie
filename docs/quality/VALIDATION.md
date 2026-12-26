@@ -1,6 +1,6 @@
 # Candidate verification
 
-The product remains incomplete. The authoritative [ledger](SPECIFICATION_LEDGER.md) tracks 609 product clauses and ten supplemental criteria. Its classifications are retained pending direct acceptance evidence. CI writes `requirement-evidence.json` alongside the exact ledger and handoff. It matches unique test-title prefixes and browser markers to that revision's logs. A match establishes execution of the cited test only. Unmatched entries, older line references, and titles that cover only part of a requirement require independent review.
+The product remains incomplete. The authoritative [ledger](SPECIFICATION_LEDGER.md) tracks 609 product clauses and ten supplemental criteria. Seven rows have additional direct evidence from checkout, combined catalogue filtering and profile persistence. The remaining classifications are retained pending direct acceptance evidence. CI writes `requirement-evidence.json` alongside the exact ledger and handoff. It matches unique test-title prefixes and browser markers to that revision's logs. A match establishes execution of the cited test only. Unmatched entries, older line references, and titles that cover only part of a requirement require independent review.
 
 ## C-05 process recovery
 

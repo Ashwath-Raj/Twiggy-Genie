@@ -490,3 +490,52 @@ test('keyed policy reset acknowledges a lost response without clearing newer res
   assert.equal((await cart()).limits.diet, 'veg')
   assert.equal((await cart()).version, current.version)
 })
+
+test('storefront cross-checks named restaurant, location, availability, cuisine, rating and price against the catalogue', async () => {
+  const r = restaurants.find(
+    (x) => x.is_open && x.city === 'Bengaluru' && x.cuisine === 'South Indian',
+  )!
+  const token = await fresh({ diet: 'nonveg' })
+  const filter = {
+    query: r.name,
+    city: r.city,
+    cuisine: r.cuisine,
+    min_rating: r.rating,
+    max_price: 300,
+    open_only: true,
+  }
+  const matches = await api('/api/restaurants/search', token, filter)
+  assert.ok(matches.dishes.length > 0)
+  assert.ok(matches.restaurants.some((x: Restaurant) => x.id === r.id))
+  for (const item of matches.dishes) {
+    const origin = restaurants.find((x) => x.id === item.restaurant_id)!
+    assert.equal(origin.city, r.city)
+    assert.equal(origin.cuisine, r.cuisine)
+    assert.ok(origin.is_open && origin.rating >= r.rating && item.price <= 300)
+  }
+  const closed = restaurants.find((x) => !x.is_open)!
+  const closedToken = await fresh({ city: closed.city, diet: 'nonveg' })
+  const query = { restaurant_id: closed.id, city: closed.city, cuisine: closed.cuisine }
+  assert.deepEqual((await api('/api/restaurants/search', closedToken, query)).dishes, [])
+  assert.ok(
+    (await api('/api/restaurants/search', closedToken, { ...query, open_only: false })).dishes
+      .length,
+  )
+  for (const invalid of [{ min_rating: 5.1 }, { min_rating: null }, { max_price: -1 }])
+    await api('/api/restaurants/search', token, invalid, 400)
+  const root = mkdtempSync(join(tmpdir(), 'missing-rating-'))
+  try {
+    cpSync('data/twiggy_genie_v1', root, { recursive: true })
+    const file = join(root, 'restaurants.json')
+    const records = JSON.parse(readFileSync(file, 'utf8'))
+    delete records[0].rating
+    writeFileSync(file, JSON.stringify(records))
+    assert.throws(() => seed(root), /restaurants.json: record 1, rating/)
+    assert.deepEqual(
+      (await api('/api/restaurants/search', token, filter)).dishes.map((d: Dish) => d.id),
+      matches.dishes.map((d: Dish) => d.id),
+    )
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

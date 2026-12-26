@@ -156,6 +156,9 @@ jobs:
           for script in browser discovery_browser product_integration_browser planning_browser voice_browser voice_hinglish local_coverage_browser; do
             "$RUNNER_TEMP/browser/bin/python" "tests/$script.py" | tee "verification/$script.log"
           done
+          grep -F 'PASS combined restaurant filters, five sort choices and empty-result recovery' verification/browser.log
+          grep -F 'PASS registration, preferences and returning user' verification/browser.log
+          grep -F 'PASS ordering, confirmation, cancellation, reload and agent 390' verification/browser.log
       - name: Verify Bench capture and Twin in the packaged browser
         run: |
           operator="$(docker exec -i twiggy-ci node --input-type=module <<'JS'

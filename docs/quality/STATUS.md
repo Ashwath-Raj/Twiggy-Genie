@@ -14,11 +14,11 @@ The columns below count individual requirements. A section can contain verified 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Product vision and principle | 1 | 0 | 1 | 0 | 0 | 0 |
 | 1. Product Definition | 5 | 1 | 0 | 0 | 0 | 0 |
-| 2. User-Facing Experience | 26 | 12 | 0 | 0 | 0 | 0 |
-| 3. Core Commerce Platform | 42 | 7 | 0 | 0 | 0 | 0 |
+| 2. User-Facing Experience | 29 | 9 | 0 | 0 | 0 | 0 |
+| 3. Core Commerce Platform | 44 | 5 | 0 | 0 | 0 | 0 |
 | 4. MCP Interoperability | 42 | 2 | 0 | 0 | 0 | 0 |
 | 5. Genie Agentic Intelligence | 40 | 26 | 0 | 0 | 0 | 0 |
-| 6. Genie Guard — Deterministic Safety and Transaction Policy | 32 | 11 | 0 | 0 | 0 | 0 |
+| 6. Genie Guard — Deterministic Safety and Transaction Policy | 33 | 10 | 0 | 0 | 0 | 0 |
 | 7. Retrieval Intelligence | 21 | 14 | 0 | 0 | 0 | 0 |
 | 8. Memory and Personalization | 10 | 15 | 0 | 0 | 0 | 0 |
 | 9. Genie Bench — Evaluation and Regression Platform | 54 | 48 | 0 | 0 | 1 | 0 |
@@ -28,13 +28,13 @@ The columns below count individual requirements. A section can contain verified 
 | 13. Genie Control Room — Agent Observability | 18 | 20 | 0 | 0 | 0 | 0 |
 | 14. Experimentation and Agent Optimization | 4 | 4 | 0 | 0 | 0 | 1 |
 | 15. Restaurant Operations Console | 7 | 2 | 0 | 0 | 0 | 0 |
-| 16. Product Design and Interaction | 8 | 16 | 0 | 0 | 0 | 0 |
+| 16. Product Design and Interaction | 9 | 15 | 0 | 0 | 0 | 0 |
 | 17. Security, Privacy, and Reliability | 12 | 4 | 0 | 0 | 0 | 0 |
 | 18. Suggested Technical Components | 3 | 5 | 0 | 0 | 1 | 5 |
 | 19. Product Boundaries and Non-Goals | 5 | 4 | 0 | 0 | 0 | 0 |
 | 20. Definition of a Complete Product | 0 | 1 | 1 | 0 | 0 | 0 |
 | Additional closure criteria | 4 | 3 | 0 | 0 | 3 | 0 |
-| Total | 398 | 207 | 2 | 0 | 5 | 7 |
+| Total | 405 | 200 | 2 | 0 | 5 | 7 |
 
 ## Open acceptance work
 
