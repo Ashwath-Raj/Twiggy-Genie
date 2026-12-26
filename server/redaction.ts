@@ -41,6 +41,11 @@ const sensitiveKeys = new Set([
   'coordinates',
 ])
 
+// Only generated correlation fields get a UUID exception. Free text, malformed
+// identifiers and credential fields still use the full redaction policy.
+const correlationKeys = new Set(['workflowId', 'workflow_id', 'orderId', 'order_id'])
+const generatedId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
+
 const patterns: readonly [RegExp, string][] = [
   [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED:TOKEN]'],
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED:JWT]'],
@@ -76,7 +81,10 @@ export function redactSecretsAndPII<T>(value: T, depth = 0): T {
       out[key] = '[REDACTED:' + key.toUpperCase() + ']'
       continue
     }
-    out[key] = redactSecretsAndPII(entry, depth + 1)
+    out[key] =
+      correlationKeys.has(key) && typeof entry === 'string' && generatedId.test(entry)
+        ? entry
+        : redactSecretsAndPII(entry, depth + 1)
   }
   return out as T
 }

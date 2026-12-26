@@ -302,7 +302,14 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
     '+91 98765 43210',
     ['Bearer', 'abcdefghijklmnop'].join(' '),
   ]
+  // A valid v4 workflow ID can contain a digit sequence resembling a phone number.
+  const workflowId = '0abfd8c0-3c30-459a-b283-6582965613e9'
   const redacted = redactSecretsAndPII({
+    workflowId,
+    linked: [{ workflow_id: workflowId, orderId: workflowId }],
+    untrusted: { workflowId: canaries[3], orderId: canaries[2] },
+    comment: workflowId,
+
     authorization: 'Bearer abcdefghijklmnop',
     email: 'alice.canary@example.test',
     phone: '+91 98765 43210',
@@ -312,6 +319,10 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
   })
   assert.deepEqual(findCanaries(redacted, canaries), [])
   assert.equal(redacted.dishId, 'D0001')
+  assert.equal(redacted.workflowId, workflowId)
+  assert.equal(redacted.linked[0].workflow_id, workflowId)
+  assert.equal(redacted.linked[0].orderId, workflowId)
+  assert.match(redacted.comment, /REDACTED:PHONE/)
   assert.equal(redactText('Bearer abcdefghijklmnop'), 'Bearer [REDACTED:TOKEN]')
 
   const v1 = componentVersions('catalogue')
