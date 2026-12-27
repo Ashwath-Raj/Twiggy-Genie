@@ -28,6 +28,7 @@ test('both provider adapters fail closed on rate limit, auth, outage, malformed 
       JSON.stringify({
         id: 'resp_test',
         object: 'response',
+        model: 'fixture',
         status: 'completed',
         output: [
           {
@@ -44,6 +45,7 @@ test('both provider adapters fail closed on rate limit, auth, outage, malformed 
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1'
   Object.assign(process.env, {
+    OPENAI_MODEL: 'fixture',
     OPENAI_API_KEY: secret,
     OPENAI_BASE_URL: url,
     GENIE_SECONDARY_API_KEY: secret,
@@ -96,6 +98,7 @@ test('rejected tool proposals preserve metered usage without applying unsafe fil
     res.setHeader('content-type', 'application/json')
     res.end(
       JSON.stringify({
+        model: 'fixture',
         status: 'completed',
         output: [
           { type: 'function_call', name: 'food_search', arguments: JSON.stringify(proposal) },
@@ -106,6 +109,7 @@ test('rejected tool proposals preserve metered usage without applying unsafe fil
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   Object.assign(process.env, {
+    OPENAI_MODEL: 'fixture',
     OPENAI_API_KEY: crypto.randomUUID(),
     OPENAI_BASE_URL: 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1',
     GENIE_HINT_MODE: 'function',

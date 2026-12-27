@@ -108,7 +108,12 @@ export async function modelHint(
     inputTokens: measured ? usage.input_tokens : null,
     outputTokens: measured ? usage.output_tokens : null,
     tokens: measured ? usage.total_tokens : null,
+    // Rates belong to this exact configured identity. Missing identities or
+    // provider aliases can still yield measured tokens but no grounded price.
     cost:
+      typeof res.model === 'string' &&
+      res.model.length > 0 &&
+      res.model === settings.model &&
       settings.priced &&
       measured &&
       Number.isFinite(usage.input_tokens * settings.rateIn + usage.output_tokens * settings.rateOut)

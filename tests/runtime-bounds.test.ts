@@ -52,6 +52,7 @@ test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, fail
   const valid = { food: 'dosa', cuisine: null, max_price: 100, max_eta: 40, spice: 'mild' }
   let args: unknown = valid
   let usage: unknown = { input_tokens: 20, output_tokens: 10, total_tokens: 30 }
+  let reported: unknown = 'local-test'
   let envelope = 'valid'
   let status = 200,
     requests = 0,
@@ -88,7 +89,7 @@ test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, fail
       JSON.stringify(
         status === 200
           ? {
-              model: secret,
+              model: reported,
               status: envelope === 'partial' ? 'incomplete' : 'completed',
               output: duplicate ? [part, part] : [action],
               usage,
@@ -136,6 +137,29 @@ test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, fail
         assert.equal(result.cost, envelope === 'oversize' ? null : 40 / 1e6)
       }
       envelope = 'valid'
+      // A provider may omit, alias or return a different model. Its token
+      // counts remain usable even when the request's tariff no longer is.
+      for (reported of [secret, undefined, null, '', 'local-test-2026', {}]) {
+        const flow = new Workflow()
+        const result = await invoke(flow)
+        const [meter] = modelInvocations(flow.id)
+        assert.equal(meter.cost, null)
+        assert.equal(meter.tokens, 30)
+        assert.equal(result.cost, null)
+        assert.equal(flow.modelBudget.summary.cost, null)
+        if (typeof reported === 'string' && reported)
+          assert.match(meter.reportedModel!, /^different-[0-9a-f]{24}$/)
+        else assert.equal(meter.reportedModel, null)
+        assert.ok(!JSON.stringify(meter).includes(secret))
+        process.env.GENIE_MAX_HINT_USD = '0.009'
+        const capped = await invoke(new Workflow())
+        assert.equal(capped.cost, null)
+        assert.equal(capped.invocation?.fallback, true)
+        assert.equal(capped.invocation?.failureReason, 'UNMEASURED_USAGE')
+        assert.equal(capped.f.query, undefined)
+        delete process.env.GENIE_MAX_HINT_USD
+      }
+      reported = 'local-test'
       for (const wrong of [
         undefined,
         '{bad json',
@@ -159,7 +183,7 @@ test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, fail
         assert.equal(rest.length, 0)
         assert.deepEqual(meter, result.invocation)
         assert.match(meter.endpoint, /^loopback-[0-9a-f]{24}$/)
-        assert.match(meter.reportedModel!, /^different-[0-9a-f]{24}$/)
+        assert.equal(meter.reportedModel, 'local-test')
         assert.equal(meter.configuration, modelSnapshot('assisted').fingerprint)
         assert.equal(meter.cost, 40 / 1e6)
         assert.equal(flow.modelBudget.summary.cost, meter.cost)
