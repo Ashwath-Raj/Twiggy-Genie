@@ -16,16 +16,20 @@ function canonical(value: unknown, field = ''): unknown {
   return value
 }
 export function actionKey(tool: string, args: Record<string, unknown>) {
-  if ((tool === 'get_menu' || tool === 'search_restaurants') && args.restaurant_id && !args.query) {
-    return JSON.stringify([
-      'restaurant-read',
-      canonical({
-        limit: 50,
-        sort: 'recommended',
-        open_only: tool === 'search_restaurants',
-        ...args,
-      }),
-    ])
+  if (tool === 'get_menu' || tool === 'search_restaurants') {
+    const applicable: Record<string, unknown> = {
+      limit: 50,
+      sort: 'recommended',
+      open_only: tool === 'search_restaurants',
+      ...args,
+    }
+    if (typeof applicable.query === 'string' && !applicable.query.trim()) delete applicable.query
+    if (Array.isArray(applicable.exclude_allergens) && !applicable.exclude_allergens.length)
+      delete applicable.exclude_allergens
+    // A nonempty search query invokes hybrid ranking, unlike a menu query.
+    // Only merge reads that actually delegate to the same catalogue projection.
+    const operation = applicable.restaurant_id && !applicable.query ? 'restaurant-read' : tool
+    return JSON.stringify([operation, canonical(applicable)])
   }
   return JSON.stringify([tool, canonical(args)])
 }

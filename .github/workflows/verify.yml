@@ -83,6 +83,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run models
           node tests/interruptions.mjs | tee interruptions.log
+          node tests/model-restart.mjs | tee -a interruptions.log
           node tests/approval-crash.mjs | tee approval-crash.jsonl
           jq -se --arg build "$BUILD_REVISION" 'length == 15 and all(.[]; .passed and .build == $build)' approval-crash.jsonl
           bash tests/run-crash-matrix.sh crash-matrix.jsonl

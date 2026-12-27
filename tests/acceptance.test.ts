@@ -483,3 +483,26 @@ test('9-467 equivalent planning reads stop with a durable reason while a differe
     null,
   )
 })
+
+test('9-467 a real alternating planning/cart cycle is recorded, and a different period is permitted', async () => {
+  for (const [last, loop] of [
+    ['How much did I spend this week?', true],
+    ['How much did I spend last week?', false],
+  ] as const) {
+    const id = crypto.randomUUID()
+    const r = await post('chat', {
+      request_id: id,
+      text: 'View cart then Show my spending summary then mera cart dikhao then ' + last,
+    })
+    assert.equal(r.status, 200)
+    await r.text()
+    const flow = one<{ reason: string | null; calls: number }>(
+      'SELECT f.reason,f.calls FROM control_flows f JOIN workflow_owners o ON o.flow=f.id WHERE o.request_id=?',
+      id,
+    )
+    assert.ok(flow)
+    assert.equal(flow.reason, loop ? 'LOOP' : null)
+    assert.equal(flow.calls, loop ? 3 : 4)
+    assert.equal(one<{ n: number }>('SELECT count(*) n FROM orders WHERE uid=?', uid)?.n, 0)
+  }
+})

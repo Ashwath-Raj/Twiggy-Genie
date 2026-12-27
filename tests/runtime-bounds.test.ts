@@ -232,3 +232,67 @@ test('5-202 reservations account for overlapping requests and prohibit double se
   assert.deepEqual(limit.summary, { requests: 2, cost: null, cap: 0.01 })
   assert.throws(() => limit.reserve(settings), { code: 'MODEL_BUDGET' })
 })
+
+test('9-467 invalid plans, alternate specialist cycles and default-equivalent reads stop without hiding progress', async () => {
+  const bad = new Workflow()
+  bad.route('discover')
+  assert.throws(() => bad.before('place_order', { confirmation_id: crypto.randomUUID() }), {
+    code: 'PLAN_CONFLICT',
+  })
+  assert.throws(() => bad.before('place_order', { confirmation_id: crypto.randomUUID() }), {
+    code: 'LOOP',
+  })
+  assert.equal(
+    one<{ calls: number }>('SELECT calls FROM control_flows WHERE id=?', bad.id)?.calls,
+    0,
+  )
+  assert.equal(
+    one<{ count: number }>(
+      "SELECT count(*) count FROM control_steps WHERE flow=? AND json_extract(details,'$.error')='LOOP'",
+      bad.id,
+    )?.count,
+    1,
+  )
+  const read = new Workflow()
+  read.before('get_menu', { restaurant_id: 'R001', open_only: true, query: '  ' })
+  read.before('search_restaurants', {
+    limit: 50,
+    open_only: true,
+    restaurant_id: 'R001',
+    exclude_allergens: [],
+  })
+  assert.throws(() => read.before('get_menu', { restaurant_id: 'R001', open_only: true }), {
+    code: 'LOOP',
+  })
+  // Query-based hybrid retrieval and literal menu reads have distinct contracts.
+  read.before('get_menu', { restaurant_id: 'R001', query: 'dosa' })
+  read.before('search_restaurants', { restaurant_id: 'R001', query: 'dosa' })
+  const cycle = new Workflow()
+  for (let j = 0; j < 2; j++) {
+    cycle.before('view_cart', {})
+    cycle.beforePlanning(j ? 'How much did I spend this week?' : 'Show my spending summary', false)
+    if (!j) cycle.before('get_recommendations', { meal: 'lunch' })
+  }
+  assert.throws(() => cycle.before('get_recommendations', { meal: 'lunch' }), { code: 'LOOP' })
+  const checkout = new Workflow()
+  checkout.before('preview_order', {})
+  assert.throws(() => checkout.before('preview_order', {}), { code: 'LOOP' })
+  checkout.before('preview_order', { renew_confirmation_id: crypto.randomUUID() })
+  const legitimate = new Workflow()
+  legitimate.before('view_cart', {})
+  legitimate.beforePlanning('How much did I spend this week?', false)
+  legitimate.before('add_to_cart', { dish_id: 'D0001' })
+  legitimate.before('view_cart', {})
+  legitimate.beforePlanning('How much did I spend this week?', false)
+  legitimate.beforePlanning('Make a daily meal plan for lunch starting today under ₹600', true)
+  legitimate.beforePlanning('How much did I spend this week?', false)
+  legitimate.before('view_cart', {})
+  assert.throws(
+    () =>
+      legitimate.beforePlanning('Make a daily meal plan for lunch starting today under ₹600', true),
+    { code: 'LOOP' },
+  )
+  assert.throws(() => legitimate.before('get_recommendations', { meal: 'dinner' }), {
+    code: 'LIMIT',
+  })
+})

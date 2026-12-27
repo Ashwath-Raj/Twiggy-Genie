@@ -341,7 +341,45 @@ export class Workflow {
     if (repeat) this.retries++
     run('UPDATE control_flows SET calls=?,retries=? WHERE id=?', this.calls, this.retries, this.id)
   }
-  private planningRepeats = new Map<string, number>()
+  private planningReads = new Map<string, number>()
+  private planningWrites = new Set<string>()
+  private readWindow: string[] = []
+  private rejected = new Set<string>()
+  private rejectPlan(tool: string, category: string, message: string): never {
+    const signature = [this.intent, tool, category].join(':')
+    const repeated = this.rejected.has(signature)
+    this.rejected.add(signature)
+    this.step('supervisor', repeated ? 'Repeated invalid plan' : 'Invalid plan', 0, {
+      outcome: 'blocked',
+      error: repeated ? 'LOOP' : 'PLAN_CONFLICT',
+    })
+    fail(repeated ? 'LOOP' : 'PLAN_CONFLICT', message)
+  }
+  private observeAction(signature: string, write: boolean) {
+    if (write) {
+      this.readWindow = []
+      this.planningReads.clear()
+      for (const key of this.reads) this.repeats.delete(key)
+      this.reads.clear()
+      this.rejected.clear()
+      return
+    }
+    const next = [...this.readWindow, signature]
+    // A failed read is allowed one bounded retry. A second identical circuit
+    // through two or more distinct reads has no intervening state change.
+    for (let size = 2; size * 2 <= next.length; size++) {
+      const tail = next.slice(-size)
+      if (new Set(tail).size > 1 && tail.every((s, j) => s === next[next.length - 2 * size + j])) {
+        this.step('supervisor', 'Repeated read cycle', 0, {
+          outcome: 'blocked',
+          error: 'LOOP',
+          count: size,
+        })
+        fail('LOOP', 'Repeated requests made no progress. Review the results before continuing.')
+      }
+    }
+    this.readWindow = next
+  }
   beforePlanning(text: string, write: boolean) {
     this.remaining()
     const normalized = text
@@ -366,11 +404,16 @@ export class Workflow {
                 ? 'plans'
                 : normalized,
     )
-    const n = (this.planningRepeats.get(signature) ?? 0) + 1
+    const n =
+      (write
+        ? Number(this.planningWrites.has(signature))
+        : (this.planningReads.get(signature) ?? 0)) + 1
     if (n > (write ? 1 : budgets.repeats))
       fail('LOOP', 'Repeated planning task stopped. Review your saved plans before continuing.')
+    this.observeAction(signature, write)
     this.charge(n > 1)
-    this.planningRepeats.set(signature, n)
+    if (write) this.planningWrites.add(signature)
+    else this.planningReads.set(signature, n)
   }
   before(tool: Tool | 'get_recommendations', args: Record<string, unknown>) {
     const time = this.remaining()
@@ -381,8 +424,9 @@ export class Workflow {
       preview_order: ['select', 'usual', 'quantity', 'swap', 'remove', 'confirm', 'preview'],
     }
     if (this.intent && requiredIntent[tool] && !requiredIntent[tool].includes(this.intent)) {
-      fail(
-        'PLAN_CONFLICT',
+      this.rejectPlan(
+        tool,
+        'intent',
         'This action requires a different user intent. Review the cart before continuing.',
       )
     }
@@ -390,6 +434,7 @@ export class Workflow {
     const signature = hash(actionKey(tool, args))
     const n = (this.repeats.get(signature) ?? 0) + 1
     const write = [
+      'preview_order',
       'place_order',
       'cancel_order',
       'add_to_cart',
@@ -406,13 +451,11 @@ export class Workflow {
       (tool === 'place_order' && this.mutations.size > 0) ||
       (this.mutations.has('place_order') && write)
     )
-      fail('PLAN_CONFLICT', 'Cart edits and order placement need separate review.')
+      this.rejectPlan(tool, 'mutation', 'Cart edits and order placement need separate review.')
+    this.observeAction(signature, write)
     this.repeats.set(signature, n)
-    if (write) {
-      this.mutations.add(tool)
-      for (const key of this.reads) this.repeats.delete(key)
-      this.reads.clear()
-    } else this.reads.add(signature)
+    if (write) this.mutations.add(tool)
+    else this.reads.add(signature)
     this.charge(n > 1)
     return Math.min(6000, time)
   }
