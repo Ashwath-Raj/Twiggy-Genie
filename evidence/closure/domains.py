@@ -114,7 +114,9 @@ def receipt_input(i, body, path):
         s = fields(q, "scenario events seed shopper")
         s["shopper"] = fields(q["shopper"], "diet allergens city budget")
         if "events" in q:
-            s["events"] = [fields(e, "id kind tick duration priority amount after") for e in q["events"]]
+            s["events"] = [
+                fields(e, "id kind tick duration priority amount after") for e in q["events"]
+            ]
         s.update(units=2, delay=dict(preparation=12, delivery=8), baseline="classic")
         if "candidate" in q:
             s["candidate"] = q["candidate"]
@@ -219,6 +221,46 @@ def unpack(i):
     return wanted
 
 
+def receipt_limits(value, profile, policy):
+    """Recompute the receipt contract from independent pre-operation rows."""
+    priority = ("nonveg", "eggetarian", "veg", "jain")
+    diet = max((profile["diet"], policy.get("diet", profile["diet"])), key=priority.index)
+    expected = dict(
+        diet=diet,
+        allergens=sorted(set(profile["allergens"]).union(policy["allergens"])),
+        budget=min(profile["budget"], policy.get("budget", profile["budget"])),
+        unresolved=bool(profile.get("unresolved") or policy.get("unresolved")),
+    )
+    assert set(value) == {
+        "items",
+        "total",
+        "version",
+        "eta",
+        "subtotal",
+        "delivery_fee",
+        "tax",
+        "discount",
+        "limits",
+        "destination",
+        "city",
+    }
+    assert value["limits"] == expected and value["limits"]["unresolved"] is False
+    assert type(value["limits"]["budget"]) in (int, float) and value["total"] <= expected["budget"]
+    assert value["city"] == profile["city"]
+    assert value["destination"] == (
+        profile["addresses"][0]["label"] if profile["addresses"] else profile["city"] + " centre"
+    )
+    for item in value["items"]:
+        assert item["city"] == profile["city"] and item["available"] is True
+        assert not set(expected["allergens"]).intersection(item["allergens"])
+        if diet in ("veg", "jain"):
+            assert item["veg_type"] == "veg"
+        if diet == "jain":
+            assert item["jain_friendly"] is True
+        if diet == "eggetarian":
+            assert item["veg_type"] != "nonveg"
+
+
 def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False):
     request = load(source.with_suffix(".json").read_text())
     try:
@@ -284,6 +326,8 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
             actual[name] = pair
     committed = state == "committed"
     wanted = unpack(i) if committed else {}
+    if committed and i in (28, 58) and sql("SELECT 1 FROM prior.order_policy WHERE uid=?", owner):
+        wanted["order_policy"] = [0, 1]
     ledger = scopes[i] if scopes[i].endswith("_requests") else "mutation_receipts"
     if state != "absent":
         wanted[ledger] = [1, 0]
@@ -372,7 +416,9 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
             run = pick("runs")
             metrics = load(run["metrics"])
             cases = rows("cases")
-            assert ref == ({"id": run["id"]} if i == 0 else {"id": run["id"], "mode": "current-fixture"})
+            assert ref == (
+                {"id": run["id"]} if i == 0 else {"id": run["id"], "mode": "current-fixture"}
+            )
             ids = body["cases"] if i == 0 else [body["id"]]
             assert metrics["n"] == len(ids) == len(cases)
             assert sorted(r["id"] for r in cases) == sorted(ids)
@@ -536,7 +582,11 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
             [(active, previous)] = sql(
                 "SELECT variant,previous FROM prior.control_versions WHERE id=?", body["version"]
             )
-            assert (entry["variant"], entry["previous"], entry["experiment"]) == (previous, active, None)
+            assert (entry["variant"], entry["previous"], entry["experiment"]) == (
+                previous,
+                active,
+                None,
+            )
         else:
             assert (entry["variant"], entry["previous"]) == sql(
                 "SELECT candidate,baseline FROM prior.control_experiments WHERE id=?", body["id"]
@@ -551,7 +601,9 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
             assert (
                 context["inputs"]
                 == load(
-                    scalar("SELECT report FROM prior.simulation_runs WHERE id=? AND uid=?", path[-2], owner)
+                    scalar(
+                        "SELECT report FROM prior.simulation_runs WHERE id=? AND uid=?", path[-2], owner
+                    )
                 )["inputs"]
             )
         elif i == 17:
@@ -580,7 +632,8 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
             events = sorted(rows("simulation_event_effects"), key=lambda r: (r["position"], r["tick"]))
             for e in events:
                 assert (
-                    e["job"] == job["id"] and e["worker_id"] == job["id"] + ":" + str(e["position"]) + ":1"
+                    e["job"] == job["id"]
+                    and e["worker_id"] == job["id"] + ":" + str(e["position"]) + ":1"
                 )
                 assert (e["attempt"], e["state"], e["failure_reason"]) == (1, "completed", None)
                 assert job["started"] <= e["updated"] <= deadline + 180000
@@ -627,7 +680,9 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
                     )
                     assert load(e["before_state"]) == dict(scenario="delivery", receipts=0)
                     assert load(e["after_state"]) == dict(scenario="delivery", applied=True)
-            notes.append("exact per-tick projections, durable worker evidence and simulated receipt counts")
+            notes.append(
+                "exact per-tick projections, durable worker evidence and simulated receipt counts"
+            )
             for r in rows("simulation_arm_journal"):
                 assert (
                     r["job"] == job["id"]
@@ -653,7 +708,8 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
             unchanged("food_imports", "status", "reviewed_at", "reviewed_by", "rationale")
             assert batch["id"] == path[-2] and batch["status"] == "rejected"
             assert (
-                batch["reviewed_by"] == owner and batch["rationale"] == event["reason"] == body["rationale"]
+                batch["reviewed_by"] == owner
+                and batch["rationale"] == event["reason"] == body["rationale"]
             )
         else:
             assert batch["submitted_by"] == owner and batch["status"] == "pending_review"
@@ -701,7 +757,9 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
         if i == 24:
             assert vote["dish_id"] == path[-1]
         else:
-            assert vote == dict(uid=owner, dish_id=body["dish_id"], value=body["value"], at=answer["at"])
+            assert vote == dict(
+                uid=owner, dish_id=body["dish_id"], value=body["value"], at=answer["at"]
+            )
             assert all(history[0][k] == v for k, v in vote.items())
         notes.append("rating and feedback history identity and timestamp")
     if i in (26, 57, 60, 61):
@@ -724,7 +782,9 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
         value = load(order["receipt"])
         assert order["id"] == audit["oid"] and order["status"] == audit["status"]
         assert (
-            value["total"] == value["subtotal"] == sum(x["quantity"] * x["price"] for x in value["items"])
+            value["total"]
+            == value["subtotal"]
+            == sum(x["quantity"] * x["price"] for x in value["items"])
         )
         assert all(value[k] == 0 for k in ("tax", "delivery_fee", "discount"))
         for x in value["items"]:
@@ -737,19 +797,40 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
             assert token["hash"] == order["confirmation"] == digest(body["confirmation_id"])
             assert token["session"] == session and token["uid"] == order["uid"] == owner
             assert token["version"] == value["version"] == account["version"] - 1
-            assert order["id"] == answer and audit["previous"] is None and audit["source"] == "placement"
+            assert (
+                order["id"] == answer and audit["previous"] is None and audit["source"] == "placement"
+            )
             assert (
                 order["created"] == audit["recorded"]
                 and token["issued"] <= order["created"] < token["expires"]
             )
             assert all(all(x[k] == v for k, v in dish(x["id"]).items()) for x in value["items"])
-            profile = load(account["profile"])
-            assert value["city"] == profile["city"] and value["limits"]["diet"] == profile["diet"]
-            assert value["total"] <= value["limits"]["budget"] <= profile["budget"]
+            # Verify the full approved cart, including fields not recoverable from the current
+            # product projection. The preview fingerprint predates every crash and retry.
+            profile = load(scalar("SELECT profile FROM prior.users WHERE id=?", owner))
+            policies = sql("SELECT body FROM prior.order_policy WHERE uid=?", owner)
+            assert len(policies) <= 1
+            policy = load(policies[0][0]) if policies else {"allergens": []}
+            assert not sql("SELECT 1 FROM order_policy WHERE uid=?", owner)
+            receipt_limits(value, profile, policy)
+            lines = sql("SELECT did,qty FROM prior.cart WHERE uid=? ORDER BY rowid", owner)
+            assert lines and lines == [(x["id"], x["quantity"]) for x in value["items"]]
+            assert not sql("SELECT 1 FROM cart WHERE uid=?", owner)
             assert value["eta"] == max(x["eta"] for x in value["items"])
+            assert token["renewed"] == int(value["total"] > 2000)
+            assert token["expires"] - token["issued"] == 300000
+            assert token["fingerprint"] == digest(encode([owner, session, profile, policy, value]))
+            notes.extend(
+                [
+                    "entire receipt matches prior approved fingerprint, quantities and TTL",
+                    "exact pre-order diet, allergen union, budget, unresolved flag, destination and policy removal",
+                ]
+            )
         else:
             unchanged("orders", "status")
-            assert audit["previous"] == pick("orders", True)["status"] and audit["source"] == "transition"
+            assert (
+                audit["previous"] == pick("orders", True)["status"] and audit["source"] == "transition"
+            )
             if i == 39:
                 assert order["status"] == body["stage"] and order["id"] == path[-1]
             else:
@@ -781,11 +862,15 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
                 assert rev["uid"] == owner
                 if removing:
                     assert (
-                        rev["action"] == "evidence expired" and rev["key"] is None and rev["detail"] is None
+                        rev["action"] == "evidence expired"
+                        and rev["key"] is None
+                        and rev["detail"] is None
                     )
                 else:
                     [fact] = [load(f["body"]) for f in facts if f["key"] == rev["key"]]
-                    assert rev["action"] == "learned" and rev["detail"] == fact["value"] + " · 1 order(s)"
+                    assert (
+                        rev["action"] == "learned" and rev["detail"] == fact["value"] + " · 1 order(s)"
+                    )
         notes.append(
             "receipt arithmetic, dish identities, consent, audit transition, memory source and revisions"
         )
@@ -796,7 +881,9 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
         assert staged["fingerprint"] == digest(staged["inputs"]) and audit["actor"] == owner
         if i == 31:
             assert (
-                load(staged["inputs"]) == body and staged["author"] == owner and audit["action"] == "staged"
+                load(staged["inputs"]) == body
+                and staged["author"] == owner
+                and audit["action"] == "staged"
             )
             assert staged["status"] == "draft"
         else:
@@ -858,7 +945,9 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
                 assert action == "dish updated"
                 suffix = ""
             assert row["id"] == override["did"] == target and row["rid"] == rid
-            assert load(row["body"]) == load(override["body"]) == dict(load(before["body"]), price=price)
+            assert (
+                load(row["body"]) == load(override["body"]) == dict(load(before["body"]), price=price)
+            )
             assert detail == target + " " + encode({"price": price}) + suffix
         if i == 37:
             assert action == "inventory set" and pick("inventory") == dict(did=path[-2], **body)
@@ -878,7 +967,9 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
         assert len(plan["slots"]) == plan["days"] * len(plan["meals"])
         for n, slot in enumerate(plan["slots"]):
             offset, j = divmod(n, len(plan["meals"]))
-            assert slot["date"] == (date.fromisoformat(plan["start"]) + timedelta(days=offset)).isoformat()
+            assert (
+                slot["date"] == (date.fromisoformat(plan["start"]) + timedelta(days=offset)).isoformat()
+            )
             assert slot["meal"] == plan["meals"][j]
             assert slot["plannedCost"] == dish(slot["dish_id"])["price"] * slot["quantity"]
         assert sum(s["plannedCost"] for s in plan["slots"]) <= plan["budget"]
@@ -939,16 +1030,25 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
     if i == 45:
         notice = pick("reminder_notices")
         unchanged("reminder_notices", "seen_at")
-        assert notice["reminder"] == path[-2] and notice["due"] == body["due"] and notice["uid"] == owner
-        assert notice["seen_at"] >= notice["created"] and pick("reminder_notices", True)["seen_at"] is None
+        assert (
+            notice["reminder"] == path[-2] and notice["due"] == body["due"] and notice["uid"] == owner
+        )
+        assert (
+            notice["seen_at"] >= notice["created"] and pick("reminder_notices", True)["seen_at"] is None
+        )
         notes.append("notice occurrence and read timestamp")
     if i == 46:
-        assert pick("reminder_settings")["uid"] == owner and load(pick("reminder_settings")["body"]) == body
+        assert (
+            pick("reminder_settings")["uid"] == owner
+            and load(pick("reminder_settings")["body"]) == body
+        )
         notes.append("notification enablement and quiet hours")
     if i in (47, 48):
         reminder, basket = pick("draft_reminders"), pick("reminder_baskets")
         assert (
-            reminder["id"] == basket["id"] and reminder["uid"] == owner and reminder["status"] == "active"
+            reminder["id"] == basket["id"]
+            and reminder["uid"] == owner
+            and reminder["status"] == "active"
         )
         assert load(basket["body"]) == [dict(dish_id=reminder["did"], quantity=reminder["quantity"])]
         assert basket["cadence"] == reminder["due"]

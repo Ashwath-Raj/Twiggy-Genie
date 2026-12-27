@@ -143,6 +143,31 @@ def check(directory, rev, ci):
     )
     if ci:
         counts["ciMatrixSha256"] = digest(ci)
+    restricted = directory / "policy.jsonl"
+    if restricted.exists():
+        variants = rows(restricted)
+        expected = {
+            (i, point)
+            for i in (28, 58)
+            for point in ("first", "before-receipt", "before-committed", "after-committed")
+        }
+        assert len(variants) == 8 and {(v["i"], v["point"]) for v in variants} == expected
+        for v in variants:
+            assert v["build"] == rev and v["passed"] and v["budget"] == 135 and v["receiptTotal"] == 92
+            assert (
+                v["diet"] == "veg"
+                and v["allergens"] == ["dairy", "egg", "soy"]
+                and v["unresolved"] is False
+            )
+            assert v["states"] == (
+                ["committed"]
+                if v["point"] == "first"
+                else ["absent" if v["point"].startswith("before-") else "committed"] + ["committed"] * 3
+            )
+        counts["restrictedFirstCommits"] = 2
+        counts["restrictedCrashBoundaries"] = 6
+        counts["restrictedObservations"] = sum(len(v["states"]) for v in variants)
+        counts["sha256"]["policy.jsonl"] = digest(restricted)
     lines = [
         "# Keyed operation recovery",
         "",
@@ -177,6 +202,15 @@ def check(directory, rev, ci):
         count = sum(r["i"] == i for r in effects)
         lines.append(
             f"| {i} | {item['route']} | {count}/{count} | {delta(initial['delta'])} | {delta(added) or 'None'} | {', '.join(assertions)} |"
+        )
+    if restricted.exists():
+        lines.extend(
+            [
+                "",
+                "## Additional checkout controls",
+                "",
+                "These controls repeat HTTP operation 28 and MCP operation 58 with a second set of preconditions. They do not increase the count of distinct operations. Both independent first placements and all six boundaries passed. The complete preview fingerprint, ₹92 receipt, ₹135 cap, vegetarian restriction, combined dairy, egg and soy exclusions, resolved status, destination, original cart lines, consumed ticket, account version and removal of the temporary order policy were checked against separate prior rows. The two first commits and four snapshots at each additional boundary give 26 further observations.",
+            ]
         )
     (directory / "MATRIX.md").write_text("\n".join(lines) + "\n")
     (directory / "matrix-summary.json").write_text(json.dumps(counts, indent=2) + "\n")

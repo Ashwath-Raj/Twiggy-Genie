@@ -92,7 +92,7 @@ jobs:
           jq -se --arg build "$BUILD_REVISION" 'length == 20 and (group_by(.tool) | length == 10 and all(.[]; (map(.boundary) | sort == ["after","before"]))) and all(.[]; .passed and .build == $build and .retries == 2)' specialist-restart.jsonl
           node tests/approval-crash.mjs | tee approval-crash.jsonl
           jq -se --arg build "$BUILD_REVISION" 'length == 15 and all(.[]; .passed and .build == $build)' approval-crash.jsonl
-          bash tests/run-crash-matrix.sh crash-matrix.jsonl
+          bash tests/run-crash-matrix.sh crash-matrix.jsonl secondary-effects
           jq -se --arg build "$BUILD_REVISION" 'length == 216 and all(.[]; .pass and .build == $build)' crash-matrix.jsonl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -100,6 +100,7 @@ jobs:
           name: crash-recovery-evidence
           path: |
             crash-matrix.jsonl
+            secondary-effects/
             approval-crash.jsonl
             specialist-restart.jsonl
             substitution.jsonl
