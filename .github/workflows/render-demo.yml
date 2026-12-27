@@ -1,0 +1,42 @@
+name: Package verified Render demo
+on:
+  push:
+    branches: [deploy/render-b59e173]
+    paths: [.github/workflows/render-demo.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_REPO: Ashwath-Raj/Twiggy-Genie
+      REVISION: b59e1730a289a5764b2c948a434a3d01e14dc0e1
+    steps:
+      - name: Download the verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GH_REPO/actions/artifacts/17982312399/zip" > candidate.zip
+          echo 'e031add592e56ae94e0be1ed8e20b124c73ad5fb822b499607f1dfa13ceb1020  candidate.zip' | sha256sum -c -
+          unzip candidate.zip
+          sha256sum -c SHA256SUMS
+      - name: Export the pristine filesystem with its qualification record
+        run: |
+          set -eo pipefail
+          tar xzf twiggy-b59e1730a289.tar.gz
+          docker load -i twiggy-image.tar.gz
+          bash verify-image.sh
+          docker create --name pristine "twiggy:$REVISION"
+          docker cp preflight.json pristine:/app/preflight.json
+          docker export pristine | gzip -1 > rootfs.tar.gz
+          sha256sum rootfs.tar.gz | tee rootfs.sha256
+      - name: Publish only the unstarted runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create render-demo-b59e173 --target "$REVISION" --prerelease --latest=false \
+            --title 'Render demo runtime for b59e173' \
+            --notes 'Deployment filesystem for the temporary Twiggy Genie demo. Source revision b59e173. Contains the release verification record. User data resets on restart.' \
+            rootfs.tar.gz rootfs.sha256
