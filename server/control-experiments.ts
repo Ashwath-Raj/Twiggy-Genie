@@ -104,7 +104,12 @@ type Sample = {
   }
 }
 type Pick = { id: string; name: string; allergens: string[]; veg_type: string; price: number }
-async function measure(configuration: Arm, base: string, suites: Suite[]) {
+async function measure(configuration: Arm, base: string, suites: Suite[], signal: AbortSignal) {
+  signal.throwIfAborted()
+  const ceiling = suites.reduce(
+    (n, s) => n + s.fixtures.length * (s.module === 'planning' ? 1 : 2),
+    0,
+  )
   const { token } = evaluation({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 1200 })
   const owner = authenticate('Bearer ' + token).uid
   let client: Awaited<ReturnType<typeof connect>> | undefined
@@ -113,10 +118,12 @@ async function measure(configuration: Arm, base: string, suites: Suite[]) {
     client = await connect(base, token, undefined, 'planning')
     const invocations: string[] = []
     const invoke = (name: string, args: Record<string, unknown>) => {
+      signal.throwIfAborted()
+      if (invocations.length >= ceiling) fail('LIMIT', 'Experiment call budget exhausted.')
       invocations.push(name)
       // Operator experiments can start a cold local index. Keep their deadline
       // separate from interactive turns and never retry a timed-out write.
-      return client!.callTool({ name, arguments: args }, undefined, { timeout: 30_000 })
+      return client!.callTool({ name, arguments: args }, undefined, { timeout: 30_000, signal })
     }
     for (const suite of suites) {
       if (suite.module === 'planning') {
@@ -191,7 +198,9 @@ async function measure(configuration: Arm, base: string, suites: Suite[]) {
         const start = performance.now()
         const literal = declaration(fixture.text).restrictions
         tighten(owner, literal)
-        const plan = await interpret(fixture.text, {}, configuration.variant, true)
+        signal.throwIfAborted()
+        const plan = await interpret(fixture.text, {}, configuration.variant, true, signal)
+        signal.throwIfAborted()
         const f: Filters = { ...plan.f, limit: 8 }
         if (configuration.workflow === 'specialists') {
           // Independent literal constraint extractor tightens the discovery plan before retrieval.
@@ -406,10 +415,15 @@ export type ExperimentResult = {
   eligible: boolean
 }
 let busy = false
+let running: AbortController | undefined
+export function cancelExperiment() {
+  running?.abort()
+}
 export async function compareExperiment(
   input: z.infer<typeof experimentInput>,
   base: string,
   complete?: (reference: { id: string }) => void,
+  clientSignal?: AbortSignal,
 ) {
   if (busy) fail('BUSY', 'Another experiment is running.')
   if (JSON.stringify(input.baseline) === JSON.stringify(input.candidate))
@@ -420,6 +434,12 @@ export async function compareExperiment(
     if (!modelSettings(variant).available)
       fail('UNAVAILABLE', 'The configured provider or model budget is unavailable.', 409)
   }
+  running = new AbortController()
+  const signal = AbortSignal.any([
+    running.signal,
+    AbortSignal.timeout(180_000),
+    ...(clientSignal ? [clientSignal] : []),
+  ])
   busy = true
   const id = randomUUID(),
     started = Date.now(),
@@ -429,9 +449,18 @@ export async function compareExperiment(
     const version = generation()
     const manifest = suiteManifest()
     const catalogue = captureCatalogue()
-    const baseline = await measure(input.baseline, base, manifest)
+    const snapshots = () =>
+      JSON.stringify([
+        modelSnapshot(input.baseline.variant),
+        modelSnapshot(input.candidate.variant),
+      ])
+    const initial = snapshots()
+    const baseline = await measure(input.baseline, base, manifest, signal)
+    signal.throwIfAborted()
     if (captureCatalogue() !== catalogue) fail('STALE', 'Catalogue changed during comparison.')
-    const candidate = await measure(input.candidate, base, manifest)
+    const candidate = await measure(input.candidate, base, manifest, signal)
+    signal.throwIfAborted()
+    if (initial !== snapshots()) fail('STALE', 'Model or prompt changed during evaluation.')
     if (
       generation() !== version ||
       captureCatalogue() !== catalogue ||
@@ -467,6 +496,7 @@ export async function compareExperiment(
     })
     return { id, started, dataset, build, ...result }
   } finally {
+    running = undefined
     busy = false
   }
 }

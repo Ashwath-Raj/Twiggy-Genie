@@ -410,7 +410,23 @@ export function mountSimulation(app: Express) {
           if (active) fail('BUSY', 'Another scenario is running.')
           const build = buildVersion()
           const dataset = datasetVersion()
-          if (!id) return { inputs: simulationInput.parse(input), build, dataset }
+          if (!id) {
+            const inputs = simulationInput.parse(input)
+            if (
+              inputs.sourceWorkflow &&
+              (!inputs.dish ||
+                !one(
+                  `SELECT 1 FROM workflow_owners w JOIN control_steps s ON s.flow=w.flow,
+              json_each(s.details,'$.candidates') c
+              WHERE w.uid=? AND w.flow=? AND s.stage='discovery' AND c.value=?`,
+                  uid,
+                  inputs.sourceWorkflow,
+                  inputs.dish,
+                ))
+            )
+              fail('NOT_FOUND', 'Discovery candidate unavailable.', 404)
+            return { inputs, build, dataset }
+          }
           const row = one<{ report: string }>(
             'SELECT report FROM simulation_runs WHERE uid=? AND id=?',
             uid,

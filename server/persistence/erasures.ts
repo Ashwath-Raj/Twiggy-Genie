@@ -23,10 +23,13 @@ export function initializeErasures(db: DatabaseSync) {
         journal.exec(
           'CREATE TABLE erased(seq INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, created INTEGER, kind TEXT, ref TEXT)',
         )
+        journal.exec('CREATE TABLE identity(lineage TEXT PRIMARY KEY)')
+        journal.prepare('INSERT INTO identity VALUES(?)').run(id)
       } finally {
         journal.close()
       }
       db.prepare("INSERT INTO meta VALUES('erasure-lineage',?)").run(id)
+      db.exec("INSERT INTO meta VALUES('erasure-format','2')")
     }
     attach(db)
     db.exec('COMMIT')
@@ -45,6 +48,11 @@ function attach(db: DatabaseSync, root = directory(db)) {
   if (info.mode & 0o077) chmodSync(file, 0o600)
   if (!db.prepare("SELECT 1 FROM pragma_database_list WHERE name='privacy'").get())
     db.prepare('ATTACH DATABASE ? AS privacy').run(file)
+  if (
+    db.prepare("SELECT value FROM meta WHERE key='erasure-format'").get()?.value === '2' &&
+    db.prepare('SELECT lineage FROM privacy.identity').get()?.lineage !== id
+  )
+    throw Error('Wrong erasure journal')
   db.prepare('SELECT seq FROM privacy.erased LIMIT 1').get()
 }
 function watermark(db: DatabaseSync, seq: number | bigint) {
@@ -76,7 +84,20 @@ export function reconcileErasures(db: DatabaseSync, root: string) {
       db.prepare("SELECT value FROM meta WHERE key='erasure-offset'").get()?.value ?? 0,
     )
     const last = Number(db.prepare('SELECT COALESCE(MAX(seq),0) n FROM privacy.erased').get()?.n)
-    if (!Number.isSafeInteger(from) || from > last) throw Error('Stale erasure journal')
+    if (!Number.isSafeInteger(from) || from < 0 || from > last) throw Error('Stale erasure journal')
+    const high =
+      db.prepare("SELECT seq FROM privacy.sqlite_sequence WHERE name='erased'").get()?.seq ?? 0
+    if (
+      high !== last ||
+      db.prepare('SELECT COUNT(*) n FROM privacy.erased').get()?.n !== last ||
+      db.prepare('PRAGMA privacy.integrity_check').get()?.integrity_check !== 'ok' ||
+      db
+        .prepare(
+          "SELECT 1 FROM privacy.erased WHERE uid IS NULL OR created IS NULL OR kind IS NULL OR kind NOT IN ('all','fact','episode','feedback') OR ref IS NULL LIMIT 1",
+        )
+        .get()
+    )
+      throw Error('Incomplete erasure journal')
     for (const { uid, kind, ref } of db
       .prepare(
         'SELECT e.* FROM privacy.erased e JOIN users u ON u.id=e.uid AND u.created=e.created WHERE e.seq>? ORDER BY e.seq',

@@ -671,7 +671,8 @@ export function correctWorkflowTask(
   replacementText: string,
   revision: number,
 ) {
-  const trimmed = replacementText.trim().slice(0, 500)
+  const trimmed = replacementText.trim()
+  if (trimmed.length > 500) fail('INVALID_CORRECTION', 'Enter at most 500 characters.', 400)
   if (!trimmed) fail('INVALID_CORRECTION', 'Replacement text cannot be empty.', 400)
   const existing = agentRequestProgress(uid, session, id).tasks.find((item) => item.id === taskId)
   if (!existing) fail('NOT_FOUND', 'Task unavailable.', 404)

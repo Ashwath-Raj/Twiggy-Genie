@@ -75,6 +75,8 @@ test('C-01 pending Hindi and Hinglish draft edits preserve consent, ownership an
   edit('कल से दैनिक लंच प्लान ८०० के अंदर बनाओ')
   assert.throws(() => edit(text))
   edit('kal se daily lunch plan 700 ke andar banao', 1)
+  edit('कल se daily dinner प्लान ६५० ke andar banao', 2)
+  assert.throws(() => edit('कल se daily dinner प्लान ६५० ke andar banao', 2))
   assert.equal(one('SELECT id FROM meal_plans WHERE uid=?', uid), undefined)
   for (let i = 0; i < 2; i++) tasks.resumePendingMealDraft(uid, session, id, 1)
   assert.equal(one<{ n: number }>('SELECT count(*) n FROM meal_plans WHERE uid=?', uid)!.n, 1)
@@ -302,11 +304,40 @@ test('1-014 operator investigation requires ownership and resists foreign workfl
   assert.equal(data.id, flow)
   assert.ok(data.requests.length)
   assert.ok(data.tasks.length)
+  assert.deepEqual(data.twins, [])
+  assert.ok(data.candidates.length)
+  const scenario = {
+    sourceWorkflow: flow,
+    scenario: 'delivery',
+    shopper: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 },
+    dish: data.candidates[0],
+  }
+  assert.equal(
+    (await post('simulation/runs', { ...scenario, sourceWorkflow: crypto.randomUUID() })).status,
+    404,
+  )
+  const twin = await post('simulation/runs', scenario)
+  const result = await twin.json()
+  assert.equal(twin.status, 201, JSON.stringify(result.error))
+  const refreshed = await (await fetch(path, { headers: { authorization: auth } })).json()
+  assert.deepEqual(refreshed.twins, [
+    { id: result.id, dish: scenario.dish, status: 'complete', published: 1 },
+  ])
   assert.ok(!JSON.stringify(data).includes(token))
   const peer =
     'Bearer ' + evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 }).token
   run('INSERT INTO platform_operators VALUES(?)', authenticate(peer).uid)
   assert.equal((await fetch(path, { headers: { authorization: peer } })).status, 404)
+  assert.equal(
+    (
+      await fetch(base + 'simulation/runs', {
+        method: 'POST',
+        headers: { authorization: peer, 'content-type': 'application/json' },
+        body: JSON.stringify(scenario),
+      })
+    ).status,
+    404,
+  )
   const shared = await fetch(base + 'control/workflows/' + flow, {
     headers: { authorization: peer },
   })
@@ -319,5 +350,136 @@ test('1-014 operator investigation requires ownership and resists foreign workfl
       })
     ).status,
     403,
+  )
+})
+test('9-562 security, instance and expected image must all match', async () => {
+  const { verifyImage } = await import('../bench/qualification.ts')
+  const instance = crypto.randomUUID(),
+    imageId = 'sha256:' + 'a'.repeat(64)
+  const record = { instance, security: { imageId, releaseFindings: 0, fixableFindings: 0 } }
+  verifyImage(record, instance, imageId)
+  for (const altered of [
+    {},
+    { ...record, instance: crypto.randomUUID() },
+    { ...record, security: { ...record.security, releaseFindings: 1 } },
+    { ...record, security: { ...record.security, imageId: 'sha256:' + 'b'.repeat(64) } },
+  ])
+    assert.throws(() => verifyImage(altered, instance, imageId))
+  assert.throws(() => verifyImage(record, instance, undefined))
+})
+test('9-516 nested provider and HTTP credential names never survive export', async () => {
+  const { redactSecretsAndPII } = await import('../server/security/redaction.ts')
+  for (const name of [
+    'refresh_token',
+    'accessToken',
+    'X-Api-Key',
+    'clientSecret',
+    'privateKey',
+    'sessionId',
+    'Proxy-Authorization',
+  ]) {
+    const marker = crypto.randomUUID()
+    assert.ok(
+      !JSON.stringify(redactSecretsAndPII([{ nested: { [name]: marker } }])).includes(marker),
+    )
+  }
+})
+test('C-01 mixed-script history and tracking edits stay read-only', async () => {
+  const { accountRead } = await import('../server/runtime/agent-supervisor.ts')
+  assert.equal(accountRead('मेरे orders दिखाइए'), 'history')
+  assert.equal(accountRead('mera ऑर्डर कहाँ है'), 'latest')
+  assert.equal(accountRead('मेरे orders दिखाइए फिर confirm karo'), null)
+})
+test('9-557 9-558 startup drift and rollback trigger a separate evaluation or require approval', async () => {
+  const { drift, recheck } = await import('../bench/recheck.ts')
+  const { instruments } = await import('../server/control-runtime.ts')
+  const { mkdtempSync, readdirSync, readFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const directory = mkdtempSync(join(tmpdir(), 'drift-'))
+  const before = configuration('assisted'),
+    prompt = instruments.assisted.prompt
+  const execute = (from: typeof before, to: typeof before) =>
+    recheck(from, to, 'a'.repeat(40), directory)
+  try {
+    execute(before, before)
+    assert.equal(readdirSync(directory).length, 0)
+    Object.assign(instruments.assisted, { prompt: prompt + ' Test revision.' })
+    const edited = configuration('assisted')
+    assert.deepEqual(drift(before, edited), ['fingerprint'])
+    execute(before, edited)
+    Object.assign(instruments.assisted, { prompt })
+    execute(edited, configuration('assisted'))
+    const secondary = configuration('secondary')
+    execute(before, secondary)
+    for (const setting of [
+      'OPENAI_MODEL',
+      'OPENAI_BASE_URL',
+      'GENIE_REASONING_EFFORT',
+      'GENIE_HINT_MODE',
+      'GENIE_MAX_HINT_USD',
+    ]) {
+      const original = process.env[setting]
+      try {
+        process.env[setting] =
+          setting === 'GENIE_HINT_MODE'
+            ? 'function'
+            : setting === 'GENIE_REASONING_EFFORT'
+              ? 'none'
+              : 'changed'
+        execute(before, configuration('assisted'))
+      } finally {
+        if (original === undefined) delete process.env[setting]
+        else process.env[setting] = original
+      }
+    }
+    assert.equal(readdirSync(directory).length, 8)
+    for (const file of readdirSync(directory)) {
+      const record = JSON.parse(readFileSync(join(directory, file), 'utf8'))
+      assert.equal(record.status, 'provider-approval-required')
+      assert.equal(record.current.dataset, before.dataset)
+      assert.notEqual(record.current.fingerprint, record.previous.fingerprint)
+    }
+  } finally {
+    Object.assign(instruments.assisted, { prompt })
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+test('6-339 an interrupted experiment cannot publish either arm or leave an evaluation user', async () => {
+  const { compareExperiment } = await import('../server/control-experiments.ts')
+  const arm = { variant: 'catalogue', workflow: 'single', reads: 'parallel' } as const
+  const counts = () =>
+    one(
+      'SELECT (SELECT COUNT(*) FROM control_experiments) experiments,(SELECT COUNT(*) FROM users) users',
+    )
+  const initial = counts()
+  const cancel = new AbortController()
+  const comparison = compareExperiment(
+    { baseline: arm, candidate: { ...arm, variant: 'classic' }, allowHosted: false },
+    base.replace(/\/api\/$/, ''),
+    undefined,
+    cancel.signal,
+  )
+  cancel.abort()
+  await assert.rejects(comparison)
+  assert.deepEqual(counts(), initial)
+})
+test('9-467 equivalent planning reads stop with a durable reason while a different period succeeds', async () => {
+  const result = await post('chat', {
+    text: 'इस हफ्ते कितना खर्च हुआ फिर is hafte kitna kharch hua then How much did I spend this week?',
+  })
+  assert.ok(result.ok)
+  await result.text()
+  assert.equal(
+    one<{ reason: string }>('SELECT reason FROM control_flows ORDER BY rowid DESC LIMIT 1')?.reason,
+    'LOOP',
+  )
+  const fresh = await post('chat', {
+    text: 'How much did I spend this week? then How much did I spend this month?',
+  })
+  await fresh.text()
+  assert.equal(
+    one<{ reason: string }>('SELECT reason FROM control_flows ORDER BY rowid DESC LIMIT 1')?.reason,
+    null,
   )
 })

@@ -39,3 +39,7 @@ Codex ran isolated local and CI checks, fixed failures in menu retry, experiment
 ## Acceptance review
 
 Codex reorganized server modules, changed policy and provider handling, added evaluation and recovery assertions, rewrote documentation and ran automated checks. Generated fixtures are synthetic. They do not establish supplier, production, human accessibility or physical-device qualification.
+
+## Targeted acceptance checks after e19066f
+
+Codex implemented additional owner-scoped investigation, output validation, experiment interruption, restore, release and recovery checks. The delegated SkyDive agent examined an independent starting archive and identified four weak value checks and a release identity gap. Its [technical review](../../evidence/targeted/opening.md) is scoped to that source. No paid inference, human certification or public hosting is claimed.

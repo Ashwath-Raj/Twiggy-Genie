@@ -88,3 +88,49 @@ test('both provider adapters fail closed on rate limit, auth, outage, malformed 
     server.close()
   }
 })
+test('rejected tool proposals preserve metered usage without applying unsafe filters', async () => {
+  const good = { food: 'dosa', cuisine: null, max_price: 50, max_eta: 20, spice: 'any' }
+  let proposal: unknown
+  const server = createServer((req, res) => {
+    req.resume()
+    res.setHeader('content-type', 'application/json')
+    res.end(
+      JSON.stringify({
+        status: 'completed',
+        output: [
+          { type: 'function_call', name: 'food_search', arguments: JSON.stringify(proposal) },
+        ],
+        usage: { input_tokens: 20, output_tokens: 10, total_tokens: 30 },
+      }),
+    )
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  Object.assign(process.env, {
+    OPENAI_API_KEY: crypto.randomUUID(),
+    OPENAI_BASE_URL: 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1',
+    GENIE_HINT_MODE: 'function',
+    GENIE_INPUT_USD_PER_MILLION: '1',
+    GENIE_OUTPUT_USD_PER_MILLION: '2',
+  })
+  try {
+    for (proposal of [
+      { extra: true },
+      { food: 'a'.repeat(101) },
+      { max_price: -1 },
+      { max_eta: 1.5 },
+      { spice: 'bad' },
+      { food: { name: 'dosa' } },
+      { food: undefined },
+    ]) {
+      proposal = { ...good, ...(proposal as object) }
+      const result = await interpret('Find something for my lunch break', {}, 'assisted')
+      assert.equal(result.model, 'fallback')
+      assert.equal(result.tokens, 30)
+      assert.equal(result.cost, 40 / 1e6)
+      assert.equal(result.invocation?.validated, false)
+    }
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})

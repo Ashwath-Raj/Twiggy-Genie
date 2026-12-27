@@ -26,6 +26,9 @@ COPY tsconfig.json ./
 RUN npm run build && npm test && npm prune --omit=dev --no-audit --no-fund \
     && mkdir -p /runtime-data
 
+ARG BUILD_INSTANCE
+RUN node -e "require('node:fs').writeFileSync('/app/build-instance',process.env.BUILD_INSTANCE||crypto.randomUUID())"
+
 FROM ${RUNTIME_IMAGE}
 ARG BUILD_REVISION=local
 LABEL org.opencontainers.image.revision="${BUILD_REVISION}"
@@ -35,6 +38,7 @@ WORKDIR /app
 ENV PATH="/usr/local/bin:/usr/bin:/bin"
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 COPY --from=speech /speech/ /usr/local/
+COPY --from=builder /app/build-instance ./build-instance
 COPY --chown=1000:1000 --from=builder /runtime-data/ /data/
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/server ./server

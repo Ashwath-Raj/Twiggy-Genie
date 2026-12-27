@@ -28,6 +28,11 @@ export function canonicalClause(clause: string) {
       'Create a ' + duration + ' meal plan for ' + meal + ' starting tomorrow under ' + draft[3]
     )
   }
+  const history =
+    /^(?:mere|मेरे) (?:orders|ऑर्डर|order history|ऑर्डर हिस्ट्री) (?:dikhao|दिखाओ|दिखाइए)[?.!]?$/iu
+  if (history.test(input)) return 'Show my orders'
+  if (/^(?:mera|मेरा) (?:order|ऑर्डर) (?:kahan hai|कहाँ है|kidhar hai)[?.!]?$/iu.test(input))
+    return 'Track my latest order'
   const weekly =
     /^(?:is (?:hafte|saptah) (?:mein )?(?:maine )?kitna kharch (?:hua|kiya)|इस (?:हफ्ते|सप्ताह) (?:मैंने )?कितना खर्च (?:हुआ|किया))[?.!]?$/iu
   const monthly =
@@ -143,13 +148,13 @@ export function accountRead(text: string) {
   if (/^(?:view|show|open|check) (?:my )?(?:cart|basket)[?.!]?$/iu.test(clause)) return 'cart'
   if (
     /^(?:(?:show|view|list) (?:my )?(?:orders|order history)|mere orders dikhao|मेरे ऑर्डर दिखाओ)[?.!]?$/iu.test(
-      text.trim(),
+      clause,
     )
   )
     return 'history'
   if (
     /^(?:track (?:my )?(?:latest |last )?order|(?:my )?order status|mera order kahan hai|मेरा ऑर्डर कहाँ है)[?.!]?$/iu.test(
-      text.trim(),
+      clause,
     )
   )
     return 'latest'

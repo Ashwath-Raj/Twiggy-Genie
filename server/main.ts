@@ -1,4 +1,5 @@
 import './runtime/startup.ts'
+import { cancelExperiment } from './control-experiments.ts'
 import { abortActiveWorkflows, drainActiveWorkflows } from './agent.ts'
 import { pruneMutationReceipts } from './persistence/mutation-receipts.ts'
 import { pruneAgentRequests, recoverInterruptedAgentRequests } from './runtime/agent-requests.ts'
@@ -18,12 +19,17 @@ import { configureCatalogueIndex, foodIndex } from './retrieval-index.ts'
 import { log, run, db } from './db.ts'
 seed()
 if (process.env.NODE_ENV === 'production' && process.env.TWIGGY_EVALUATION_ONLY !== '1') {
-  const { configuration, verifyRelease } = await import('../bench/qualification.ts')
-  verifyRelease(
-    JSON.parse(readFileSync('/app/preflight.json', 'utf8')),
-    process.env.BUILD_REVISION ?? '',
-    configuration(),
-  )
+  const { configuration, verifyRelease, verifyImage } = await import('../bench/qualification.ts')
+  const record = JSON.parse(readFileSync('/app/preflight.json', 'utf8'))
+  verifyImage(record, readFileSync('/app/build-instance', 'utf8'), process.env.TWIGGY_RELEASE_IMAGE)
+  const expected = configuration(),
+    revision = process.env.BUILD_REVISION ?? ''
+  if (record.revision === revision && record.configuration) {
+    const { recheck } = await import('../bench/recheck.ts')
+    const { dirname } = await import('node:path')
+    recheck(record.configuration, expected, revision, dirname(process.env.DB_PATH!))
+  }
+  verifyRelease(record, revision, expected)
 }
 recoverInterruptedAgentRequests()
 void recoverUnfinishedSimulation()
@@ -68,6 +74,7 @@ for (const signal of ['SIGTERM', 'SIGINT'])
     if (shuttingDown) return
     shuttingDown = true
     server.close()
+    cancelExperiment()
     abortActiveWorkflows()
     server.closeAllConnections()
     await drainActiveWorkflows()

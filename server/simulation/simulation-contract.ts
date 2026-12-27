@@ -52,6 +52,7 @@ export const simulationInput = z
     seed: z.int().min(1).max(2147483647).default(17),
     shopper: evalProfile,
     dish: did.optional(),
+    sourceWorkflow: z.uuid().optional(),
     restaurants: z.array(rid).min(2).max(4).optional(),
     units: z.int().min(2).max(10).default(2),
     delay: delayInput.default({ preparation: 12, delivery: 8 }),

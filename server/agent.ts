@@ -1021,6 +1021,7 @@ export async function chat(req: Request, res: Response) {
                 const write = task.specialist === 'planning-write'
                 const key =
                   write && request_id ? agentTaskWriteKey(uid, request_id, task.id) : undefined
+                workflow.beforePlanning(task.text, write)
                 const result = planningChat(uid, task.text, write, key)
                 if (!result) fail('PLAN_CONFLICT', 'Choose a spending or planning view.')
                 value = {

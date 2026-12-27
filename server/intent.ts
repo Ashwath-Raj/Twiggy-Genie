@@ -261,6 +261,8 @@ export async function interpret(
     const hintStart = performance.now()
     const settings = modelSettings(variant)
     invocation = {
+      inputTokens: null as number | null,
+      outputTokens: null as number | null,
       invocationId: randomUUID(),
       startedAt: Date.now(),
       endedAt: 0,
@@ -273,7 +275,15 @@ export async function interpret(
       fallback: true,
     }
     try {
-      const result = await modelHint(text, variant, signal)
+      tokens = null
+      cost = null
+      const current = invocation
+      const result = await modelHint(text, variant, signal, (usage) => {
+        tokens = usage.tokens
+        cost = usage.cost
+        current.inputTokens = usage.inputTokens
+        current.outputTokens = usage.outputTokens
+      })
       const h = sanitizeModelHint(result.hint)
       invocation.validated = true
       invocation.fallback = false
@@ -293,9 +303,7 @@ export async function interpret(
               ['Unexpected provider action', 'Incomplete search response'].includes(error.message)
             ? 'INVALID_OUTPUT'
             : 'PROVIDER_FAILURE'
-      tokens = null
       model = 'fallback'
-      cost = null
     } finally {
       invocation.endedAt = Date.now()
       modelMs = performance.now() - hintStart

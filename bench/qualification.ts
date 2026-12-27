@@ -23,6 +23,11 @@ export function configuration(variant: ProfileKey = activeVariant()) {
     fingerprint: hash(
       JSON.stringify([
         runner,
+        hash(
+          ['db.ts', 'persistence/erasures.ts', 'runtime/startup.ts', 'providers/search.ts']
+            .map((file) => readFileSync(new URL('../server/' + file, import.meta.url), 'utf8'))
+            .join('\0'),
+        ),
         components,
         snapshot.fingerprint,
         process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1',
@@ -135,4 +140,26 @@ export function verifyRelease(
     !result.eligible
   )
     throw Error('Release evaluation required for this revision and configuration')
+}
+
+// The unique instance is baked into the candidate before scanning. Compose supplies
+// the image ID measured outside the container, without granting a Docker socket.
+export function verifyImage(
+  record: {
+    instance?: string
+    security?: { imageId: string; releaseFindings: number; fixableFindings: number }
+  },
+  instance: string,
+  expected: string | undefined,
+) {
+  if (
+    !expected ||
+    !/^sha256:[0-9a-f]{64}$/.test(expected) ||
+    record.security?.imageId !== expected ||
+    record.security.releaseFindings !== 0 ||
+    record.security.fixableFindings !== 0 ||
+    !instance ||
+    record.instance !== instance
+  )
+    throw Error('Release image qualification required')
 }

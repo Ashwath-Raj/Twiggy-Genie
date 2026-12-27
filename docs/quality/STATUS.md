@@ -1,6 +1,6 @@
 # Twiggy Genie product status
 
-**Incomplete.** PR #6 contains a single-server ordering simulator. Public hosting is deferred. The [current review](../../evidence/closure/README.md) supersedes the [historical acceptance report](../../evidence/final/REPORT.md). [Full ledger](SPECIFICATION_LEDGER.md) · [Evidence boundaries](VALIDATION.md) · [Release checks](../deployment/README.md)
+**Incomplete.** PR #6 contains a single-server ordering simulator. Public hosting is deferred. See [targeted acceptance checks](../../evidence/targeted/README.md). The [earlier review](../../evidence/closure/README.md) supersedes the [historical acceptance report](../../evidence/final/REPORT.md). [Full ledger](SPECIFICATION_LEDGER.md) · [Evidence boundaries](VALIDATION.md) · [Release checks](../deployment/README.md)
 
 | Module | Implementation status | Acceptance boundary |
 |---|---|---|

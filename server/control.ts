@@ -73,6 +73,19 @@ function investigate(id: string, uid: number) {
     id,
     session: owner.session_tag,
     experiment: owner.experiment,
+    candidates: all<{ dish: string }>(
+      `SELECT DISTINCT c.value AS dish FROM control_steps s,
+      json_each(s.details,'$.candidates') c WHERE s.flow=? AND s.stage='discovery' ORDER BY dish`,
+      id,
+    ).map((row) => row.dish),
+    twins: all<{ id: string; dish: string; status: string; published: number }>(
+      `SELECT j.id,
+      json_extract(j.context,'$.inputs.dish') AS dish,j.status,r.id IS NOT NULL AS published
+      FROM simulation_jobs j LEFT JOIN simulation_runs r ON r.id=j.id AND r.uid=j.uid
+      WHERE j.uid=? AND json_extract(j.context,'$.inputs.sourceWorkflow')=? ORDER BY j.started DESC`,
+      uid,
+      id,
+    ),
     requests: all<{ id: string; method: string; route: string; status: number }>(
       'SELECT id,method,route,status FROM request_traces WHERE workflow=? ORDER BY created',
       id,
@@ -145,6 +158,10 @@ export function mountControl(app: Express) {
   })
   app.post('/api/control/experiments', async (req, res) => {
     const input = experimentInput.parse(req.body)
+    const controller = new AbortController()
+    res.once('close', () => {
+      if (!res.writableEnded) controller.abort()
+    })
     res.json(
       await mutationJob(
         res.locals.uid,
@@ -152,7 +169,12 @@ export function mountControl(app: Express) {
         req.get('Idempotency-Key'),
         input,
         (complete) =>
-          compareExperiment(input, 'http://127.0.0.1:' + req.socket.localPort, complete),
+          compareExperiment(
+            input,
+            'http://127.0.0.1:' + req.socket.localPort,
+            complete,
+            controller.signal,
+          ),
         ({ id }: { id: string }) => experiment(id),
       ),
     )

@@ -5,6 +5,7 @@ commit="$2"
 [[ "$(git rev-parse HEAD)" == "$commit" ]]
 [[ "$(docker image inspect --format '{{.Id}}' "$image")" == "$(docker inspect --format '{{.Image}}' twiggy-ci)" ]]
 docker cp verification/official.json twiggy-ci:/tmp/preflight-report.json
+docker cp verification/release-security.json twiggy-ci:/tmp/release-security.json
 docker exec -i -e DB_PATH=/tmp/official-check.sqlite twiggy-ci node --input-type=module < scripts/ci/preflight.mjs > verification/preflight.json
 jq -e --arg commit "$commit" '.eligible and .revision==$commit' verification/preflight.json >/dev/null
 root="$(pwd)"
@@ -49,7 +50,13 @@ cp compose.yaml docs/operations/RELEASE.md "$bundle/"
 sed -i '/    environment:$/d; /TWIGGY_EVALUATION_ONLY/c\      - ./preflight.json:/app/preflight.json:ro' "$bundle/compose.yaml"
 printf 'TWIGGY_IMAGE=%s\nTWIGGY_PORT=3000\n' "$image" > "$bundle/.env"
 image_id="$(docker image inspect --format '{{.Id}}' "$image")"
-jq -e --arg id "$image_id" '.imageId == $id' verification/release-security.json >/dev/null
+jq -e --arg id "$image_id" '.security.imageId == $id and .security.releaseFindings==0 and .security.fixableFindings==0' verification/preflight.json >/dev/null
+printf '    environment:\n      TWIGGY_RELEASE_IMAGE: "%s"\n' "$image_id" > "$scratch/identity"
+sed -i "/    cap_drop:/r $scratch/identity" "$bundle/compose.yaml"
+# Verify that even a valid record for the same revision cannot authorize a different image.
+if timeout 45 docker run --rm -e TWIGGY_RELEASE_IMAGE=wrong -v "$root/verification/preflight.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+grep -F 'Release image qualification required' "$scratch/denied" >/dev/null
+echo 'PASS mismatched release identity rejected'
 docker image save "$image" | gzip -n > "$bundle/twiggy-image.tar.gz"
 tar -xOzf "$bundle/twiggy-image.tar.gz" oci-layout | jq -e '.imageLayoutVersion == "1.0.0"' >/dev/null
 cp verification/preflight.json "$bundle/"

@@ -112,7 +112,7 @@ jobs:
       - name: Build and execute the unit and integration suites
         run: |
           mkdir -p verification
-          docker build --build-arg BUILD_REVISION="$BUILD_SHA" --progress=plain -t "twiggy:$BUILD_SHA" . 2>&1 | tee verification/container-build.log
+          docker build --build-arg BUILD_INSTANCE="$(cat /proc/sys/kernel/random/uuid)" --build-arg BUILD_REVISION="$BUILD_SHA" --progress=plain -t "twiggy:$BUILD_SHA" . 2>&1 | tee verification/container-build.log
           grep -E 'ℹ pass [1-9][0-9]+' verification/container-build.log
       - name: Gate product recovery, replay, and promotion regressions
         run: |

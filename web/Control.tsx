@@ -264,6 +264,53 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                       <p>
                         Session {report.session} · Experiment {report.experiment ?? 'None'}
                       </p>
+                      <h4>Linked Digital Twin runs</h4>
+                      {!report.twins.length && <p>No linked simulations.</p>}
+                      {report.twins.map((t) => (
+                        <p key={t.id}>
+                          {t.dish} · {t.status} ·{' '}
+                          {t.published ? 'report available' : 'no published report'} · {t.id}
+                        </p>
+                      ))}
+                      {report.candidates.length > 0 && (
+                        <>
+                          <p>
+                            Test a discovery result with a synthetic vegetarian shopper in Bengaluru
+                            and a ₹900 limit. No live cart changes.
+                          </p>
+                          {report.candidates.map((dish) => (
+                            <button
+                              key={dish}
+                              disabled={busy}
+                              className="outline"
+                              onClick={async () => {
+                                setBusy(true)
+                                setError('')
+                                try {
+                                  await api('simulation/runs', {
+                                    scenario: 'delivery',
+                                    shopper: {
+                                      city: 'Bengaluru',
+                                      diet: 'veg',
+                                      allergens: [],
+                                      budget: 900,
+                                    },
+                                    sourceWorkflow: report.id,
+                                    dish,
+                                  })
+                                } catch (e) {
+                                  setError((e as Error).message)
+                                } finally {
+                                  setBusy(false)
+                                  setRefresh((x) => x + 1)
+                                }
+                              }}
+                            >
+                              Simulate {dish}
+                            </button>
+                          ))}
+                        </>
+                      )}
                       <h4>Requests</h4>
                       {report.requests.map((r) => (
                         <p key={r.id}>

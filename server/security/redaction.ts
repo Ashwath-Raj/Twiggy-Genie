@@ -5,6 +5,15 @@
 
 const sensitiveKeys = new Set([
   'authorization',
+  'access_token',
+  'refresh_token',
+  'id_token',
+  'client_secret',
+  'private_key',
+  'x_api_key',
+  'proxy_authorization',
+  'session_token',
+  'session_id',
   'cookie',
   'set-cookie',
   'password',
@@ -77,7 +86,16 @@ export function redactSecretsAndPII<T>(value: T, depth = 0): T {
   const out: Record<string, unknown> = {}
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     if (key === '__proto__') continue
-    if (sensitiveKeys.has(key) || sensitiveKeys.has(key.toLowerCase())) {
+    if (
+      sensitiveKeys.has(key) ||
+      sensitiveKeys.has(key.toLowerCase()) ||
+      sensitiveKeys.has(
+        key
+          .replace(/([a-z])([A-Z])/g, '$1_$2')
+          .replace(/-/g, '_')
+          .toLowerCase(),
+      )
+    ) {
       out[key] = '[REDACTED:' + key.toUpperCase() + ']'
       continue
     }

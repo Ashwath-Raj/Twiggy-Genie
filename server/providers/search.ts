@@ -7,7 +7,25 @@ const hints = z.strictObject({
   max_eta: z.number().nullable(),
   spice: z.enum(['hot', 'mild', 'any']),
 })
-export async function modelHint(text: string, variant: ProfileKey, signal?: AbortSignal) {
+// Keep a portable wire schema. Apply more restrictive domain bounds locally.
+const decision = hints.extend({
+  food: z.string().max(100).nullable(),
+  cuisine: z.string().max(80).nullable(),
+  max_price: z.number().int().min(0).max(1000000).nullable(),
+  max_eta: z.number().int().min(0).max(1440).nullable(),
+})
+export type Metering = {
+  tokens: number | null
+  cost: number | null
+  inputTokens: number | null
+  outputTokens: number | null
+}
+export async function modelHint(
+  text: string,
+  variant: ProfileKey,
+  signal?: AbortSignal,
+  meter?: (value: Metering) => void,
+) {
   const { default: OpenAI } = await import('openai')
   const { zodTextFormat } = await import('openai/helpers/zod')
   const settings = modelSettings(variant)
@@ -60,16 +78,6 @@ export async function modelHint(text: string, variant: ProfileKey, signal?: Abor
         },
         { signal },
       )
-  if (res.status !== 'completed') throw Error('Incomplete search response')
-  const calls = res.output.filter((item) => item.type === 'function_call')
-  const hint = functionMode
-    ? calls.length === 1 && calls[0].name === 'food_search'
-      ? hints.parse(JSON.parse(calls[0].arguments))
-      : null
-    : 'output_parsed' in res
-      ? hints.parse(res.output_parsed)
-      : null
-  if (!hint) throw Error('Unexpected provider action')
   const usage = res.usage
   const measured =
     usage &&
@@ -78,12 +86,32 @@ export async function modelHint(text: string, variant: ProfileKey, signal?: Abor
     ) &&
     usage.total_tokens === usage.input_tokens + usage.output_tokens
 
-  return {
-    hint,
+  const billing = {
+    inputTokens: measured ? usage.input_tokens : null,
+    outputTokens: measured ? usage.output_tokens : null,
     tokens: measured ? usage.total_tokens : null,
     cost:
-      settings.priced && measured
+      settings.priced &&
+      measured &&
+      Number.isFinite(usage.input_tokens * settings.rateIn + usage.output_tokens * settings.rateOut)
         ? (usage.input_tokens * settings.rateIn + usage.output_tokens * settings.rateOut) / 1e6
         : null,
   }
+
+  meter?.(billing)
+  signal?.throwIfAborted()
+  if (res.status !== 'completed') throw Error('Incomplete search response')
+  const calls = res.output.filter((item) => item.type === 'function_call')
+  const actions = res.output.filter((item) => item.type !== 'reasoning')
+  if (actions.length !== 1 || actions[0].type !== (functionMode ? 'function_call' : 'message'))
+    throw Error('Unexpected provider action')
+  const hint = functionMode
+    ? calls.length === 1 && calls[0].name === 'food_search'
+      ? decision.parse(JSON.parse(calls[0].arguments))
+      : null
+    : 'output_parsed' in res
+      ? decision.parse(res.output_parsed)
+      : null
+  if (!hint) throw Error('Unexpected provider action')
+  return { hint, ...billing }
 }

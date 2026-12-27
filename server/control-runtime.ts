@@ -332,6 +332,22 @@ export class Workflow {
       )
     return remaining
   }
+  private planningRepeats = new Map<string, number>()
+  beforePlanning(text: string, write: boolean) {
+    this.remaining()
+    const signature = hash(
+      text
+        .normalize('NFKC')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .toLowerCase()
+        .replace(/[?.!]$/, ''),
+    )
+    const n = (this.planningRepeats.get(signature) ?? 0) + 1
+    if (n > (write ? 1 : budgets.repeats))
+      fail('LOOP', 'Repeated planning task stopped. Review your saved plans before continuing.')
+    this.planningRepeats.set(signature, n)
+  }
   before(tool: Tool, args: Record<string, unknown>) {
     const time = this.remaining()
     const requiredIntent: Record<string, readonly string[]> = {
@@ -349,7 +365,17 @@ export class Workflow {
     if (this.calls >= budgets.calls) fail('LIMIT', 'The tool budget for this turn was reached.')
     const signature = hash(actionKey(tool, args))
     const n = (this.repeats.get(signature) ?? 0) + 1
-    const write = ['place_order', 'cancel_order', 'add_to_cart'].includes(tool)
+    const write = [
+      'place_order',
+      'cancel_order',
+      'add_to_cart',
+      'remove_from_cart',
+      'update_cart_item',
+      'update_user_preferences',
+      'join_group_order',
+      'create_group_order',
+      'generate_meal_plan',
+    ].includes(tool)
     if (n > budgets.repeats || (write && n > 1))
       fail('LOOP', 'A repeated action was stopped. Review your cart before continuing.')
     if (

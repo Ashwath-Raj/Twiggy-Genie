@@ -180,6 +180,21 @@ test('8-427 restoring an older snapshot honors later erasures and preserves the 
   const unavailable = join(mkdtempSync(join(root, 'missing-')), 'new.sqlite')
   await assert.rejects(restoreBackup(file, unavailable, key), /journal/)
   assert.equal(existsSync(unavailable), false)
+  for (const corruption of [
+    "UPDATE identity SET lineage='wrong'",
+    'DELETE FROM erased WHERE seq=(SELECT max(seq) FROM erased)',
+    "UPDATE erased SET kind='invalid'",
+  ]) {
+    const folder = mkdtempSync(join(root, 'bad-'))
+    const journal = join(folder, journals[0])
+    writeFileSync(journal, readFileSync(join(root, journals[0])), { mode: 0o600 })
+    const bad = new DatabaseSync(journal)
+    bad.exec(corruption)
+    bad.close()
+    const out = join(folder, 'invalid.sqlite')
+    await assert.rejects(restoreBackup(file, out, key))
+    assert.ok(!existsSync(out))
+  }
   const dest = join(root, 'reconciled.sqlite')
   await restoreBackup(file, dest, key)
   const copy = new DatabaseSync(dest, { readOnly: true })
@@ -189,5 +204,19 @@ test('8-427 restoring an older snapshot honors later erasures and preserves the 
     assert.equal(count.get(b)?.n, 1)
   } finally {
     copy.close()
+  }
+  clearMemory(b)
+  const second = join(root, 'second.sqlite')
+  await assert.rejects(restoreBackup(file, second, join(root, 'lost-key')))
+  assert.ok(!existsSync(second))
+  await restoreBackup(file, second, key)
+  const again = new DatabaseSync(second, { readOnly: true })
+  try {
+    assert.equal(
+      again.prepare('SELECT COUNT(*) n FROM memory_facts WHERE uid IN (?,?)').get(a, b)?.n,
+      0,
+    )
+  } finally {
+    again.close()
   }
 })

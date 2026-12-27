@@ -248,7 +248,14 @@ def audit(file,source,i,key,state,at_crash=False):
                 assert sql('SELECT uid FROM orders WHERE id NOT IN (SELECT id FROM prior.orders)')==[(owner,)]
             if i in (40,42,65):
                 assert sql('SELECT uid FROM meal_plans WHERE id NOT IN (SELECT id FROM prior.meal_plans)')==[(owner,)]
-        return {'receipt':state,'ownerChecked':True,'changes':changes}
+        from values import verify
+        if state=='committed':
+            verify(source,file,i,tables)
+            if not (at_crash and i in (16,17)):
+                linked(source,file,i,state)
+        elif i not in (2,18):
+            assert observe(source,i)==observe(file,i)
+        return {'domainAssertion':'committed-values' if state=='committed' else 'prior-or-reservation','receipt':state,'ownerChecked':True,'changes':changes}
 
 def test(i):
     fixture=root/str(i)
