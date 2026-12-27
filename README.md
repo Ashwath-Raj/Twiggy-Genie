@@ -118,3 +118,18 @@ Run `npm run bench` using the [isolated evaluation setup](docs/development/READM
 ## Scope
 
 This repository provides a single-instance simulator. It does not process payments or dispatch couriers. Durable hosting, real provider comparisons, human accessibility evaluation, device trials and supplier verification require separate evidence. [Current decisions and open criteria](docs/quality/STATUS.md) govern release claims. Use the [pre-deployment checklist](docs/deployment/PRE_DEPLOYMENT.md) before exposing an instance. Archived reports apply only to their named revisions.
+
+### Optional hosted inference on memory-limited servers
+
+Set `TWIGGY_CLOUD_AI=free` on the backend only. Use credentials from accounts with billing disabled. The switch chooses routes, it cannot disable provider billing. Never put credentials in the Vercel client, screenshots or Git.
+
+| Backend secret | Purpose | Failure behavior |
+| --- | --- | --- |
+| `GROQ_API_KEY` | Llama search hints and Whisper speech input | Deterministic search, or ask the user to type |
+| `OPENROUTER_API_KEY` | Optional next-turn fallback through `openrouter/free` | Deterministic search |
+| `GOOGLE_AI_API_KEY` | Gemini Flash Lite food labels, menu transcription and speech/chat when the other providers are absent | Explicit recognition error |
+| `COHERE_API_KEY` | Multilingual catalogue embeddings and lexical fusion | Exact SQLite search |
+
+Only eligible discovery turns may request a structured hint. An outage consumes the turn's one hint call. Catalogue eligibility, cart edits, confirmation and checkout stay in application code. Hosted discovery sends redacted queries and public dish descriptions to inference providers. Voice and media submissions send audio or normalized images to the respective provider. Avoid personal information in these inputs. Private collection search stays on the server using text matching in this mode. Speech synthesis uses the bundled lightweight engine.
+
+`node --test tests/cloud.test.ts` uses simulated responses. CI's 40-case offline baseline does not certify live inference. Run `node scripts/live-eval.mjs` and check provider-specific requests separately after deployment. No key is required to run the default local build.

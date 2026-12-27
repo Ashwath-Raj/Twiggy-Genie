@@ -1,3 +1,4 @@
+import { chatTarget } from './providers/cloud.ts'
 import { z } from 'zod'
 import {
   instruments,
@@ -284,6 +285,7 @@ export async function interpret(
     if (query) f.query = query
   } else if (/sweet|meetha|mithai/.test(t)) f.cuisine = 'Desserts'
   if (/\blight\b/.test(t)) f.sort = 'prep'
+  if (variant === 'catalogue' && chatTarget() && !scope?.experiment) variant = 'secondary'
   let invocation: Invocation | undefined
   let cost: number | null = 0
   let modelMs = 0

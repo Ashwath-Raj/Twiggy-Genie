@@ -1,3 +1,4 @@
+import { cloud, speech } from './providers/cloud.ts'
 import express, { type Express } from 'express'
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -54,6 +55,19 @@ export async function transcribe(
   if (busy) fail('VOICE_BUSY', 'The transcriber is busy. Try again shortly.', 429)
   busy = true
   try {
+    if (cloud()) {
+      const rawText = await speech(bytes, lang).catch(() =>
+        fail('VOICE_UNAVAILABLE', 'Speech recognition unavailable. Please type your request.', 503),
+      )
+      const roman = /[\u0900-\u0d7f]/u.test(rawText)
+      return {
+        rawText,
+        text: roman ? translate(rawText) : rawText,
+        language: lang,
+        translated: false,
+        script: roman ? 'romanized' : 'latin',
+      }
+    }
     const pcm = new Float32Array(bytes.length / 2)
     for (let i = 0; i < pcm.length; i++) pcm[i] = bytes.readInt16LE(i * 2) / 32768
     const model = directory(lang)
@@ -129,7 +143,10 @@ export function synthesize(text: string, lang: z.infer<typeof language>): Promis
 }
 const whisper: SpeechAdapter = {
   supportsPartial: true,
-  available: (lang) => existsSync(directory(lang) + '/onnx/encoder_model_quantized.onnx'),
+  available: (lang) =>
+    cloud()
+      ? !!(process.env.GROQ_API_KEY || process.env.GOOGLE_AI_API_KEY)
+      : existsSync(directory(lang) + '/onnx/encoder_model_quantized.onnx'),
   recognize: transcribe,
 }
 const voiceCapture = voiceSessions(whisper)

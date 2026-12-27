@@ -1,3 +1,4 @@
+import { chat } from './cloud.ts'
 import { observedModel } from '../runtime/model-records.ts'
 import { boundedFetch } from './bounded-fetch.ts'
 import { instruments, modelSettings, budgets, type ProfileKey } from '../control-runtime.ts'
@@ -45,6 +46,25 @@ export async function modelHint(
   const { default: OpenAI } = await import('openai')
   const { zodTextFormat } = await import('openai/helpers/zod')
   const settings = modelSettings(variant)
+  if (settings.hosted) {
+    const { raw, model, usage } = await chat(
+      settings.hosted,
+      instruments[variant].prompt,
+      text,
+      budgets.modelOutputTokens,
+      signal,
+    )
+    const bill = {
+      reportedModel: observedModel(model, settings.model),
+      tokens: usage.total_tokens,
+      inputTokens: usage.prompt_tokens,
+      outputTokens: usage.completion_tokens,
+      cost: 0,
+    }
+    meter?.(bill)
+    signal?.throwIfAborted()
+    return { hint: decision.parse(JSON.parse(raw)), ...bill }
+  }
   const client = new OpenAI({
     apiKey: settings.apiKey,
     baseURL: settings.baseURL,

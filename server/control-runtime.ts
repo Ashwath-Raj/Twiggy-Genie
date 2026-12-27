@@ -1,3 +1,4 @@
+import { chatTarget } from './providers/cloud.ts'
 import { safeModelId } from './runtime/model-records.ts'
 import { ModelBudget } from './runtime/model-budget.ts'
 import { actionKey } from './runtime/limits.ts'
@@ -95,29 +96,39 @@ export function buildVersion() {
 }
 export function modelSettings(key: ProfileKey) {
   const secondary = instruments[key].provider === 'secondary'
-  const apiKey = secondary ? process.env.GENIE_SECONDARY_API_KEY : process.env.OPENAI_API_KEY
-  const baseURL = secondary ? process.env.GENIE_SECONDARY_BASE_URL : process.env.OPENAI_BASE_URL
-  const model = secondary
-    ? process.env.GENIE_SECONDARY_MODEL
-    : process.env.OPENAI_MODEL || 'gpt-4.1-mini'
-  const rateIn = Number(
-    (secondary
-      ? process.env.GENIE_SECONDARY_INPUT_USD_PER_MILLION
-      : process.env.GENIE_INPUT_USD_PER_MILLION) ?? NaN,
-  )
-  const rateOut = Number(
-    (secondary
-      ? process.env.GENIE_SECONDARY_OUTPUT_USD_PER_MILLION
-      : process.env.GENIE_OUTPUT_USD_PER_MILLION) ?? NaN,
-  )
+  const hosted = secondary ? chatTarget() : undefined
+  const apiKey =
+    hosted?.apiKey ?? (secondary ? process.env.GENIE_SECONDARY_API_KEY : process.env.OPENAI_API_KEY)
+  const baseURL =
+    hosted?.baseURL ??
+    (secondary ? process.env.GENIE_SECONDARY_BASE_URL : process.env.OPENAI_BASE_URL)
+  const model =
+    hosted?.model ??
+    (secondary ? process.env.GENIE_SECONDARY_MODEL : process.env.OPENAI_MODEL || 'gpt-4.1-mini')
+  const rateIn = hosted
+    ? 0
+    : Number(
+        (secondary
+          ? process.env.GENIE_SECONDARY_INPUT_USD_PER_MILLION
+          : process.env.GENIE_INPUT_USD_PER_MILLION) ?? NaN,
+      )
+  const rateOut = hosted
+    ? 0
+    : Number(
+        (secondary
+          ? process.env.GENIE_SECONDARY_OUTPUT_USD_PER_MILLION
+          : process.env.GENIE_OUTPUT_USD_PER_MILLION) ?? NaN,
+      )
   const priced =
-    (secondary
+    !!hosted ||
+    ((secondary
       ? [
           process.env.GENIE_SECONDARY_INPUT_USD_PER_MILLION,
           process.env.GENIE_SECONDARY_OUTPUT_USD_PER_MILLION,
         ]
       : [process.env.GENIE_INPUT_USD_PER_MILLION, process.env.GENIE_OUTPUT_USD_PER_MILLION]
-    ).every((s) => !!s?.trim()) && [rateIn, rateOut].every((n) => Number.isFinite(n) && n >= 0)
+    ).every((s) => !!s?.trim()) &&
+      [rateIn, rateOut].every((n) => Number.isFinite(n) && n >= 0))
   const configuredBudget = process.env.GENIE_MAX_HINT_USD
   const budget = configuredBudget === undefined ? null : Number(configuredBudget)
   // Bound one schema-constrained call including prompt, user text, protocol/schema overhead and output.
@@ -136,7 +147,7 @@ export function modelSettings(key: ProfileKey) {
       : process.env.GENIE_REASONING_EFFORT) === 'none'
       ? { effort: 'none' as const }
       : undefined
-  return { apiKey, baseURL, model, reasoning, rateIn, rateOut, priced, available }
+  return { hosted, apiKey, baseURL, model, reasoning, rateIn, rateOut, priced, available }
 }
 export function modelSnapshot(key: ProfileKey) {
   const config = modelSettings(key)

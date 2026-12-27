@@ -647,6 +647,9 @@ function App() {
           </button>
         </div>
       )}
+      <small>
+        Cloud AI may process your queries and voice recordings. Avoid sharing personal details.
+      </small>
       <form
         className="composer"
         onSubmit={(e) => {

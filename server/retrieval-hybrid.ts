@@ -1,3 +1,4 @@
+import { cloud, similarities, refreshHostedIndex } from './providers/cloud.ts'
 import { evidence, ingredientMatch } from './food-knowledge.ts'
 import { hash } from './db.ts'
 import { search, type Item } from './catalogue.ts'
@@ -36,9 +37,11 @@ const documentsFor = (families: string[]) =>
   families.map((family) => ({ family, text: family + '. ' + description(family) }))
 
 export function rebuildCatalogueIndex() {
+  if (cloud()) return refreshHostedIndex(documentsFor(knownFamilies()).map((d) => d.text))
   return foodIndex.rebuild(documentsFor(knownFamilies()))
 }
 export function refreshCatalogueIndex() {
+  if (cloud()) return Promise.resolve()
   return foodIndex.ready(documentsFor(knownFamilies()))
 }
 
@@ -163,9 +166,36 @@ async function rankFamilyEvidence(raw: string, names: string[], scope?: Structur
     spice: d.spice_level,
     prep: d.prep_minutes,
   }))
-  const queryEmbedding = vectorLiteral(await queryVector(query))
+
   let sqlMs = 0
   const result = await (async () => {
+    if (cloud()) {
+      const docs = documentsFor(names)
+      const scores = await similarities(
+        query,
+        docs.map((d) => d.text),
+      )
+      const rows = docs.map(({ family, text }, i) => {
+        const terms = new Set(tokens(queryTerms(text)))
+        return { family, similarity: scores[i], lexical: words.filter((w) => terms.has(w)).length }
+      })
+      const lexical = rows
+        .filter((r) => r.lexical > 0)
+        .sort((a, b) => b.lexical - a.lexical || a.family.localeCompare(b.family))
+        .slice(0, 60)
+      const ranks = new Map(lexical.map((r, i) => [r.family, i + 1]))
+      return {
+        rows: rows
+          .sort((a, b) => b.similarity - a.similarity || a.family.localeCompare(b.family))
+          .map((r, i) => ({
+            ...r,
+            semanticRank: i < 60 ? i + 1 : null,
+            lexicalRank: ranks.get(r.family) ?? null,
+          }))
+          .filter((r) => r.lexicalRank || r.semanticRank),
+      }
+    }
+    const queryEmbedding = vectorLiteral(await queryVector(query))
     try {
       const pg = temporary
         ? await temporary.ready(documentsFor(names))
@@ -373,7 +403,9 @@ export async function discover(uid: number, query: string, filters: Filters = {}
     backend: unavailable
       ? 'catalogue-eligibility'
       : ranks
-        ? 'postgresql-pgvector'
+        ? cloud()
+          ? 'cohere-hybrid'
+          : 'postgresql-pgvector'
         : 'sqlite-exact-fallback',
     eligibleFamilies: byFamily.size,
     diagnostics: {
@@ -435,6 +467,22 @@ export async function hybridSearch(uid: number, f: Filters) {
 export type SearchDocument = { id: string; text: string }
 export async function rankDocuments(query: string, documents: SearchDocument[]) {
   if (!documents.length) return []
+  if (cloud()) {
+    // Account-scoped documents stay on this server and never enter the public embedding cache.
+    const words = new Set(tokens(translate(query)))
+    return documents
+      .map((d) => ({ ...d, lexical: tokens(translate(d.text)).filter((w) => words.has(w)).length }))
+      .filter((r) => r.lexical > 0)
+      .sort((a, b) => b.lexical - a.lexical || a.id.localeCompare(b.id))
+      .slice(0, 12)
+      .map((r, i) => ({
+        ...r,
+        lexicalRank: i + 1,
+        semanticRank: null,
+        score: r.lexical,
+        cosine: 0,
+      }))
+  }
   const pg = await foodIndex.ready()
   const texts = documents.map((doc) => doc.text.slice(0, 500))
   const encoded: number[][] = []

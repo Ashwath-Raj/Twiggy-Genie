@@ -1,3 +1,4 @@
+import { cloud } from './providers/cloud.ts'
 import { safePreferenceText } from './security/redaction.ts'
 import { z } from 'zod'
 import { all, one } from './db.ts'
@@ -77,7 +78,7 @@ export async function explore(uid: number, collection: Collection, query: string
     collection,
     version: datasetVersion(),
     filters,
-    index: 'PostgreSQL text and pgvector · MiniLM-L6-v2',
+    index: cloud() ? 'Local text search' : 'PostgreSQL text and pgvector · MiniLM-L6-v2',
   }
   if (collection === 'dishes') {
     if (applied.unresolved)
@@ -95,6 +96,7 @@ export async function explore(uid: number, collection: Collection, query: string
     })
     return {
       ...base,
+      index: cloud() ? d.backend : base.index,
       candidates: d.eligibleFamilies,
       diagnostics: d.diagnostics,
       elapsedMs: Math.round(performance.now() - started),

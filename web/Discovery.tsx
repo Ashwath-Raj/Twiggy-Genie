@@ -12,6 +12,7 @@ type Hit = {
   dish: Item
   score: number
   evidence?:
+    | { kind: 'vision_label' }
     | { kind: 'vision_reference'; similarity: number }
     | { kind: 'ocr_name'; line: string }
     | { kind: 'reviewed_ingredient' }
@@ -133,6 +134,10 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
         <MenuDrafts latest={result?.draftId} />
       </details>
       <form className="stack" onSubmit={submit}>
+        <small>
+          Searches and images may be processed by cloud AI. Remove personal details before
+          uploading.
+        </small>
         <label>
           Search with
           <select
@@ -309,6 +314,9 @@ export default function Discovery({ renderDish }: { renderDish?: (d: Item) => Re
               )}
               {hit.evidence?.kind === 'ocr_name' && (
                 <small>Menu text match · {hit.evidence.line}</small>
+              )}
+              {hit.evidence?.kind === 'vision_label' && (
+                <small>AI photo suggestion · verify the dish before ordering</small>
               )}
               {hit.evidence?.kind === 'vision_reference' && (
                 <small>Visual similarity estimate · {hit.evidence.similarity.toFixed(2)}</small>
