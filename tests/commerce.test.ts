@@ -434,6 +434,38 @@ test('multi-turn MCP chat preserves constraints, edits, swaps and requires expli
   assert.ok(swap.cart!.items[0].spice_level < 4)
   assert.equal(swap.cart!.items[0].quantity, 2)
 })
+test('chat cancellation accepts a selected order ID with a numeric UUID tail', async () => {
+  const { say } = await import('../bench/evaluate.ts')
+  const token = await fresh()
+  const other = await fresh()
+  await add(token)
+  const original = await place(token, (await preview(token)).confirmation_id)
+  const id = '6a1c621e-cac4-4ec6-9f72-9876543210ed'
+  run(
+    'INSERT INTO orders SELECT ?,uid,receipt,status,created,? FROM orders WHERE id=?',
+    id,
+    hash(id),
+    original.order_id,
+  )
+  const command = 'Cancel order ' + id
+  await api('/api/chat', token, { text: command + ' call me on 9876543210' }, 400)
+  assert.notEqual((await say(base, other, command)).kind, 'cancel')
+  assert.equal((await say(base, token, command)).kind, 'cancel')
+  assert.equal(
+    (await api('/api/orders', token)).find((o: { order_id: string }) => o.order_id === id).status,
+    'PLACED',
+  )
+  const result = await say(base, token, 'Confirm cancellation')
+  assert.equal(result.order?.order_id, id)
+  assert.equal(result.order?.status, 'CANCELLED')
+  assert.equal(
+    (await api('/api/orders', token)).find(
+      (o: { order_id: string }) => o.order_id === original.order_id,
+    ).status,
+    'PLACED',
+  )
+})
+
 test('agent does not accept approvals embedded in a selection and needs two high-value turns', async () => {
   const t = await fresh()
   await add(t, 'D0001', 6)
