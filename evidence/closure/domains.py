@@ -13,6 +13,9 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
+import tempfile
 
 # First commit, before delivery of the response or dispatch of asynchronous work.
 effects = [
@@ -264,7 +267,24 @@ def receipt_limits(value, profile, policy):
             assert item["veg_type"] != "nonveg"
 
 
-def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False):
+def inspect_projection(source, file, installed):
+    live = file.with_name(file.name + ".catalogue-v1-postgres")
+    entries = list(file.parent.glob(file.name + ".catalogue-v*-postgres*"))
+    if not installed:
+        assert not entries
+        return None
+    assert entries == [live] and (live / "PG_VERSION").is_file()
+    # Starting PGlite can itself write metadata. Keep the evidence intact.
+    with tempfile.TemporaryDirectory() as work:
+        copy = shutil.copytree(live, Path(work) / "read")
+        output = subprocess.check_output(
+            ["node", "evidence/closure/projection.mjs", source, copy],
+            timeout=120, text=True,
+        )
+        return load(output)
+
+
+def inspect(db, source, file, i, owner, state, at_crash, recovered_absence, point):
     request = load(source.with_suffix(".json").read_text())
     try:
         body = load(request.get("body", "{}"))
@@ -350,9 +370,10 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
         else:
             assert context["scenario"] == "delivery" and arms == 2
             wanted.update(simulation_event_effects=[2, 0])
-    # A completed snapshot can exist even if an asynchronous runner lost its
-    # result reservation. This immutable input is not a published evaluation.
-    if i in (0, 3) and state == "reserved" and "catalogue_snapshots" in actual:
+    # Derive expected side effects from the injection point, independently of
+    # what survived. A reservation alone has not yet started the job.
+    late = state == "reserved" and point in ("before-committed", "before-job-result")
+    if i in (0, 3) and late:
         wanted["catalogue_snapshots"] = [1, 0]
     assert actual == wanted, (
         i,
@@ -369,7 +390,25 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
     if "catalogue_snapshots" in actual:
         snapshot = pick("catalogue_snapshots")
         assert snapshot["id"] == digest(snapshot["body"])
-        notes.append("immutable catalogue snapshot")
+        # Both fixture accounts start with the unaugmented catalogue.
+        assert scalar("SELECT count(*) FROM prior.food_active") == 0
+        expected_rows = {
+            table: [list(row) for row in sql(f"SELECT {cols} FROM prior.{table} ORDER BY 1")]
+            for table, cols in (
+                ("restaurants", "id,city,body"),
+                ("dishes", "id,rid,body,available"),
+                ("inventory", "did,enabled,units"),
+                ("restaurant_hours_policy", "rid,enforce"),
+                ("restaurant_weekly_hours", "rid,body"),
+                ("restaurant_fulfillment", "rid,manual"),
+                ("restaurant_simulation", "rid,preparation,delivery"),
+            )
+        }
+        assert len(expected_rows["restaurants"]) == 120 and len(expected_rows["dishes"]) == 3000
+        assert load(snapshot["body"]) == dict(
+            version=2, rows=expected_rows, food=dict(dishes={}, sources={}, requireReviewed=False)
+        )
+        notes.append("immutable snapshot of all seven prior catalogue tables and food evidence")
     answer = None
     if state != "absent":
         receipt = pick(ledger)
@@ -384,6 +423,12 @@ def inspect(db, source, file, i, owner, state, at_crash, recovered_absence=False
             answer = load(receipt["response"])
             assert (answer is None) == (state == "reserved")
     report = dict(tables=len(logical) - 2, delta=actual, scope=scopes[i], checks=notes)
+    if i == 2:
+        report["projection"] = inspect_projection(source, file, committed or late)
+        notes.append(
+            "46 families, fingerprints, documents, 384-dimensional vectors and three indexes"
+            if committed or late else "no published or staging store"
+        )
     if i == 18:
         # Startup recovers the already-running fixture once. A rolled-back
         # cancellation requires exactly one additional attempt on recovery,

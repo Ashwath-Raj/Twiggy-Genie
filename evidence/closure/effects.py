@@ -256,7 +256,7 @@ def audit(file,source,i,key,state,at_crash=False,recovered_absence=False,point='
         elif i not in (2,18):
             assert observe(source,i)==observe(file,i)
         from domains import inspect
-        business=inspect(db,source,file,i,owner,state,at_crash,recovered_absence)
+        business=inspect(db,source,file,i,owner,state,at_crash,recovered_absence,point)
         from telemetry import check
         telemetry=check(db,source,i,state,point,at_crash,race_results,stages)
         return {'telemetry':telemetry,'business':business,'domainAssertion':'committed-values' if state=='committed' else 'prior-or-reservation','receipt':state,'ownerChecked':True,'changes':changes}
@@ -311,9 +311,10 @@ def test(i):
             stable=(len(stages)==2 and stages[0]["initial"]==("reserved" if expected=="reserved" else "committed") and
                     stages[1]["initial"]==stages[0]["final"] and all(r["pass"] for r in stages) and
                     afterRace==outcomes[0]==outcomes[1] and (expected=="absent" or saved==outcomes[0]))
-            # Index publication precedes the receipt update. An uncertain job may
-            # have installed the complete projection; it must not publish again.
-            prior=(saved!=before if expected=="committed" else saved==before or (i==2 and point in ("before-committed","before-job-result")))
+            # Late termination happens after publication, before the receipt
+            # update. Only that boundary requires a projection without a result.
+            published=i==2 and point in ("before-committed","before-job-result")
+            prior=(saved!=before if expected=="committed" or published else saved==before)
             effect=(len(outcomes)==2 and (outcomes[0]==saved if expected=="reserved" else
                     outcomes[0]!=before and outcomes[0][0]-before[0]==reference))
             stable_business=[{k:v for k,v in row.items() if k!='telemetry'} for row in checks[1:]]

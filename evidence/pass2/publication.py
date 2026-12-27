@@ -79,4 +79,4 @@ with TemporaryDirectory() as directory:
         if not live.exists():
             fresh=call(worker+['retry',str(uuid4())],env)
             assert fresh.returncode==0 and snapshot(live)==expected
-        print('PASS',point,'two complete projections,',expected[0],'families, matching full vectors, same key stays uncertain over two restarts, live projection available after explicit recovery')
+        print('PASS',point,'two complete projections,',expected[0],'families, matching full vectors, same key stays uncertain over two restarts, live projection available after explicit recovery',expected[1])

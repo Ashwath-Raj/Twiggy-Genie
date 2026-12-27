@@ -174,6 +174,12 @@ def model(folder, revision, dataset):
             assert r["failureReason"] == "INVALID_OUTPUT" and r["fallback"] and not r["validated"]
         elif r["injection"] == "read-outage":
             assert r["workflowRetries"] == 1
+        elif r["injection"] == "none":
+            assert r["reads"] == 1 and r["workflowRetries"] == 0
+            if r["validated"]:
+                assert not r["fallback"] and r["failureReason"] is None
+            else:
+                assert r["fallback"] and r["failureReason"] == "INVALID_OUTPUT"
     assert Counter(r["injection"] for r in calls) == {
         "none": 12,
         "disconnect": 1,
@@ -185,11 +191,12 @@ def model(folder, revision, dataset):
         sum(not r["validated"] and r["injection"] == "none" for r in calls),
     )
 
+    promotions = 0
     for reverse in (False, True):
         name = "local-prompts-reversed.txt" if reverse else "local-prompts.txt"
         first, *tail = (folder / name).read_text().splitlines()
         report = json.loads(first)
-        assert report["build"] == revision and report["dataset"] == dataset and report["eligible"]
+        assert report["build"] == revision and report["dataset"] == dataset
         arms = [report["baseline"], report["candidate"]]
         assert [arm["configuration"]["variant"] for arm in arms] == (
             ["assisted", "translated"] if reverse else ["translated", "assisted"]
@@ -209,12 +216,29 @@ def model(folder, revision, dataset):
                         i["promptVersion"] == sha256(arm["snapshot"]["prompt"].encode()).hexdigest()
                     )
                     invoked.append(i["invocationId"])
-        assert len(invoked) == len(set(invoked)) == 12 and "promotion, rollback" in tail[-1]
+        assert len(invoked) == len(set(invoked)) == 12
+        # A losing challenger must be refused. Check every paired result
+        # directly, including regressions concealed by unchanged totals.
+        regressions = [
+            left["id"]
+            for left, right in zip(arms[0]["samples"], arms[1]["samples"], strict=True)
+            if left["hit"] and not right["hit"]
+        ]
+        assert report["eligible"] == (not regressions)
+        if regressions:
+            assert tail[-1] == "PASS unsafe or regressing promotion refused"
+        else:
+            assert "promotion, rollback" in tail[-1]
+            promotions += 1
         print(
             "PASS",
             name,
             [(a["configuration"]["variant"], a["passed"], len(a["samples"])) for a in arms],
+            "rejected regressions " + str(regressions)
+            if regressions
+            else "promoted and rolled back",
         )
+    assert promotions >= 1
     diagnostics = lines(folder / "local-recheck.jsonl")
     assert len(diagnostics) == 8 and len({x["id"] for x in diagnostics}) == 8
     assert [r["facets"] for r in diagnostics] == [
