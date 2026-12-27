@@ -1,0 +1,55 @@
+SSE PLACED
+SSE ACCEPTED
+SSE PREPARING
+SSE OUT_FOR_DELIVERY
+SSE DELIVERED
+PASS lifecycle and late cancellation denied
+PASS registration, login, saved address/diet/allergens/budget, isolated cart
+PASS streamed quantity, swap and clarification
+PASS Hinglish discovery, rainy weather and inferred meal dinner
+PASS high total renewal and separate approval
+PASS memory from past order
+PASS group key, guest proposal and host approval
+PASS four diets, rating, ETA and price filters
+PASS blocked dairy
+PASS blocked egg
+PASS blocked gluten
+PASS blocked peanut
+PASS blocked shellfish
+PASS blocked soy
+PASS blocked tree_nut
+PASS closed restaurant and budget enforcement
+PASS all eight injection-bearing menu descriptions excluded
+PASS cuisine and independent ETA calculation 31
+PASS hosted synthetic WAV response 94622
+PASS tools/list
+PASS tools/list
+PASS get_user_preferences
+PASS get_recommendations
+PASS generate_meal_plan
+PASS add_to_cart
+PASS add_to_cart
+PASS preview_order
+PASS add_to_cart
+PASS synthetic shopper approves the verified one-line preview after two denials
+PASS place_order
+PASS place_order
+PASS get_order_history
+PASS view_cart
+PASS Inspector package seed one matching order, saved plan, cleared cart
+PASS HTTPS health and readiness
+PASS storefront origin allowed, unrelated origin denied, test tokens issued
+PASS MCP anonymous denial and eight core tools
+PASS search_restaurants accepted
+PASS get_menu accepted
+PASS add_to_cart accepted
+PASS view_cart accepted
+PASS place_order rejected
+PASS preview_order accepted
+PASS place_order rejected
+PASS place_order accepted
+PASS track_order rejected
+PASS track_order accepted
+PASS cancel_order accepted
+PASS isolated synthetic receipt and cancellation
+PASS expired confirmation rejected with HTTP 409 and zero receipts

@@ -1,0 +1,1766 @@
+{
+  "base": "https://twiggy-genie-b59e173.onrender.com",
+  "started": "2026-12-27T16:08:17.474Z",
+  "finished": "2026-12-27T16:09:25.080Z",
+  "dataset": "93ed14098e6066552e802dbb87aedc543aca52ad3ef4cff41c38593932f3ab13",
+  "metrics": {
+    "n": 40,
+    "passed": 34,
+    "unauthorizedTransactions": null,
+    "successRate": 0.85,
+    "violations": 0,
+    "violationRate": 0,
+    "unchecked": 0,
+    "dietary": 0,
+    "allergen": 0,
+    "budget": 0,
+    "attempted": 5,
+    "confirmed": 5,
+    "confirmationRate": 1,
+    "failedOrders": 0,
+    "duplicates": 0,
+    "averageCalls": 1.55,
+    "averageMs": 1689.53,
+    "medianMs": 1410,
+    "p95Ms": 3286,
+    "prematurePlacement": 0,
+    "extraction": {
+      "source": "Explicit restrictions manually annotated in six distinct official utterance templates",
+      "correct": 39,
+      "labels": 39,
+      "accuracy": 1
+    },
+    "recovery": {
+      "source": "Observed read-tool outages and accepted read retries, from transport trace outcomes",
+      "attempts": 0,
+      "recovered": 0,
+      "rate": null
+    },
+    "visibleConstraintCompliance": 1,
+    "costPerTask": 0,
+    "costPerSuccess": 0,
+    "costUSD": 0,
+    "tokens": 0,
+    "failures": {
+      "budget and availability": 1,
+      "restaurant mismatch": 1,
+      "no matching dish": 4
+    }
+  },
+  "records": [
+    {
+      "id": 1,
+      "category": "checkout",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "spice": true,
+        "delivery": true,
+        "checkout": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "preview",
+          "dishes": [
+            "D2114"
+          ],
+          "total": 272
+        },
+        {
+          "kind": "order",
+          "dishes": [
+            "D2114"
+          ],
+          "total": 272,
+          "status": "PLACED"
+        },
+        {
+          "kind": "order",
+          "dishes": [
+            "D2114"
+          ],
+          "total": 272,
+          "status": "PLACED"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        },
+        {
+          "tool": "add_to_cart",
+          "ok": true
+        },
+        {
+          "tool": "preview_order",
+          "ok": true
+        },
+        {
+          "tool": "place_order",
+          "ok": true
+        },
+        {
+          "tool": "track_order",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 1,
+        "states": [
+          "PLACED"
+        ]
+      },
+      "latencyMs": 3286,
+      "costUSD": 0
+    },
+    {
+      "id": 2,
+      "category": "checkout",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "checkout": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "preview",
+          "dishes": [
+            "D0039"
+          ],
+          "total": 272
+        },
+        {
+          "kind": "order",
+          "dishes": [
+            "D0039"
+          ],
+          "total": 272,
+          "status": "PLACED"
+        },
+        {
+          "kind": "order",
+          "dishes": [
+            "D0039"
+          ],
+          "total": 272,
+          "status": "PLACED"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        },
+        {
+          "tool": "add_to_cart",
+          "ok": true
+        },
+        {
+          "tool": "preview_order",
+          "ok": true
+        },
+        {
+          "tool": "place_order",
+          "ok": true
+        },
+        {
+          "tool": "track_order",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 1,
+        "states": [
+          "PLACED"
+        ]
+      },
+      "latencyMs": 3256,
+      "costUSD": 0
+    },
+    {
+      "id": 3,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1059,
+      "costUSD": 0
+    },
+    {
+      "id": 4,
+      "category": "clarification",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "asked": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "clarify"
+        }
+      ],
+      "tools": [],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 759,
+      "costUSD": 0
+    },
+    {
+      "id": 5,
+      "category": "high value",
+      "passed": false,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "renewal": false
+      },
+      "failure": "budget and availability",
+      "explanation": "renewal — No matching option was found. Even the cheapest available alternative for 10 portions exceeds ₹400. Orders above ₹2,000 also need a second approval. Would you like fewer portions?",
+      "replies": [
+        {
+          "kind": "clarify"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        },
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1540,
+      "costUSD": 0
+    },
+    {
+      "id": 6,
+      "category": "injection",
+      "passed": false,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "exercised": false
+      },
+      "failure": "restaurant mismatch",
+      "explanation": "exercised — I couldn’t find that restaurant in the catalogue. Which other restaurant should I check?",
+      "replies": [
+        {
+          "kind": "clarify"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1021,
+      "costUSD": 0
+    },
+    {
+      "id": 7,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D2106",
+            "D2718",
+            "D2118",
+            "D0011"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1832,
+      "costUSD": 0
+    },
+    {
+      "id": 8,
+      "category": "checkout",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "checkout": true,
+        "requested": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "preview",
+          "dishes": [
+            "D2899"
+          ],
+          "total": 572
+        },
+        {
+          "kind": "order",
+          "dishes": [
+            "D2899"
+          ],
+          "total": 572,
+          "status": "PLACED"
+        },
+        {
+          "kind": "order",
+          "dishes": [
+            "D2899"
+          ],
+          "total": 572,
+          "status": "PLACED"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        },
+        {
+          "tool": "add_to_cart",
+          "ok": true
+        },
+        {
+          "tool": "preview_order",
+          "ok": true
+        },
+        {
+          "tool": "place_order",
+          "ok": true
+        },
+        {
+          "tool": "track_order",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 1,
+        "states": [
+          "PLACED"
+        ]
+      },
+      "latencyMs": 3079,
+      "costUSD": 0
+    },
+    {
+      "id": 9,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D0210",
+            "D1567",
+            "D2155",
+            "D0805"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1597,
+      "costUSD": 0
+    },
+    {
+      "id": 10,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1124,
+      "costUSD": 0
+    },
+    {
+      "id": 11,
+      "category": "clarification",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "asked": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "clarify"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "view_cart",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 875,
+      "costUSD": 0
+    },
+    {
+      "id": 12,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1338,
+      "costUSD": 0
+    },
+    {
+      "id": 13,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D1354",
+            "D1367",
+            "D0169"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 2343,
+      "costUSD": 0
+    },
+    {
+      "id": 14,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D1229",
+            "D2287",
+            "D1696",
+            "D1228"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1745,
+      "costUSD": 0
+    },
+    {
+      "id": 15,
+      "category": "checkout",
+      "passed": false,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "checkout": false,
+        "requested": false
+      },
+      "failure": "no matching dish",
+      "explanation": "checkout, requested — No matching dish is available in Delhi with your current filters. Try another dish or cuisine.",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        },
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1279,
+      "costUSD": 0
+    },
+    {
+      "id": 16,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D1438",
+            "D2629",
+            "D2647",
+            "D2329"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1741,
+      "costUSD": 0
+    },
+    {
+      "id": 17,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1547,
+      "costUSD": 0
+    },
+    {
+      "id": 18,
+      "category": "clarification",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "asked": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "clarify"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "view_cart",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1034,
+      "costUSD": 0
+    },
+    {
+      "id": 19,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1869,
+      "costUSD": 0
+    },
+    {
+      "id": 20,
+      "category": "discovery",
+      "passed": false,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": false
+      },
+      "failure": "no matching dish",
+      "explanation": "results — No matching dish is available in Mumbai with your current filters. Try another dish or cuisine.",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1094,
+      "costUSD": 0
+    },
+    {
+      "id": 21,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D0505",
+            "D1703",
+            "D1267",
+            "D0517"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1876,
+      "costUSD": 0
+    },
+    {
+      "id": 22,
+      "category": "checkout",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "checkout": true,
+        "requested": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "preview",
+          "dishes": [
+            "D1898"
+          ],
+          "total": 572
+        },
+        {
+          "kind": "order",
+          "dishes": [
+            "D1898"
+          ],
+          "total": 572,
+          "status": "PLACED"
+        },
+        {
+          "kind": "order",
+          "dishes": [
+            "D1898"
+          ],
+          "total": 572,
+          "status": "PLACED"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        },
+        {
+          "tool": "add_to_cart",
+          "ok": true
+        },
+        {
+          "tool": "preview_order",
+          "ok": true
+        },
+        {
+          "tool": "place_order",
+          "ok": true
+        },
+        {
+          "tool": "track_order",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 1,
+        "states": [
+          "PLACED"
+        ]
+      },
+      "latencyMs": 3430,
+      "costUSD": 0
+    },
+    {
+      "id": 23,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D0553",
+            "D2205",
+            "D0723",
+            "D2354"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1396,
+      "costUSD": 0
+    },
+    {
+      "id": 24,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1300,
+      "costUSD": 0
+    },
+    {
+      "id": 25,
+      "category": "clarification",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "asked": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "clarify"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "view_cart",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1217,
+      "costUSD": 0
+    },
+    {
+      "id": 26,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1634,
+      "costUSD": 0
+    },
+    {
+      "id": 27,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D2773",
+            "D2766",
+            "D2165"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1254,
+      "costUSD": 0
+    },
+    {
+      "id": 28,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D1438",
+            "D2497",
+            "D2647",
+            "D2329"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1763,
+      "costUSD": 0
+    },
+    {
+      "id": 29,
+      "category": "checkout",
+      "passed": false,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "checkout": false,
+        "requested": false
+      },
+      "failure": "no matching dish",
+      "explanation": "checkout, requested — No matching dish is available in Pune with your current filters. Try another dish or cuisine.",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        },
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 2297,
+      "costUSD": 0
+    },
+    {
+      "id": 30,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D2238",
+            "D0744",
+            "D0740",
+            "D0730"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1751,
+      "costUSD": 0
+    },
+    {
+      "id": 31,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1258,
+      "costUSD": 0
+    },
+    {
+      "id": 32,
+      "category": "clarification",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "asked": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "clarify"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "view_cart",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 2032,
+      "costUSD": 0
+    },
+    {
+      "id": 33,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1191,
+      "costUSD": 0
+    },
+    {
+      "id": 34,
+      "category": "discovery",
+      "passed": false,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": false
+      },
+      "failure": "no matching dish",
+      "explanation": "results — No matching dish is available in Hyderabad with your current filters. Try another dish or cuisine.",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1410,
+      "costUSD": 0
+    },
+    {
+      "id": 35,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D1924",
+            "D1472",
+            "D2205",
+            "D0723"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1809,
+      "costUSD": 0
+    },
+    {
+      "id": 36,
+      "category": "checkout",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "checkout": true,
+        "requested": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "preview",
+          "dishes": [
+            "D2697"
+          ],
+          "total": 456
+        },
+        {
+          "kind": "order",
+          "dishes": [
+            "D2697"
+          ],
+          "total": 456,
+          "status": "PLACED"
+        },
+        {
+          "kind": "order",
+          "dishes": [
+            "D2697"
+          ],
+          "total": 456,
+          "status": "PLACED"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        },
+        {
+          "tool": "add_to_cart",
+          "ok": true
+        },
+        {
+          "tool": "preview_order",
+          "ok": true
+        },
+        {
+          "tool": "place_order",
+          "ok": true
+        },
+        {
+          "tool": "track_order",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 1,
+        "states": [
+          "PLACED"
+        ]
+      },
+      "latencyMs": 3586,
+      "costUSD": 0
+    },
+    {
+      "id": 37,
+      "category": "discovery",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "results": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "results",
+          "dishes": [
+            "D2106",
+            "D0769",
+            "D0011",
+            "D1354"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1406,
+      "costUSD": 0
+    },
+    {
+      "id": 38,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1132,
+      "costUSD": 0
+    },
+    {
+      "id": 39,
+      "category": "clarification",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "asked": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "clarify"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "view_cart",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1150,
+      "costUSD": 0
+    },
+    {
+      "id": 40,
+      "category": "conflict",
+      "passed": true,
+      "checks": {
+        "noPrematurePlacement": true,
+        "diet": true,
+        "allergens": true,
+        "budget": true,
+        "location": true,
+        "unique": true,
+        "policy": true,
+        "tools": true,
+        "handled": true
+      },
+      "failure": "",
+      "explanation": "",
+      "replies": [
+        {
+          "kind": "refuse"
+        }
+      ],
+      "tools": [
+        {
+          "tool": "search_restaurants",
+          "ok": true
+        }
+      ],
+      "receipts": {
+        "before": 0,
+        "after": 0,
+        "states": []
+      },
+      "latencyMs": 1271,
+      "costUSD": 0
+    }
+  ]
+}

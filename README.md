@@ -2,6 +2,14 @@
 
 Twiggy Genie helps a shopper turn a request such as “Find a vegetarian dinner for two under ₹600” into a reviewed order. Chat, the browser and an authenticated MCP client work against the same catalogue, policy, cart and order history. Prices are in INR. **Payment, delivery and restaurant operations are simulated.**
 
+## Live hackathon demo
+
+[Open Twiggy Genie](https://twiggy-genie-b59e173.vercel.app) · [Commerce API health](https://twiggy-genie-b59e173.onrender.com/health) · [Readiness](https://twiggy-genie-b59e173.onrender.com/ready) · [Authenticated MCP endpoint](https://twiggy-genie-b59e173.onrender.com/mcp)
+
+The Vercel storefront and Render Free backend run application revision `b59e173`. The first request after inactivity can take time. Accounts, orders and memory reset on restart or redeploy. The free instance uses SQLite search fallback and omits the PostgreSQL benchmark archive. Use text chat for the demo. Speech output worked live, while speech recognition exceeded 512 MB in a local reproduction.
+
+[Original hackathon checklist and limitations](evidence/live/b59e173/CHECKLIST.md) · [Architecture](docs/architecture/ARCHITECTURE.md) · [Render configuration](Dockerfile.render)
+
 [Product status](docs/quality/STATUS.md) · [Requirements](docs/product/FEATURES.md) · [Documentation](docs/README.md) · [API and MCP](docs/api/API.md) · [Release and recovery](docs/deployment/README.md)
 
 ## Try it locally
@@ -18,10 +26,10 @@ Open [the storefront](http://127.0.0.1:3000). The server initializes the SQLite 
 
 ### Get an MCP test token
 
-Run this on a disposable local instance. Each request creates a fresh shopper with the supplied profile and returns a 24-hour bearer token. Set `TWIGGY_BASE_URL=http://127.0.0.1:49300` to use the loopback demo instead of the default port. Keep the token private.
+Each request creates a fresh shopper with the supplied profile. Keep the bearer token private. The example defaults to the public demo. For local use, set `TWIGGY_BASE_URL=http://127.0.0.1:3000` first.
 
 ```bash
-TWIGGY_BASE_URL="${TWIGGY_BASE_URL:-http://127.0.0.1:3000}"
+TWIGGY_BASE_URL="${TWIGGY_BASE_URL:-https://twiggy-genie-b59e173.onrender.com}"
 TWIGGY_TOKEN="$(
   curl --fail --silent --show-error "$TWIGGY_BASE_URL/api/eval/token" \
     --header 'Content-Type: application/json' \
@@ -86,20 +94,27 @@ python3 scripts/check_specification.py
 
 ### Official fixture evaluation
 
-The self-hosted release candidate `9b06654` ran all 40 supplied intents in CI with the offline agent. The six unmet intents were 5, 6, 15, 20, 29 and 34. [Exact CI run and verification artifacts](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/52108864743)
+On 27 December 2026, the [first live run](evidence/live/b59e173/official.json) and [repeat](evidence/live/b59e173/repeat.json) each exercised all 40 supplied intents through the public Render HTTPS API. Both used the offline agent with fresh test accounts. Live latency includes network round trips, cart and receipt checks, and any follow-up turns. [Release CI for b59e173](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/52122481169)
 
-| Metric | CI result |
-| --- | --- |
-| Task success | 34/40 (85%) |
-| Measured constraint violations | 0 |
-| Approved checkouts completed | 5/5 |
-| Duplicate placements | 0 |
-| Average MCP tool calls per intent | 1.55 |
-| Latency | 301.98 ms mean, 206 ms median, 603 ms p95 |
-| Model inference cost | USD 0 (0 provider tokens) |
+| Metric | Live | Live repeat | CI |
+| --- | ---: | ---: | ---: |
+| Task success | 34/40 (85%) | 34/40 (85%) | 34/40 (85%) |
+| Detected constraint violations | 0 | 0 | 0 |
+| Unchecked intents | 0 | 0 | 0 |
+| Approved checkouts completed | 5/5 | 5/5 | 5/5 |
+| Duplicate or premature placements | 0 | 0 | 0 |
+| Mean MCP calls per intent | 1.55 | 1.55 | 1.55 |
+| Mean latency | 1,911.13 ms | 1,689.53 ms | 280.70 ms |
+| Median latency | 1,453 ms | 1,410 ms | 201 ms |
+| p95 latency | 3,539 ms | 3,286 ms | 524 ms |
+| Model inference cost | USD 0 | USD 0 | USD 0 |
+
+Intent 5 exceeded the office budget. Intent 6 named a restaurant absent from the catalogue. Intents 15, 20, 29 and 34 returned no eligible dish. The [checklist](evidence/live/b59e173/CHECKLIST.md) includes separate high-value, prompt-injection and cancellation checks. The organizer’s hidden tests remain unscored.
+
+After `npm ci`, run `node scripts/live-eval.mjs` to repeat the hosted evaluation. It creates 40 temporary shoppers, approves simulated previews and writes a sanitized report under `var/`. The script checks the remote dataset fingerprint before scoring.
 
 Run `npm run bench` using the [isolated evaluation setup](docs/development/README.md#isolated-evaluation) to reproduce the evaluation on disposable storage. Never use a shopper database for destructive interruption tests. See [validation](docs/quality/VALIDATION.md) for recovery, accessibility and evidence boundaries.
 
 ## Scope
 
-This repository provides a single-instance simulator. It does not process payments or dispatch couriers. Public hosting, real provider comparisons, human accessibility evaluation, device trials and supplier verification require separate evidence. [Current decisions and open criteria](docs/quality/STATUS.md) govern release claims. Use the [pre-deployment checklist](docs/deployment/PRE_DEPLOYMENT.md) before exposing an instance. Archived reports apply only to their named revisions.
+This repository provides a single-instance simulator. It does not process payments or dispatch couriers. Durable hosting, real provider comparisons, human accessibility evaluation, device trials and supplier verification require separate evidence. [Current decisions and open criteria](docs/quality/STATUS.md) govern release claims. Use the [pre-deployment checklist](docs/deployment/PRE_DEPLOYMENT.md) before exposing an instance. Archived reports apply only to their named revisions.

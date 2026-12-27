@@ -1,6 +1,6 @@
 # Pre-deployment checklist
 
-This checklist applies to the single-instance Twiggy Genie simulator. Public hosting is deferred until the owner authorizes it. The application simulates orders, payments and delivery.
+This checklist applies to the single-instance Twiggy Genie simulator. The [free public demo](../../evidence/live/b59e173/CHECKLIST.md) uses temporary storage. This checklist covers durable deployment. The application simulates orders, payments and delivery.
 
 ## Release and repository
 
