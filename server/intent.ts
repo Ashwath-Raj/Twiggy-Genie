@@ -7,6 +7,7 @@ import {
   type ProfileKey,
 } from './control-runtime.ts'
 import { dishTerm } from './retrieval.ts'
+import { familyName, translate } from './retrieval-ontology.ts'
 import { declaration } from './declarations.ts'
 import { sanitizeModelHint, detectPromptInjection } from './security/trust-boundary.ts'
 import type { ModelScope } from './runtime/model-budget.ts'
@@ -86,6 +87,29 @@ const cityAliases: Record<string, (typeof city.options)[number]> = {
   chennai: 'Chennai',
   madras: 'Chennai',
   pune: 'Pune',
+}
+
+// A model can translate a present food term or suggest a real dish for a
+// general discovery request. An adjective, diet or meal label must not become
+// a literal menu filter. Never choose an unspecified item on a write path.
+export function groundedSuggestion(text: string, hint: string | null, allowSuggestion: boolean) {
+  if (!hint) return
+  const phrase = translate(hint).trim()
+  if (!phrase || phrase.length > 60) return
+  const term = dishTerm(phrase) ?? phrase
+  const present = (' ' + translate(text) + ' ').includes(' ' + term + ' ')
+  if (!present && !allowSuggestion) return
+  const names = all<{ name: string }>(
+    "SELECT DISTINCT json_extract(body,'$.name') name FROM dishes",
+  )
+  if (
+    names.some((row) =>
+      (' ' + normalize(familyName(row.name)).replace(/[^a-z0-9]+/g, ' ') + ' ').includes(
+        ' ' + term + ' ',
+      ),
+    )
+  )
+    return term
 }
 
 export async function interpret(
@@ -306,8 +330,25 @@ export async function interpret(
       tokens = result.tokens
       cost = result.cost
       model = safeModelId(settings.model)
-      if (h?.food) f.query = h.food
-      if (h?.cuisine && !/^(?:any|none|unknown|null)$/i.test(h.cuisine)) f.cuisine = h.cuisine
+      if (!f.query && !f.cuisine && !named && !unknown && h) {
+        const suggestion = groundedSuggestion(
+          foodText,
+          h.food,
+          intent === 'discover' &&
+            !declared.declared &&
+            declared.perItemPrice === undefined &&
+            declared.totalBudget === undefined &&
+            !eta &&
+            !f.min_spice &&
+            !f.max_spice &&
+            /\b(?:find|suggest|recommend|surprise|try|options|ideas)\b/i.test(t),
+        )
+        if (suggestion) f.query = suggestion
+        const category =
+          h.cuisine &&
+          restaurants.find((r) => normalize(r.cuisine) === normalize(h.cuisine!))?.cuisine
+        if (category && translate(t).includes(normalize(category))) f.cuisine = category
+      }
       // Model-generated numbers and spice levels can be plausible inventions.
       // Only the user's parsed declarations and prior filters can set those limits.
     } catch (error) {

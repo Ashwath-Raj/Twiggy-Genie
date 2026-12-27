@@ -149,6 +149,26 @@ test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, fail
         assert.equal(requests, count)
       }
     }
+    // A valid schema does not authorize turning a diet, adjective, meal
+    // label or an unrequested dish into a restrictive catalogue filter.
+    duplicate = false
+    for (const [text, food, cuisine] of [
+      ['a vegetarian dinner without dairy under 350', 'vegetarian dinner', 'vegetarian'],
+      ['get me a light jain lunch', 'light lunch', 'Jain'],
+      ['order something spicy under 300', 'masala dosa', 'South Indian'],
+      ['jain food gluten free', 'jain food', 'Indian'],
+    ]) {
+      args = { ...valid, food, cuisine }
+      const flow = new Workflow()
+      const plan = await interpret(text, {}, 'assisted', true, undefined, {
+        workflow: flow.id,
+        budget: flow.modelBudget,
+      })
+      assert.equal(plan.invocation?.validated, true)
+      assert.equal(plan.f.query, undefined)
+      assert.equal(plan.f.cuisine, undefined)
+    }
+    args = valid
     const original = usage
     for (usage of [
       null,

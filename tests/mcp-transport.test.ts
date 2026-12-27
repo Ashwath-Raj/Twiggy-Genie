@@ -82,7 +82,7 @@ test('18-806 stdio and authenticated HTTP share schemas, diet, budget, ownership
   const denied = async (c: Client, name: string, fields: Record<string, unknown>, code: string) => {
     const result = await c.callTool({ name, arguments: fields })
     assert.ok(result.isError)
-    assert.equal((result.structuredContent?.error as { code: string }).code, code)
+    assert.equal((result.structuredContent as { error: { code: string } }).error.code, code)
   }
   const [pick] = (await call(bridge, 'get_recommendations', { limit: 1 })).picks as {
     dish: { id: string; price: number }
