@@ -88,6 +88,7 @@ test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, fail
       JSON.stringify(
         status === 200
           ? {
+              model: secret,
               status: envelope === 'partial' ? 'incomplete' : 'completed',
               output: duplicate ? [part, part] : [action],
               usage,
@@ -157,6 +158,8 @@ test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, fail
         const [meter, ...rest] = modelInvocations(flow.id)
         assert.equal(rest.length, 0)
         assert.deepEqual(meter, result.invocation)
+        assert.match(meter.endpoint, /^loopback-[0-9a-f]{24}$/)
+        assert.match(meter.reportedModel!, /^different-[0-9a-f]{24}$/)
         assert.equal(meter.configuration, modelSnapshot('assisted').fingerprint)
         assert.equal(meter.cost, 40 / 1e6)
         assert.equal(flow.modelBudget.summary.cost, meter.cost)

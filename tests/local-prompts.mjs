@@ -79,7 +79,31 @@ try {
       candidate: report.candidate,
     }),
   )
-  for (const arm of [report.baseline, report.candidate]) {
+  const invocations = db.all('SELECT * FROM model_invocations WHERE experiment=?', report.id)
+  const measured = new Set()
+  for (const [key, arm] of [
+    ['baseline', report.baseline],
+    ['candidate', report.candidate],
+  ]) {
+    for (const sample of arm.samples.filter((s) => s.suiteId !== 'planning')) {
+      const matches = invocations.filter(
+        (row) => row.arm === key && row.sample === sample.suiteId + '/' + sample.id,
+      )
+      assert.equal(matches.length, 1)
+      const [record] = matches
+      const details = JSON.parse(record.details)
+      assert.deepEqual(details, sample.invocation)
+      assert.equal(record.workflow, null)
+      assert.equal(record.id, details.invocationId)
+      assert.equal(details.configuration, arm.snapshot.fingerprint)
+      assert.equal(details.promptVersion, db.hash(arm.snapshot.prompt))
+      assert.equal(details.reportedModel, arm.snapshot.model)
+      assert.equal(details.tokens, sample.tokens)
+      assert.equal(details.validated, true)
+      assert.equal(details.fallback, false)
+      assert.equal(details.failureReason, null)
+      measured.add(record.id)
+    }
     assert.equal(arm.violations, 0)
     assert.ok(
       arm.samples
@@ -87,6 +111,12 @@ try {
         .every((s) => s.model === 'hosted' && s.tokens > 0),
     )
   }
+  assert.equal(measured.size, invocations.length)
+  console.log(
+    'PASS',
+    measured.size,
+    'invocations independently joined by experiment, arm and sample',
+  )
   if (report.eligible) {
     promote(1, report.id)
     assert.equal(activeVariant(), to)

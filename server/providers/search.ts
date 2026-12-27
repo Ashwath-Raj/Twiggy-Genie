@@ -1,3 +1,4 @@
+import { observedModel } from '../runtime/model-records.ts'
 import { boundedFetch } from './bounded-fetch.ts'
 import { instruments, modelSettings, budgets, type ProfileKey } from '../control-runtime.ts'
 import { z } from 'zod'
@@ -29,6 +30,7 @@ const decision = hints.extend({
   max_eta: z.number().int().min(0).max(1440).nullable(),
 })
 export type Metering = {
+  reportedModel: string | null
   tokens: number | null
   cost: number | null
   inputTokens: number | null
@@ -102,6 +104,7 @@ export async function modelHint(
     usage.total_tokens === usage.input_tokens + usage.output_tokens
 
   const billing = {
+    reportedModel: observedModel(res.model, settings.model),
     inputTokens: measured ? usage.input_tokens : null,
     outputTokens: measured ? usage.output_tokens : null,
     tokens: measured ? usage.total_tokens : null,

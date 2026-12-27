@@ -273,11 +273,17 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                         <details key={call.invocationId}>
                           <summary>
                             {call.model} · {call.failureReason ?? 'Validated'} ·{' '}
-                            {call.endedAt - call.startedAt} ms
+                            {call.endedAt
+                              ? Math.max(0, call.endedAt - call.startedAt) + ' ms'
+                              : 'In progress'}
                           </summary>
                           <p>
                             Invocation {call.invocationId} · {call.provider} · {call.mode} ·{' '}
                             {call.retries} retries{call.fallback ? ' · Used fallback' : ''}
+                          </p>
+                          <p>
+                            Endpoint {call.endpoint ?? 'Unknown'} · Reported model{' '}
+                            {call.reportedModel ?? 'Unknown'}
                           </p>
                           <p>
                             {call.inputTokens ?? 'Unknown'} input tokens ·{' '}

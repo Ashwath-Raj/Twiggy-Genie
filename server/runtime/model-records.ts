@@ -1,4 +1,4 @@
-import { all, db, run } from '../db.ts'
+import { all, db, hash, run } from '../db.ts'
 import type { ModelScope } from './model-budget.ts'
 import { safePreferenceText } from '../security/redaction.ts'
 
@@ -17,6 +17,8 @@ export type Invocation = {
   tokens: number | null
   cost: number | null
   provider: string
+  endpoint: string
+  reportedModel: string | null
   model: string | undefined
   promptVersion: string
   configuration: string
@@ -30,6 +32,20 @@ export function safeModelId(value: string | undefined) {
   return value && /^[a-z0-9_.:/-]{1,160}$/i.test(value) && safePreferenceText(value)
     ? value
     : 'unavailable'
+}
+// Keep interchangeable endpoint configurations distinguishable without
+// retaining private URLs, credentials or arbitrary provider response text.
+export function providerEndpoint(base: string | undefined) {
+  if (!base) return 'openai-default'
+  if (!URL.canParse(base)) return 'unavailable'
+  const url = new URL(base)
+  const kind = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? 'loopback' : 'custom'
+  return kind + '-' + hash(url.origin + url.pathname.replace(/\/+$/, '')).slice(0, 24)
+}
+export function observedModel(value: unknown, requested: string | undefined) {
+  if (typeof value !== 'string' || !value) return null
+  if (value === requested) return safeModelId(requested)
+  return 'different-' + hash(value).slice(0, 24)
 }
 export function startInvocation(scope: ModelScope, invocation: Invocation) {
   // No input, generated text, provider body, URL, or key crosses this boundary.

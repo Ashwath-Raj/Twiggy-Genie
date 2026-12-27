@@ -12,6 +12,7 @@ import { declaration } from './declarations.ts'
 import { sanitizeModelHint, detectPromptInjection } from './security/trust-boundary.ts'
 import type { ModelScope } from './runtime/model-budget.ts'
 import {
+  providerEndpoint,
   recordInvocation,
   startInvocation,
   safeModelId,
@@ -307,6 +308,8 @@ export async function interpret(
       endedAt: 0,
       failureReason: null as string | null,
       provider: instruments[variant].provider,
+      endpoint: providerEndpoint(settings.baseURL),
+      reportedModel: null as string | null,
       model: safeModelId(settings.model),
       promptVersion: hash(instruments[variant].prompt),
       retries: 0,
@@ -321,6 +324,7 @@ export async function interpret(
       const result = await modelHint(text, variant, signal, (usage) => {
         tokens = usage.tokens
         cost = usage.cost
+        current.reportedModel = usage.reportedModel
         current.inputTokens = usage.inputTokens
         current.outputTokens = usage.outputTokens
       })
