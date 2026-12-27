@@ -1,21 +1,18 @@
-import React, { useEffect, useState } from 'react'
+import { useRead } from './ReadStatus'
+import React, { useState } from 'react'
 import { api } from './api'
 import type { memory } from '../server/memory.ts'
 import type { episodes } from '../server/preferences/episodes.ts'
 type Model = Omit<ReturnType<typeof memory>, 'receipts'> & { episodes: ReturnType<typeof episodes> }
 export default function Memory() {
-  const [model, set] = useState<Model>(),
-    [error, report] = useState(''),
+  const { data: model, status, refresh } = useRead<Model>('memory', 'preference memory')
+  const [error, report] = useState(''),
     [busy, wait] = useState(false),
     [kind, setKind] = useState('cuisine'),
     [newValue, setNewValue] = useState(''),
     [editing, edit] = useState(''),
     [value, input] = useState(''),
     [confirm, setConfirm] = useState(false)
-  const refresh = () => api<Model>('memory').then(set)
-  useEffect(() => {
-    refresh().catch((e) => report(e.message))
-  }, [])
   async function change(path: string, method: string, data?: unknown) {
     wait(true)
     report('')
@@ -24,7 +21,7 @@ export default function Memory() {
       edit('')
       setNewValue('')
       setConfirm(false)
-      await refresh()
+      refresh()
     } catch (e) {
       report((e as Error).message)
     } finally {
@@ -38,6 +35,7 @@ export default function Memory() {
         Genie learns from up to 20 eligible orders over 90 days. Corrections take priority and stay
         until you remove them. Control learning in your profile.
       </p>
+      {status}
       {error && <p role="alert">{error}</p>}
       {model && (
         <>

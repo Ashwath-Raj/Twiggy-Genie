@@ -202,6 +202,13 @@ jobs:
           OPERATOR_TOKEN="$operator" "$RUNNER_TEMP/browser/bin/python" tests/bench_review_browser.py | tee verification/bench_review_browser.log
           grep -F "PASS shopper reload, correction, dependency-aware discovery resume" verification/operator_packaged_browser.log
           grep -F "PASS operator cross-module experiment and structured comparison download" verification/operator_packaged_browser.log
+      - name: Check packaged screen states, authorization and committed-response recovery
+        run: |
+          identity="$(docker exec -i twiggy-ci node --input-type=module <tests/screen-fixture.mjs)"
+          echo "::add-mask::$identity"
+          export AXE="$RUNNER_TEMP/qa/node_modules/axe-core/axe.min.js"
+          OPERATOR_TOKEN="$identity" "$RUNNER_TEMP/browser/bin/python" -u tests/screen_states.py | tee verification/screen-states.jsonl
+          jq -es 'last | .status=="PASS" and .screens>=38 and .axeViolations==0 and .pageErrors==0' verification/screen-states.jsonl
       - name: Exercise the authenticated MCP registry with Inspector
         run: |
           MCP_INSPECTOR="$RUNNER_TEMP/qa/node_modules/.bin/mcp-inspector" python3 tests/inspector_contract.py | tee verification/inspector.log

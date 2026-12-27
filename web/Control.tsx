@@ -1,5 +1,6 @@
+import { useRead } from './ReadStatus'
 import { CatalogueVersions } from './CatalogueVersions'
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import Memory from './Memory'
 import { Bench } from './panels'
 import { RetrievalExplorer } from './Discovery'
@@ -76,10 +77,7 @@ function ConfigFields({
   )
 }
 export default function Control({ flowId, openTwin }: { flowId?: string; openTwin: () => void }) {
-  const [data, setData] = useState<ControlData>(),
-    [selected, setSelected] = useState(flowId ?? ''),
-    [steps, setSteps] = useState<StepList>([])
-  const [report, setReport] = useState<Investigation>()
+  const [selected, setSelected] = useState(flowId ?? '')
   const [page, setPage] = useState<keyof typeof views>('workflows'),
     [stage, setStage] = useState(''),
     [query, setQuery] = useState(''),
@@ -99,48 +97,27 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [refresh, setRefresh] = useState(0)
-  useEffect(() => {
-    let current = true
-    const load = () =>
-      api<ControlData>('control')
-        .then((d) => {
-          if (current) {
-            setData(d)
-            setError('')
-          }
-        })
-        .catch((e) => {
-          if (current) setError(e.message)
-        })
-    void load()
-    const timer = setInterval(load, 6000)
-    return () => {
-      current = false
-      clearInterval(timer)
-    }
-  }, [refresh])
-  useEffect(() => {
-    let current = true
-    if (selected)
-      api<Investigation>('control/workflows/' + selected + '/investigation')
-        .then((r) => {
-          if (current) setReport(r)
-        })
-        .catch(() => {
-          if (current) setReport(undefined)
-        })
-    if (selected)
-      api<StepList>('control/workflows/' + selected)
-        .then((s) => {
-          if (current) setSteps(s)
-        })
-        .catch((e) => {
-          if (current) setError(e.message)
-        })
-    return () => {
-      current = false
-    }
-  }, [selected, data])
+  const { data, status: recordStatus } = useRead<ControlData>(
+    'control',
+    'operator records',
+    refresh,
+    6000,
+  )
+  const current = data?.workflows.find((flow) => flow.id === selected)
+  const selectedPath =
+    data && selected && page === 'workflows' ? 'control/workflows/' + selected : ''
+  const { data: report, status: investigationStatus } = useRead<Investigation>(
+    selectedPath && current?.investigable !== false ? selectedPath + '/investigation' : '',
+    'session investigation',
+    refresh,
+    6000,
+  )
+  const { data: steps = [], status: stepStatus } = useRead<StepList>(
+    selectedPath,
+    'workflow steps',
+    refresh,
+    6000,
+  )
   async function act(path: string, body: object) {
     setBusy(true)
     setError('')
@@ -162,19 +139,25 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
           .toLowerCase()
           .includes(query.toLowerCase()),
     ) ?? []
-  const current = data?.workflows.find((flow) => flow.id === selected)
   return (
     <section className="stack control-room">
       {error && <p role="alert">{error}</p>}
       <nav className="row control-views" aria-label="Control Room views">
         {(Object.keys(views) as (keyof typeof views)[]).map((p) => (
-          <button key={p} aria-pressed={page === p} onClick={() => setPage(p)}>
+          <button
+            key={p}
+            aria-pressed={page === p}
+            onClick={() => {
+              setPage(p)
+              setError('')
+            }}
+          >
             {views[p]}
           </button>
         ))}
       </nav>
       {!data ? (
-        <p role="status">{error ? 'Data unavailable.' : 'Loading operator records…'}</p>
+        recordStatus
       ) : (
         <>
           {page === 'memory' && <Memory />}
@@ -234,7 +217,7 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                   value={selected}
                   onChange={(e) => {
                     setSelected(e.target.value)
-                    setSteps([])
+                    setStage('')
                   }}
                 >
                   <option value="">Choose a turn</option>
@@ -258,6 +241,12 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                       Workflow ID <code>{selected}</code>
                     </small>
                   </p>
+                  {investigationStatus}
+                  {current?.investigable === false && (
+                    <p>Private results are only available in the originating session.</p>
+                  )}
+                  {stepStatus}
+                  {!stepStatus && !steps.length && <p>No workflow steps recorded yet.</p>}
                   {report && report.id === selected && (
                     <details>
                       <summary>Investigate this session</summary>
@@ -513,6 +502,9 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
               >
                 {busy ? 'Running…' : 'Run comparison'}
               </button>
+              {!data.experiments.length && (
+                <p>No comparisons yet. Choose two configurations to compare.</p>
+              )}
               {data.experiments.map((x) => (
                 <section key={x.id} className="stack">
                   <button

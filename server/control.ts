@@ -44,7 +44,7 @@ function overview(uid: number, tag: string) {
     budgets,
     build: buildVersion(),
     dataset: datasetVersion(),
-    workflows: recentFlows(),
+    workflows: recentFlows().map((flow) => ({ ...flow, investigable: owned.has(flow.id) })),
     requests: recentRequestTraces(),
     policies: policyEvents().map((event) =>
       event.workflow_id && owned.has(event.workflow_id)

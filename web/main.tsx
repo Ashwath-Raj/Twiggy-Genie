@@ -1,3 +1,4 @@
+import { useRead, ReadStatus } from './ReadStatus'
 import { DeliveryEstimate, OrderTools } from './CommerceDetails'
 import Simulation from './Simulation'
 import Recommendations from './Recommendations'
@@ -151,13 +152,15 @@ function App() {
     [profile, setProfile] = useState<Profile>(defaults),
     [panel, show] = useState<Panel | null>(null)
   const [cart, setCart] = useState<Cart>(),
-    [catalog, setCatalog] = useState<Output<'search_restaurants'>>(),
+    [profileVersion, updateProfile] = useState(0),
+    [bootError, setBootError] = useState(''),
+    [bootAttempt, restart] = useState(0),
     [orders, setOrders] = useState<Order[]>([]),
     [live, setLive] = useState<Live>(),
     [invite, setInvite] = useState('')
   const [filters, setFilters] = useState<Filters>({}),
     [item, setItem] = useState<Item>(),
-    [menu, setMenu] = useState<Output<'get_menu'>>(),
+    [restaurantId, setRestaurantId] = useState(''),
     [saved, setSaved] = useState<Item[]>([])
   type RequestProgress = ReturnType<
     typeof import('../server/runtime/agent-requests.ts').agentRequestProgress
@@ -216,11 +219,25 @@ function App() {
       active = false
     }
   }, [cart])
-  const getMenu = async (r: Restaurant, group = false) => {
-    setMenu(await api<Output<'get_menu'>>('menu', { restaurant_id: r.id }))
-    show(group ? 'group' : 'menu')
+  const openMenu = (restaurant: Pick<Restaurant, 'id'>) => {
+    setRestaurantId(restaurant.id)
+    show('menu')
   }
-  const openMenu = (r: Restaurant) => safe(() => getMenu(r))
+  const membership = useRead<Restaurant>(
+    panel === 'group' && groupKey ? 'group' : '',
+    'group invitation',
+    0,
+    0,
+    { key: groupKey },
+  )
+  const menuId = panel === 'menu' ? restaurantId : membership.data?.id
+  const { data: menu, status: menuStatus } = useRead<Output<'get_menu'>>(
+    menuId ? 'menu' : '',
+    'restaurant menu',
+    profileVersion,
+    0,
+    { restaurant_id: menuId },
+  )
   const detail = (d: Item) => {
     setItem(d)
     show('detail')
@@ -228,21 +245,32 @@ function App() {
   const qty = (d: Item) => cart?.items.find((i) => i.id === d.id)?.quantity ?? 0
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0
   useEffect(() => {
-    safe(async () => {
+    let active = true
+    async function initialize() {
       const p = await start()
+      const [basket, history, permissions] = await Promise.all([
+        api<Cart>('cart'),
+        api<Turn[]>('chat'),
+        api<typeof access>('access'),
+      ])
+      if (!active) return
       const choice = sessionStorage.getItem(speechLanguageKey)
       setLang(choice === 'hi-IN' || choice === 'auto' ? choice : 'en-IN')
       setProfile(p)
-      await Promise.all([
-        loadCart(),
-        api<Turn[]>('chat').then(setTurns),
-        api<typeof access>('access').then(setAccess),
-      ])
+      setCart(basket)
+      setTurns(history)
+      setAccess(permissions)
       setSaved(JSON.parse(sessionStorage.getItem('favorites') || '[]'))
       setReady(true)
-      if (groupKey) await getMenu(await api<Restaurant>('group', { key: groupKey }), true)
+      if (groupKey) show('group')
+    }
+    initialize().catch((e) => {
+      if (active) setBootError(e.message || 'Could not load your account.')
     })
-  }, [])
+    return () => {
+      active = false
+    }
+  }, [bootAttempt])
   useEffect(() => {
     if (!ready) return
     const controller = new AbortController()
@@ -301,26 +329,24 @@ function App() {
       // Native notifications are optional. The in-app reminder remains available.
     }
   }, [live])
+  const {
+    data: catalog,
+    status: catalogStatus,
+    loading: catalogLoading,
+  } = useRead<Output<'search_restaurants'>>(
+    ready ? 'restaurants/search' : '',
+    'restaurants and dishes',
+    profileVersion + '-' + cart?.version,
+    0,
+    { ...filters, limit: 100 },
+  )
   useEffect(() => {
-    if (!ready) return
-    let current = true
-    safe(async () => {
-      const data = await api<Output<'search_restaurants'>>('restaurants/search', {
-        ...filters,
-        limit: 100,
-      })
-      if (current) {
-        setCatalog(data)
-        rail.current?.scrollTo(0, 0)
-      }
-    })
-    return () => {
-      current = false
-    }
-  }, [ready, profile, filters, cart?.version])
+    if (catalog) rail.current?.scrollTo(0, 0)
+  }, [catalog])
+  const history = useRead<Order[]>(panel === 'orders' ? 'orders' : '', 'order history')
   useEffect(() => {
-    if (panel === 'orders') safe(() => api<Order[]>('orders').then(setOrders))
-  }, [panel])
+    if (history.data) setOrders(history.data)
+  }, [history.data])
   useLayoutEffect(() => {
     const container = end.current?.parentElement
     if (!container) return
@@ -666,7 +692,7 @@ function App() {
       />
       <button
         className="send"
-        disabled={!ready || !!pending || !!voiceStage}
+        disabled={!ready || !!pending || !!voiceStage || !value.trim()}
         aria-label="Send to Genie"
       >
         {pending ? <LoaderCircle className="spin" /> : <ArrowUp size={25} strokeWidth={2.5} />}
@@ -793,7 +819,12 @@ function App() {
                 <Copy size={16} />
                 Copy invite
               </button>
-              <input readOnly value={invite} onFocus={(e) => e.target.select()} />
+              <input
+                aria-label="Group invitation link"
+                readOnly
+                value={invite}
+                onFocus={(e) => e.target.select()}
+              />
             </>
           )}
           {live?.proposals.map((p) => (
@@ -943,6 +974,7 @@ function App() {
     safe(async () => {
       const { removed } = await api<{ removed: string[] }>('profile', p, 'PUT')
       setProfile(p)
+      updateProfile((n) => n + 1)
       setInvite('')
       setTurns([])
       setSaved([])
@@ -954,6 +986,20 @@ function App() {
         removed.length ? 'Removed incompatible items: ' + removed.join(', ') : 'Preferences saved',
       )
     })
+  if (!ready)
+    return (
+      <main className="wrap stack" id="main-content">
+        <h1>Twiggy Genie</h1>
+        <ReadStatus
+          label="your account"
+          error={bootError}
+          retry={() => {
+            setBootError('')
+            restart((n) => n + 1)
+          }}
+        />
+      </main>
+    )
   const suggestions = prompts.map(({ icon: Icon, label, text }) => (
     <button key={label} className="suggest" disabled={!ready} onClick={() => send(text)}>
       <Icon size={17} />
@@ -1148,6 +1194,12 @@ function App() {
                               Save pending meal draft
                             </button>
                           )}
+                        {task.staleSelection && (
+                          <p role="status">
+                            This choice has expired or been superseded. Start a new search to add a
+                            dish.
+                          </p>
+                        )}
                         {task.selected && (
                           <button
                             type="button"
@@ -1312,8 +1364,9 @@ function App() {
                 )}
               </div>
             </div>
+            {panel !== 'all' && panel !== 'restaurants' && catalogStatus}
             <div className="rail" ref={rail}>
-              {!catalog
+              {catalogLoading
                 ? Array.from({ length: 4 }, (_, i) => <div className="skeleton" key={i} />)
                 : picks.map(card)}
             </div>
@@ -1450,28 +1503,35 @@ function App() {
           {panel === 'cart' && tray}
           {panel === 'orders' && (
             <div className="stack">
-              {!orders.length && <p>No orders yet. Start with a dish you love.</p>}
-              {orders.map((o) => (
-                <div className="order stack" key={o.order_id}>
-                  <Tracker order={o} />
-                  <Receipt cart={o} />
-                  <OrderTools
-                    order={o}
-                    onCart={() => {
-                      safe(loadCart)
-                      show('cart')
-                    }}
-                    notify={notify}
-                  />
-                  {['PLACED', 'ACCEPTED'].includes(o.status) && (
-                    <button className="link" onClick={() => cancel(o.order_id)}>
-                      Cancel order
-                    </button>
-                  )}
-                </div>
-              ))}
+              {history.status}
+              {history.data && !orders.length && <p>No orders yet. Start with a dish you love.</p>}
+              {history.data &&
+                orders.map((o) => (
+                  <div className="order stack" key={o.order_id}>
+                    <Tracker order={o} />
+                    <Receipt cart={o} />
+                    <OrderTools
+                      order={o}
+                      onCart={() => {
+                        safe(loadCart)
+                        show('cart')
+                      }}
+                      notify={notify}
+                    />
+                    {['PLACED', 'ACCEPTED'].includes(o.status) && (
+                      <button className="link" onClick={() => cancel(o.order_id)}>
+                        Cancel order
+                      </button>
+                    )}
+                  </div>
+                ))}
             </div>
           )}
+          {(panel === 'all' || panel === 'restaurants') && catalogStatus}
+          {panel === 'restaurants' && catalog && !restaurants.length && (
+            <p>No restaurants match those filters.</p>
+          )}
+          {panel === 'all' && catalog && !all.length && <p>No dishes match those filters.</p>}
           {panel === 'restaurants' && (
             <div className="stack">
               {restaurants.map((r) => (
@@ -1486,6 +1546,8 @@ function App() {
               <div className="grid">{saved.map(card)}</div>
             ))}
           {panel === 'all' && <div className="grid">{all.map(card)}</div>}
+          {membership.status}
+          {menuStatus}
           {panel === 'menu' && menu && (
             <div className="stack">
               <p>
@@ -1544,6 +1606,7 @@ function App() {
                 Suggest dishes from {menu.restaurant.name}. The host reviews each suggestion before
                 checkout.
               </p>
+              {!menu.dishes.length && <p>No dishes fit your current preferences.</p>}
               {menu.dishes.map((d) => (
                 <div key={d.id} className="between">
                   <b>
@@ -1575,15 +1638,7 @@ function App() {
                 </h3>
                 <Rating value={item.rating} />
               </div>
-              <button
-                className="link"
-                onClick={() =>
-                  safe(async () => {
-                    setMenu(await api('menu', { restaurant_id: item.restaurant_id }))
-                    show('menu')
-                  })
-                }
-              >
+              <button className="link" onClick={() => openMenu({ id: item.restaurant_id })}>
                 {item.restaurant} · View menu <ChevronRight size={16} />
               </button>
               <p>

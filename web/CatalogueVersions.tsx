@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react'
-import { api, apiRaw } from './api'
+import { useRead } from './ReadStatus'
+import React, { useState } from 'react'
+import { api } from './api'
 
 type Version = {
   id: string
@@ -19,44 +20,31 @@ const actionLabels = {
 }
 
 export function CatalogueVersions() {
-  const [versions, setVersions] = useState<Version[]>([])
-  const [selection, setSelection] = useState<Details>()
+  const [chosen, select] = useState('')
+  const [revision, refresh] = useState(0)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const path = 'catalogue/versions'
-  useEffect(() => {
-    let active = true
-    api<Version[]>(path).then(
-      (values) => {
-        if (active) setVersions(values)
-      },
-      (failure: Error) => {
-        if (active) setError(failure.message)
-      },
-    )
-    return () => {
-      active = false
-    }
-  }, [])
+  const { data: versions = [], status: listStatus } = useRead<Version[]>(
+    path,
+    'catalogue versions',
+    revision,
+  )
+  const { data: selection, status: detailsStatus } = useRead<Details>(
+    chosen ? path + '/' + chosen : '',
+    'catalogue details',
+    revision,
+  )
   async function submit(path: string, payload: unknown) {
     setLoading(true)
     setError('')
     setMessage('')
     try {
-      const result = await apiRaw(path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify(payload),
-      })
-      const saved = (await result.json()) as Version
-      const [versions, current] = await Promise.all([
-        api<Version[]>('catalogue/versions'),
-        api<Details>('catalogue/versions/' + saved.id),
-      ])
-      setVersions(versions)
-      setSelection(current)
-      setMessage('Catalogue version is ' + current.status.replaceAll('_', ' ') + '.')
+      const saved = await api<Version>(path, payload)
+      select(saved.id)
+      refresh((n) => n + 1)
+      setMessage('Catalogue version is ' + saved.status.replaceAll('_', ' ') + '.')
     } catch (failure) {
       setError((failure as Error).message)
     } finally {
@@ -93,17 +81,20 @@ export function CatalogueVersions() {
             Stage for review
           </button>
         </form>
+        {loading && <p role="status">Saving the catalogue version…</p>}
+        {listStatus}
+        {detailsStatus}
+        {!listStatus && !versions.length && <p>No catalogue submissions yet.</p>}
         {versions.length > 0 && (
           <label>
             Review a version
             <select
-              value={selection?.id ?? ''}
+              disabled={loading}
+              value={chosen}
               onChange={(event) => {
-                if (!event.target.value) return setSelection(undefined)
-                void api<Details>(path + '/' + event.target.value).then(
-                  setSelection,
-                  (failure: Error) => setError(failure.message),
-                )
+                select(event.target.value)
+                setMessage('')
+                setError('')
               }}
             >
               <option value="">Choose a version</option>

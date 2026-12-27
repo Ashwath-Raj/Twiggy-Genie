@@ -1,3 +1,4 @@
+import { useRead } from './ReadStatus'
 import React, { useEffect, useState } from 'react'
 import type { dashboard } from '../server/operations.ts'
 import type { Dish } from '../server/schema.ts'
@@ -16,7 +17,6 @@ const blank = {
 }
 export default function Operations({ restaurants }: { restaurants: string[] }) {
   const [rid, setRid] = useState(restaurants[0]),
-    [board, set] = useState<Board>(),
     [key, select] = useState('new'),
     [form, update] = useState(blank),
     [stock, units] = useState(''),
@@ -24,22 +24,11 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
     [err, error] = useState(''),
     [busy, wait] = useState(false)
   const base = 'operations/' + rid
+  const { data: board, status, refresh } = useRead<Board>(rid ? base : '', 'restaurant operations')
   useEffect(() => {
-    let alive = true
-    set(undefined)
     select('new')
     error('')
-    api<Board>(base)
-      .then((b) => {
-        if (alive) set(b)
-      })
-      .catch((e) => {
-        if (alive) error(e.message)
-      })
-    return () => {
-      alive = false
-    }
-  }, [base])
+  }, [rid])
   useEffect(() => {
     const d = board?.menu.find((v) => v.id === key)
     if (!d) {
@@ -58,7 +47,7 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
     error('')
     try {
       const result = await api<{ id?: string }>(base + path, body, method)
-      set(await api<Board>(base))
+      refresh()
       if (result.id) select(result.id)
     } catch (e) {
       error((e as Error).message)
@@ -77,6 +66,7 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
           ))}
         </select>
       </label>
+      {status}
       {err && <p role="alert">{err}</p>}
       {board && (
         <>
@@ -390,13 +380,7 @@ export default function Operations({ restaurants }: { restaurants: string[] }) {
             </small>
           ))}
           <h3>Order queue & history</h3>
-          <button
-            onClick={() =>
-              api<Board>(base)
-                .then(set)
-                .catch((e) => error(e.message))
-            }
-          >
+          <button disabled={busy} onClick={refresh}>
             Refresh queue
           </button>
           {!board.orders.length && <p>No orders for this restaurant yet.</p>}

@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react'
+import { useRead } from './ReadStatus'
+import React, { useState } from 'react'
 import { api } from './api'
 import type { Item } from '../server/catalogue.ts'
 import type { Cart, Order } from '../server/commerce.ts'
@@ -42,26 +43,13 @@ export function OrderTools({
   onCart: (cart: Cart) => void
   notify: (e: unknown) => void
 }) {
-  const [review, setReview] = useState<Review>()
-  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [show, setShow] = useState(false)
-  useEffect(() => {
-    if (!show) return
-    let active = true
-    api<Review>('orders/' + order.order_id + '/events').then(
-      (r) => {
-        if (active) {
-          setReview(r)
-          setError('')
-        }
-      },
-      (e: Error) => active && setError(e.message),
-    )
-    return () => {
-      active = false
-    }
-  }, [show, order.order_id, order.status])
+  const { data: review, status: timeline } = useRead<Review>(
+    show ? 'orders/' + order.order_id + '/events' : '',
+    'order timeline',
+    order.status,
+  )
   async function prepare() {
     setBusy(true)
     try {
@@ -84,7 +72,8 @@ export function OrderTools({
       </div>
       {show && (
         <div className="stack" aria-label="Order timeline">
-          {error && <p role="alert">{error}</p>}
+          {timeline}
+          {review && !review.events.length && <p>No timeline events yet.</p>}
           {review?.events.map((e, i) => (
             <small key={i}>
               {label(e.status)} · {new Date(e.recorded).toLocaleString()}

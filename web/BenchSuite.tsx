@@ -1,3 +1,4 @@
+import { useRead } from './ReadStatus'
 import React, { useEffect, useState } from 'react'
 import type { BenchContext } from '../server/bench-replay.ts'
 import { api } from './api'
@@ -219,54 +220,25 @@ export function BenchSuite({
   active: string
   useRun: (id: string, baseline?: string) => Promise<void>
 }) {
-  const [cases, setCases] = useState<{ id: number; text: string }[]>([])
+  const { data: cases = [], status: fixtureStatus } = useRead<{ id: number; text: string }[]>(
+    'bench/fixtures',
+    'official fixtures',
+  )
   const [selection, setSelection] = useState<number[]>([])
   const [source, setSource] = useState('official')
-  const [context, setContext] = useState<BenchContext | null>()
-  const [evidence, setEvidence] = useState<RunEvidence | null>(null)
+  const { data: context, status: contextStatus } = useRead<BenchContext | null>(
+    active ? 'bench/context/' + active : '',
+    'evaluation context',
+  )
+  const { data: evidence, status: evidenceStatus } = useRead<RunEvidence>(
+    active ? 'bench/runs/' + active + '/evidence' : '',
+    'run evidence',
+  )
   const [selectedCase, setSelectedCase] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    let live = true
-    api<typeof cases>('bench/fixtures').then(
-      (value) => {
-        if (live) setCases(value)
-      },
-      (failure: Error) => {
-        if (live) setError(failure.message)
-      },
-    )
-    return () => {
-      live = false
-    }
-  }, [])
-  useEffect(() => {
-    if (!active) return
-    let live = true
-    setContext(undefined)
-    api<BenchContext | null>('bench/context/' + active).then(
-      (value) => {
-        if (live) setContext(value)
-      },
-      (failure: Error) => {
-        if (live) setError(failure.message)
-      },
-    )
-    api<RunEvidence>('bench/runs/' + active + '/evidence').then(
-      (value) => {
-        if (live) {
-          setEvidence(value)
-          setSelectedCase(value.cases[0]?.id ?? null)
-        }
-      },
-      () => {
-        if (live) setEvidence(null)
-      },
-    )
-    return () => {
-      live = false
-    }
+    setSelectedCase(null)
   }, [active])
   const inspected = evidence?.cases.find((item) => item.id === selectedCase) ?? evidence?.cases[0]
   const moduleIndex = context?.moduleCaseIds?.indexOf(inspected?.id ?? 0) ?? -1
@@ -357,6 +329,8 @@ export function BenchSuite({
           ) : (
             <fieldset>
               <legend>Official fixtures</legend>
+              {fixtureStatus}
+              {!fixtureStatus && !cases.length && <p>No official fixtures available.</p>}
               <div className="row">
                 <button
                   type="button"
@@ -398,6 +372,8 @@ export function BenchSuite({
           </button>
         </form>
       </details>
+      {contextStatus}
+      {evidenceStatus}
       {context && (
         <details>
           <summary>

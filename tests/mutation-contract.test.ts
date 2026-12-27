@@ -155,7 +155,7 @@ test('every live HTTP write-capable route and MCP tool has an explicit retry cla
     }
   }
   assert.deepEqual([...registeredRoutes].sort(), Object.values(routes).flat().sort())
-  assert.ok(browserMutationRoutes.every((route) => routes.keyed.includes(route)))
+  assert.deepEqual([...browserMutationRoutes].sort(), [...routes.keyed].sort())
 
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')

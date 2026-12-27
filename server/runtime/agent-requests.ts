@@ -530,6 +530,19 @@ export function resumePendingMealDraft(uid: number, session: string, id: string,
   })
 }
 
+function selectionCurrent(uid: number, id: string, taskId: number) {
+  const prior = one<{ policy: string; created: number }>(
+    `SELECT p.policy,r.created FROM agent_task_recovery_context p
+    JOIN agent_requests r ON r.uid=p.uid AND r.id=p.request_id
+    WHERE p.uid=? AND p.request_id=? AND p.task=? AND NOT EXISTS
+    (SELECT 1 FROM agent_requests n WHERE n.uid=r.uid AND n.rowid>r.rowid)`,
+    uid,
+    id,
+    taskId,
+  )
+  return !!prior && prior.policy === recoveryPolicy(uid) && Date.now() - prior.created < lifetime
+}
+
 export function agentRequestProgress(uid: number, session: string, id: string) {
   const row = one<RequestRow>(
     'SELECT * FROM agent_requests WHERE uid=? AND session=? AND id=?',
@@ -581,28 +594,31 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
           ? (parent.outcome?.choices?.[ordinal] as
               { id: string; name: string; price: number; restaurant: string } | undefined)
           : undefined
-      const selected = chosen
-        ? {
-            ...chosen,
-            review: hash(
-              JSON.stringify([
-                id,
-                task.id,
-                task.revision,
-                parent!.revision,
-                chosen,
-                one<{ version: number }>('SELECT version FROM users WHERE id=?', uid)?.version,
-                recoveryPolicy(uid),
-              ]),
-            ),
-          }
-        : undefined
+      const staleSelection = pendingSelection && !selectionCurrent(uid, id, task.id)
+      const selected =
+        chosen && !staleSelection
+          ? {
+              ...chosen,
+              review: hash(
+                JSON.stringify([
+                  id,
+                  task.id,
+                  task.revision,
+                  parent!.revision,
+                  chosen,
+                  one<{ version: number }>('SELECT version FROM users WHERE id=?', uid)?.version,
+                  recoveryPolicy(uid),
+                ]),
+              ),
+            }
+          : undefined
       return {
         ...task,
         selected,
+        staleSelection,
         editable:
           row.status === 'interrupted' &&
-          (pendingSelection ||
+          ((pendingSelection && !staleSelection) ||
             (task.specialist === 'planning-write' &&
               task.status === 'pending' &&
               !!planningDraftInput(task.input)) ||
@@ -850,6 +866,8 @@ export function preparePendingSelection(
     if (!task) fail('NOT_FOUND', 'Task unavailable.', 404)
     if (task.status === 'cart' && task.revision === revision && task.outcome?.prepared === review)
       return progress
+    if (task.staleSelection)
+      fail('STALE_POLICY', 'Review your current restrictions and start a fresh request.')
     if (
       !task.editable ||
       !task.selected ||
@@ -857,17 +875,6 @@ export function preparePendingSelection(
       task.selected.review !== review
     )
       fail('STALE_TASK', 'Refresh the request and review your choice before adding it.')
-    const prior = one<{ policy: string; created: number }>(
-      `SELECT p.policy,r.created FROM agent_task_recovery_context p
-    JOIN agent_requests r ON r.uid=p.uid AND r.id=p.request_id
-    WHERE p.uid=? AND p.request_id=? AND p.task=? AND NOT EXISTS
-    (SELECT 1 FROM agent_requests n WHERE n.uid=r.uid AND n.rowid>r.rowid)`,
-      uid,
-      id,
-      taskId,
-    )
-    if (!prior || prior.policy !== recoveryPolicy(uid) || Date.now() - prior.created >= lifetime)
-      fail('STALE_POLICY', 'Review your current restrictions and start a fresh request.')
     const live = item(task.selected.id, effective(uid))
     if (
       live.name !== task.selected.name ||

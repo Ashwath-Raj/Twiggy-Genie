@@ -138,3 +138,24 @@ test('C-01 alternate script discovery, policy drift, menu repricing and uncertai
       assert.equal((await call(2, { revision: 0, text: 'तीसरा वाला जोड़ो' })).status, 409)
   }
 })
+test('C-01 a newer conversation hides the superseded approval even after reload and rejects the old review', async () => {
+  const token = evaluation(profile).token
+  const { call, uid } = interrupted(token)
+  assert.equal((await call(1, { revision: 0, text: 'R001 ka menu dikhao' })).status, 200)
+  const selected = (await call(0, {})).data.tasks[1].selected
+  assert.ok(selected?.review)
+  interrupted(token)
+  const task = (await call(0)).data.tasks[1]
+  assert.equal(task.staleSelection, true)
+  assert.equal(task.editable, false)
+  assert.equal(task.selected, undefined)
+  const rejected = await call(2, {
+    action: 'prepare-selection',
+    confirm: true,
+    revision: 0,
+    review: selected.review,
+  })
+  assert.equal(rejected.status, 409)
+  assert.equal(rejected.data.error.code, 'STALE_POLICY')
+  assert.deepEqual(cart(uid).items, [])
+})

@@ -33,7 +33,16 @@ export function Modal({
     const dialog = ref.current!
     const opener = document.activeElement
     dialog.showModal()
+    // A retry, approval or completed action can remove its own focused button.
+    // Keep the next tab inside the open dialog without resetting the scroll position.
+    const restore = new MutationObserver(() => {
+      if (dialog.open && document.activeElement === document.body) {
+        dialog.querySelector<HTMLButtonElement>('.title button')?.focus({ preventScroll: true })
+      }
+    })
+    restore.observe(dialog, { childList: true, subtree: true })
     return () => {
+      restore.disconnect()
       dialog.close()
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
     }
@@ -44,6 +53,27 @@ export function Modal({
       className={wide ? 'wide' : ''}
       ref={ref}
       onCancel={close}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab' || event.ctrlKey || event.metaKey || event.altKey) return
+        const controls = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>(
+            'a[href], button, input, textarea, select, summary, [tabindex]',
+          ),
+        ).filter(
+          (el) =>
+            el.tabIndex >= 0 &&
+            !el.matches(':disabled') &&
+            el.getClientRects().length &&
+            getComputedStyle(el).visibility !== 'hidden',
+        )
+        const first = controls[0],
+          last = controls.at(-1)
+        if (!first || !last) return
+        if (event.target === (event.shiftKey ? first : last)) {
+          event.preventDefault()
+          ;(event.shiftKey ? last : first).focus()
+        }
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close()
       }}

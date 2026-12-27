@@ -654,7 +654,34 @@ body:has(dialog[open]) {
   overflow: hidden;
 }
 .inside {
-  padding: 0 25px 26px;
+  padding: 0 clamp(14px, 4vw, 25px) 26px;
+  overflow-wrap: anywhere;
+}
+.inside button {
+  max-width: 100%;
+  white-space: normal;
+}
+.inside .row,
+.inside .between {
+  flex-wrap: wrap;
+}
+.inside label,
+.inside .stack,
+.inside .row > * {
+  min-width: 0;
+}
+.inside select,
+.inside input,
+.inside textarea {
+  max-width: 100%;
+  min-width: 0;
+}
+.inside summary {
+  padding-block: 5px;
+  min-height: 32px;
+}
+.inside .title {
+  flex-wrap: nowrap;
 }
 .title {
   padding: 22px 0;
