@@ -10,7 +10,11 @@ import { z } from 'zod'
 import { authoredDataset, type BenchFixture } from '../bench/authored.ts'
 import { moduleDataset, type ModuleCase } from '../bench/modules.ts'
 import { indexReport } from '../bench/evaluate.ts'
-import { safePreferenceText, redactSecretsAndPII } from './security/redaction.ts'
+import {
+  safePreferenceText,
+  redactSecretsAndPII,
+  redactBenchMetadata,
+} from './security/redaction.ts'
 import { datasetVersion, buildVersion, instruments, budgets } from './control-runtime.ts'
 import { samples } from './seed.ts'
 import { all, db, hash, one, run } from './db.ts'
@@ -225,7 +229,7 @@ async function capturedRun(config: Omit<BenchContext, 'passed'>, complete?: (id:
       run('INSERT INTO bench_context VALUES(?,?)', id, JSON.stringify(stored))
       complete?.(id)
     })
-    return { id: report.id, context: stored }
+    return { id: report.id, context: redactBenchMetadata(stored) }
   } finally {
     busy = false
   }
@@ -233,7 +237,7 @@ async function capturedRun(config: Omit<BenchContext, 'passed'>, complete?: (id:
 function capturedResult(id: string) {
   const context = contextFor(id)
   if (!context) fail('NOT_FOUND', 'Captured evaluation unavailable.', 404)
-  return { id, context }
+  return { id, context: redactBenchMetadata(context) }
 }
 
 export function mountBenchReplay(app: Express) {
@@ -243,7 +247,8 @@ export function mountBenchReplay(app: Express) {
   app.get('/api/bench/context/:id', requireOperator, (req, res) => {
     const id = z.uuid().parse(req.params.id)
     if (!one('SELECT 1 FROM runs WHERE id=?', id)) fail('NOT_FOUND', 'Run unavailable.', 404)
-    res.json(redactSecretsAndPII(contextFor(id) ?? null))
+    const context = contextFor(id)
+    res.json(context ? redactBenchMetadata(context) : null)
   })
   app.get('/api/bench/runs/:id/evidence', requireOperator, (req, res) => {
     const id = z.uuid().parse(req.params.id)
@@ -334,7 +339,7 @@ export function mountBenchReplay(app: Express) {
       })
     })
     res.json(
-      redactSecretsAndPII({
+      redactBenchMetadata({
         id: runRow.id,
         started: runRow.started,
         build: runRow.build,

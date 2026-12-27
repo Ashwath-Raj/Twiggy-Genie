@@ -387,6 +387,30 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
     assert.ok(stored)
     assert.equal(stored.id, traceId)
     assert.equal(stored.workflow, 'storefront-review-01')
+    const requests = await Promise.all(
+      ['shop-7660768469', 'shop-7660768469'].map((workflow) =>
+        fetch('http://127.0.0.1:' + port + '/api/restaurants/search', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + token,
+            'X-Request-Id': traceId,
+            'X-Genie-Workflow-Id': workflow,
+          },
+          body: JSON.stringify({ query: 'dosa' }),
+        }),
+      ),
+    )
+    const keys = new Set([traceId])
+    for (const response of requests) {
+      await response.text()
+      assert.equal(response.status, 200)
+      const key = response.headers.get('x-request-id')!
+      keys.add(key)
+      assert.equal(requestTraceById(key)?.workflow, null)
+    }
+    assert.equal(keys.size, 3)
+
     const opRes = await fetch(`http://127.0.0.1:${port}/api/control/traces/${traceId}`, {
       headers: { Authorization: 'Bearer ' + token },
     })

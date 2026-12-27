@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import type { RequestHandler } from 'express'
 import { all, db, one, requestStorage, run } from './db.ts'
-import { redactSecretsAndPII } from './security/redaction.ts'
+import { redactSecretsAndPII, safePreferenceText } from './security/redaction.ts'
 
 export type TraceSpan = {
   spanId: string
@@ -33,11 +33,16 @@ try {
   // Existing installations already contain the spans column.
 }
 
+const pendingIds = new Set<string>()
+const requestUuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
+
 export const captureRequestTrace: RequestHandler = (req, res, next) => {
   const incoming = req.get('X-Request-Id')
   const validIncoming =
     incoming &&
-    /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(incoming)
+    requestUuid.test(incoming) &&
+    !pendingIds.has(incoming) &&
+    !one('SELECT 1 FROM request_traces WHERE id=?', incoming)
       ? incoming
       : undefined
   const incomingWorkflow = req.get('X-Genie-Workflow-Id')
@@ -45,7 +50,8 @@ export const captureRequestTrace: RequestHandler = (req, res, next) => {
   const validWorkflow =
     incomingWorkflow &&
     /^[A-Za-z0-9._-]{8,64}$/.test(incomingWorkflow) &&
-    !/^[A-Za-z0-9_-]{43}$/.test(incomingWorkflow)
+    !/^[A-Za-z0-9_-]{43}$/.test(incomingWorkflow) &&
+    (requestUuid.test(incomingWorkflow) || safePreferenceText(incomingWorkflow))
       ? incomingWorkflow
       : undefined
   const trace = {
@@ -55,6 +61,9 @@ export const captureRequestTrace: RequestHandler = (req, res, next) => {
   }
   const operations = { reads: 0, writes: 0, transactions: 0, rollbacks: 0 }
   const started = Date.now()
+  // One trace per execution even when a client retries with the same ID.
+  pendingIds.add(trace.id)
+  res.once('close', () => pendingIds.delete(trace.id))
   res.set('X-Request-Id', trace.id)
   res.on('finish', () => {
     // A registered route pattern has no query string, credentials, IDs or user content.

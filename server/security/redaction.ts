@@ -69,7 +69,14 @@ const sensitiveKeys = new Set([
 
 // Only generated correlation fields get a UUID exception. Free text, malformed
 // identifiers and credential fields still use the full redaction policy.
-const correlationKeys = new Set(['workflowId', 'workflow_id', 'orderId', 'order_id'])
+const correlationKeys = new Set([
+  'workflowId',
+  'workflow_id',
+  'orderId',
+  'order_id',
+  'spanId',
+  'parentId',
+])
 const generatedId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
 
 const patterns: readonly [RegExp, string][] = [
@@ -161,6 +168,38 @@ export function redactSecretsAndPII<T>(value: T, depth = 0): T {
         : redactSecretsAndPII(entry, depth + 1)
   }
   return out as T
+}
+
+// A valid build, model or dataset digest can end in ten digits. Retain
+// server-generated identities only at their defined Bench metadata paths.
+// Keep applying the normal rules to all user text, including authored cases.
+export function redactBenchMetadata<T extends object>(record: T): T {
+  const sanitized = redactSecretsAndPII(record)
+  const digest = /^[a-f0-9]{64}$/
+  const preserve = (container: string | null, fields: string[], pattern = digest) => {
+    const source = container ? Reflect.get(record, container) : record
+    const target = container ? Reflect.get(sanitized, container) : sanitized
+    if (!source || typeof source !== 'object' || !target || typeof target !== 'object') return
+    for (const field of fields) {
+      const entry: unknown = Reflect.get(source, field)
+      if (typeof entry === 'string' && pattern.test(entry)) Reflect.set(target, field, entry)
+    }
+  }
+  preserve(null, ['dataset', 'authoredDataset'])
+  preserve(null, ['build'], /^(?:[a-f0-9]{40}|source-[a-f0-9]{64})$/)
+  preserve(null, ['id', 'replayOf', 'comparedTo'], generatedId)
+  preserve('catalogue', ['id'])
+  preserve('environment', ['runner'])
+  preserve('components', [
+    'application',
+    'dependencies',
+    'textEncoder',
+    'visionEncoder',
+    'promptConfig',
+    'retrievalConfig',
+    'policyVersion',
+  ])
+  return sanitized
 }
 
 export function findCanaries(payload: unknown, canaries: readonly string[]): string[] {

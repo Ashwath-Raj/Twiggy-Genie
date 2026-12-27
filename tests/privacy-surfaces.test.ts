@@ -265,3 +265,44 @@ test('9-516 private canaries across shopper, group names, transcripts, traces, o
     restored.close()
   }
 })
+
+test('Bench and trace IDs with phone-like suffixes survive round trips only at trusted fields', async () => {
+  const { redactBenchMetadata } = await import('../server/security/redaction.ts')
+  const phone = '7660768469'
+  const digest = '328807d35b0afc9411d3cc710dafd4c3f2ab37fbb425e9453b647a' + phone
+  const spanId = '0abfd8c0-3c30-459a-b283-6a' + phone
+  const metadata = {
+    build: digest.slice(-40),
+    dataset: digest,
+    catalogue: { id: digest },
+    components: { application: digest, dependencies: digest, promptConfig: phone, other: digest },
+    environment: { runner: digest },
+    name: digest,
+    fixtures: [{ components: { application: digest }, password: digest }],
+  }
+  const result = redactBenchMetadata(metadata)
+  for (const item of [
+    result.dataset,
+    result.catalogue.id,
+    result.components.application,
+    result.components.dependencies,
+    result.environment.runner,
+  ])
+    assert.equal(item, digest)
+  assert.equal(result.build, metadata.build)
+  assert.ok(
+    !JSON.stringify([
+      result.components.promptConfig,
+      result.name,
+      result.components.other,
+      result.fixtures,
+    ]).includes(phone),
+  )
+  const spans = redactSecretsAndPII([
+    { spanId, parentId: spanId, note: spanId },
+    { spanId: phone, parentId: phone },
+  ])
+  assert.equal(spans[0].spanId, spanId)
+  assert.equal(spans[0].parentId, spanId)
+  assert.ok(!JSON.stringify([spans[0].note, spans[1]]).includes(phone))
+})

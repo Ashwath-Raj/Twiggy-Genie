@@ -1,4 +1,8 @@
-import { redactSecretsAndPII, safePreferenceText } from './security/redaction.ts'
+import {
+  redactBenchMetadata,
+  redactSecretsAndPII,
+  safePreferenceText,
+} from './security/redaction.ts'
 import { mutate } from './persistence/mutation-receipts.ts'
 import { captureRequestTrace } from './request-traces.ts'
 import { mountCataloguePublication } from './catalogue-publication.ts'
@@ -179,7 +183,7 @@ export function makeApp() {
     res.json({ ok: true })
   })
   app.all('/mcp', serveMcp)
-  app.get('/api/runs', (_, res) => res.json(redactSecretsAndPII(listBenchRuns(res.locals.uid))))
+  app.get('/api/runs', (_, res) => res.json(listBenchRuns(res.locals.uid).map(redactBenchMetadata)))
   app.get('/api/runs/:id', (req, res) => {
     const { baseline, q, category, status } = z
       .strictObject({
