@@ -159,3 +159,68 @@ test('C-01 a newer conversation hides the superseded approval even after reload 
   assert.equal(rejected.data.error.code, 'STALE_POLICY')
   assert.deepEqual(cart(uid).items, [])
 })
+
+test('C-01 edited draft consent is revision-specific across reload, a second login and simultaneous approvals', async () => {
+  const id = crypto.randomUUID()
+  const { uid, session } = authenticate('Bearer ' + owner)
+  const original = 'Create a daily meal plan for dinner starting tomorrow under 850'
+  claimAgentRequest(uid, session, id, original)
+  createRequestTasks(uid, id, [{ id: 1, text: original, specialist: 'planning-write' }])
+  recordAgentRecoveryPolicy(uid, id)
+  interruptAgentRequest(uid, id)
+  const route = api + 'chat/requests/' + id
+  async function request(path: string, method: string, token = owner, body?: unknown) {
+    const response = await fetch(route + path, {
+      method,
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    return { status: response.status, body: await response.json() }
+  }
+  const edit = (revision: number, text: string) =>
+    request('/tasks/1', 'PATCH', owner, { revision, text })
+  const save = (revision?: number, token = owner) =>
+    request('/resume-meal-draft', 'POST', token, { task: 1, confirm: true, revision })
+  const count = () => one<{ n: number }>('SELECT count(*) n FROM meal_plans WHERE uid=?', uid)!.n
+  const start = count()
+  assert.equal((await edit(0, 'कल से दैनिक लंच प्लान ८०० के अंदर बनाओ')).status, 200)
+  const shown = (await request('', 'GET')).body.tasks[0]
+  assert.equal(shown.revision, 1)
+  assert.match(shown.input, /lunch.*800/i)
+  const edits = await Promise.all([
+    edit(1, 'kal se daily dinner plan 700 ke andar banao'),
+    edit(1, 'कल se daily dinner प्लान ७०० ke andar banao'),
+  ])
+  assert.deepEqual(edits.map((x) => x.status).sort(), [200, 409])
+  assert.equal((await save()).status, 409)
+  assert.equal((await save(shown.revision)).status, 409)
+  assert.equal((await save(2, second)).status, 404)
+  assert.equal((await save(2, stranger)).status, 404)
+  assert.equal(count(), start)
+  const updated = (await request('', 'GET')).body.tasks[0]
+  assert.match(updated.input, /dinner.*700/i)
+  assert.equal(updated.revision, 2)
+  for (const result of await Promise.all([save(2), save(2)])) {
+    assert.equal(result.status, 200)
+    assert.equal(result.body.tasks[0].status, 'recovered')
+  }
+  assert.equal(count(), start + 1)
+  assert.equal((await save(1)).status, 409)
+  assert.equal((await edit(2, original)).status, 409)
+  const plan = JSON.parse(
+    one<{ body: string }>(
+      'SELECT body FROM meal_plans WHERE uid=? ORDER BY rowid DESC LIMIT 1',
+      uid,
+    )!.body,
+  )
+  assert.equal(plan.budget, 700)
+  assert.equal(plan.slots.length, 1)
+  assert.equal(plan.slots[0].meal.toLowerCase(), 'dinner')
+  assert.ok(plan.slots[0].plannedCost <= 700)
+  const dish = JSON.parse(
+    one<{ body: string }>('SELECT body FROM dishes WHERE id=?', plan.slots[0].dish_id)!.body,
+  )
+  assert.equal(dish.veg_type, 'veg')
+  assert.ok(!dish.allergens.includes('peanut'))
+  assert.equal(one('SELECT id FROM orders WHERE uid=?', uid), undefined)
+})

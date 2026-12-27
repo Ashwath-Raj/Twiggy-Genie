@@ -219,8 +219,12 @@ export function makeApp() {
     res.json(resumeAgentReads(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)))
   })
   app.post('/api/chat/requests/:id/resume-meal-draft', limiter(30, true), (req, res) => {
-    const { task } = z
-      .strictObject({ task: z.int().min(1).max(4), confirm: z.literal(true) })
+    const { task, revision } = z
+      .strictObject({
+        task: z.int().min(1).max(4),
+        confirm: z.literal(true),
+        revision: z.int().nonnegative().default(0),
+      })
       .parse(req.body)
     res.json(
       resumePendingMealDraft(
@@ -228,6 +232,7 @@ export function makeApp() {
         res.locals.session,
         z.uuid().parse(req.params.id),
         task,
+        revision,
       ),
     )
   })

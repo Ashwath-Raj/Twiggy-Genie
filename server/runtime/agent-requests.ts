@@ -482,12 +482,22 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
     return agentRequestProgress(uid, session, id)
   })
 }
-export function resumePendingMealDraft(uid: number, session: string, id: string, taskId: number) {
+export function resumePendingMealDraft(
+  uid: number,
+  session: string,
+  id: string,
+  taskId: number,
+  revision = 0,
+) {
   return tx(() => {
     const progress = agentRequestProgress(uid, session, id)
     const task = progress.tasks.find(({ id }) => id === taskId)
     if (progress.status !== 'interrupted' || task?.specialist !== 'planning-write')
       fail('STALE_TASK', 'This request has no interrupted meal draft to recover.')
+    // Older clients can only approve an untouched draft. Keep the revision
+    // comparison and the plan receipt inside the same transaction.
+    if (task.revision !== revision)
+      fail('STALE_TASK', 'This meal draft changed. Review it again before saving.')
     if (task.status === 'recovered' || task.status === 'results') return progress
     if (task.status !== 'pending')
       fail('UNCERTAIN_TASK', 'Check for an existing meal plan before starting another draft.')

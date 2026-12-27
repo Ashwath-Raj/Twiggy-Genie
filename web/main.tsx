@@ -1186,6 +1186,7 @@ function App() {
                                   'chat/requests/' + interrupted + '/resume-meal-draft',
                                   {
                                     task: task.id,
+                                    revision: task.revision,
                                     confirm: true,
                                   },
                                 ).then(setRequestProgress, notify)
