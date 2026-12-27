@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="410" viewBox="0 0 1120 410" role="img"><title>One order, three decisions</title>
+<rect x="0" y="0" width="1120" height="410" rx="22" fill="#fff1e7"/>
+<text x="32" y="52" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="700" fill="#321e15">One order, three decisions</text>
+<rect x="30" y="82" width="1060" height="84" rx="15" fill="#ffffff"/>
+<rect x="31" y="82" width="12" height="84" rx="6" fill="#f6501c"/>
+<text x="62" y="131" font-family="DejaVu Sans,Arial,sans-serif" font-size="20" font-weight="600" fill="#ab3109">01    Discover</text>
+<text x="333" y="118" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#321e15">Which dishes meet every restriction?</text>
+<text x="333" y="147" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#634237">Filter the live menu. Ask one question if the request is ambiguous.</text>
+<path d="M163 166v13m-6 -5 6 6 6 -6" fill="none" stroke="#f6501c" stroke-width="3"/>
+<rect x="30" y="184" width="1060" height="84" rx="15" fill="#ffffff"/>
+<rect x="31" y="184" width="12" height="84" rx="6" fill="#f6501c"/>
+<text x="62" y="233" font-family="DejaVu Sans,Arial,sans-serif" font-size="20" font-weight="600" fill="#ab3109">02    Review</text>
+<text x="333" y="220" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#321e15">What will the shopper receive and pay?</text>
+<text x="333" y="249" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#634237">Show quantity, total and ETA. Editing the cart invalidates the preview.</text>
+<path d="M163 268v13m-6 -5 6 6 6 -6" fill="none" stroke="#f6501c" stroke-width="3"/>
+<rect x="30" y="286" width="1060" height="84" rx="15" fill="#ffffff"/>
+<rect x="31" y="286" width="12" height="84" rx="6" fill="#f6501c"/>
+<text x="62" y="335" font-family="DejaVu Sans,Arial,sans-serif" font-size="20" font-weight="600" fill="#ab3109">03    Approve</text>
+<text x="333" y="322" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#321e15">Has the shopper approved this exact cart?</text>
+<text x="333" y="351" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#634237">Verify the confirmation ID. Above ₹2,000 request a second approval.</text></svg>
