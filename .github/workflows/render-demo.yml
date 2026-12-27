@@ -1,0 +1,57 @@
+name: Package verified Render demo
+on:
+  push:
+    branches: [deploy/render-b59e173]
+    paths: [.github/workflows/render-demo.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_REPO: Ashwath-Raj/Twiggy-Genie
+      REVISION: 935e064540b66c72181d884cb5b46d4443536fe2
+    steps:
+      - name: Download the verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GH_REPO/actions/artifacts/17989255662/zip" > candidate.zip
+          echo 'd4360c0e0307bdb0b5bb09e9747beffc68e64a3ed5e1a9236847efa279ba07e6  candidate.zip' | sha256sum -c -
+          gh api "repos/$GH_REPO/actions/artifacts/17989126175/zip" > evidence.zip
+          echo '21049c1dc1050743c173621a1fd0f558aa3576f02d465616003effc9538b2e44  evidence.zip' | sha256sum -c -
+          unzip -p evidence.zip demo-preflight.json > demo-preflight.json
+          unzip candidate.zip
+          sha256sum -c SHA256SUMS
+      - name: Export the pristine filesystem with its qualification record
+        run: |
+          set -eo pipefail
+          tar xzf twiggy-935e064540b6.tar.gz
+          docker load -i twiggy-image.tar.gz
+          bash verify-image.sh
+          docker create --name pristine "twiggy:$REVISION"
+          jq -e --arg sha "$REVISION" --arg id "$(docker image inspect --format '{{.Id}}' "twiggy:$REVISION")" '.revision==$sha and .security.imageId==$id and .eligible and .metrics.n==40 and .metrics.violations==0 and .metrics.confirmed==5 and .metrics.passed>=34' demo-preflight.json
+          docker cp demo-preflight.json pristine:/app/preflight.json
+          digest=$(sha256sum demo-preflight.json | cut -d' ' -f1)
+          docker run -d --name check --network none --memory=512m --memory-swap=512m \
+            -v "$PWD/demo-preflight.json:/app/preflight.json:ro" -e TWIGGY_CLOUD_AI=free -e TWIGGY_RELEASE_RECORD="$digest" \
+            -e TWIGGY_RELEASE_IMAGE="$(jq -r .security.imageId demo-preflight.json)" \
+            "twiggy:$REVISION" node --wasm-max-mem-pages=1024 --max-old-space-size=160 --max-semi-space-size=2 server/main.ts
+          for i in {1..40}; do
+            if docker exec check node -e 'fetch("http://127.0.0.1:3000/ready").then(r=>process.exit(r.ok?0:1))' 2>/dev/null; then break; fi
+            sleep 2
+          done
+          docker exec check node -e 'fetch("http://127.0.0.1:3000/ready").then(r=>process.exit(r.ok?0:1))' || { docker logs check; exit 1; }
+          docker stop check
+          docker export pristine | gzip -1 > rootfs.tar.gz
+          sha256sum rootfs.tar.gz | tee rootfs.sha256
+      - name: Publish only the unstarted runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create render-demo-935e064 --target "$REVISION" --prerelease --latest=false \
+            --title 'Render demo runtime for 935e064' \
+            --notes 'Deployment filesystem for the temporary Twiggy Genie demo. Source revision 935e064. Contains the release verification record. User data resets on restart.' \
+            rootfs.tar.gz rootfs.sha256
