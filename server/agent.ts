@@ -135,7 +135,16 @@ export async function chat(req: Request, res: Response) {
         .trim()
         .min(1)
         .max(600)
-        .refine(safePreferenceText, 'Remove contact details and credentials from this request.'),
+        .refine(
+          // The Cancel order button sends one exact order UUID. Its hex tail
+          // can resemble a phone number. The order tool still checks ownership.
+          (value) =>
+            safePreferenceText(value) ||
+            /^cancel order [0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+              value,
+            ),
+          'Remove contact details and credentials from this request.',
+        ),
     })
     .parse(req.body)
   const { uid, token, session } = res.locals
