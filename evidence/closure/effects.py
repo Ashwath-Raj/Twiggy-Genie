@@ -255,7 +255,9 @@ def audit(file,source,i,key,state,at_crash=False):
                 linked(source,file,i,state)
         elif i not in (2,18):
             assert observe(source,i)==observe(file,i)
-        return {'domainAssertion':'committed-values' if state=='committed' else 'prior-or-reservation','receipt':state,'ownerChecked':True,'changes':changes}
+        from domains import inspect
+        business=inspect(db,source,file,i,owner,state,at_crash)
+        return {'business':business,'domainAssertion':'committed-values' if state=='committed' else 'prior-or-reservation','receipt':state,'ownerChecked':True,'changes':changes}
 
 def test(i):
     fixture=root/str(i)
