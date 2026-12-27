@@ -220,7 +220,7 @@ jobs:
           echo "::add-mask::$identity"
           export AXE="$RUNNER_TEMP/qa/node_modules/axe-core/axe.min.js"
           OPERATOR_TOKEN="$identity" "$RUNNER_TEMP/browser/bin/python" -u tests/screen_states.py | tee verification/screen-states.jsonl
-          jq -es 'last | .status=="PASS" and .screens>=38 and .axeViolations==0 and .pageErrors==0' verification/screen-states.jsonl
+          python3 evidence/targeted/screens.py verification/screen-states.jsonl "$BUILD_SHA" verification/SCREEN_STATES.md
       - name: Exercise the authenticated MCP registry with Inspector
         run: |
           MCP_INSPECTOR="$RUNNER_TEMP/qa/node_modules/.bin/mcp-inspector" python3 tests/inspector_contract.py | tee verification/inspector.log

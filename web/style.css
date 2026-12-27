@@ -888,7 +888,8 @@ aside h2 {
 summary {
   cursor: pointer;
 }
-.bench pre {
+.bench pre,
+dialog pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: 13px;
@@ -1303,6 +1304,9 @@ summary {
   }
   .brand {
     font-size: 18px;
+  }
+  .brand span {
+    color: var(--dark);
   }
   .brand img {
     width: 30px;

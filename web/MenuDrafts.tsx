@@ -175,7 +175,7 @@ export default function MenuDrafts({ latest }: { latest?: string }) {
               const source =
                 row.sourceIndex === undefined ? undefined : draft.original.entries[row.sourceIndex]
               return (
-                <fieldset key={i}>
+                <fieldset key={i} disabled={busy}>
                   <legend>{'Menu row ' + (i + 1)}</legend>
                   {source?.regions?.map((region, index) => (
                     <small key={index}>
@@ -252,7 +252,7 @@ export default function MenuDrafts({ latest }: { latest?: string }) {
                   </label>
                   <button
                     type="button"
-                    className="link"
+                    className="outline"
                     onClick={() => setRows((current) => current.filter((_, k) => k !== i))}
                   >
                     Remove row

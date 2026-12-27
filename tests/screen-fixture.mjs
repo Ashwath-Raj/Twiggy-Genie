@@ -1,7 +1,8 @@
 // Feed through node --input-type=module on an isolated, already seeded test server.
 // The caller masks stdout. No real accounts or application credentials are used.
 import { evaluation, authenticate } from './server/auth.ts'
-import { run } from './server/db.ts'
+import { hash, run } from './server/db.ts'
+import { parseMenu, saveMenuDraft } from './server/discovery/menu-drafts.ts'
 import {
   claimAgentRequest,
   createRequestTasks,
@@ -13,6 +14,9 @@ const { token } = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: ['pean
 const { uid, session } = authenticate('Bearer ' + token)
 run('INSERT INTO platform_operators VALUES(?)', uid)
 run("INSERT INTO restaurant_operators VALUES(?,'R001')", uid)
+// Saved transcription for review. No OCR accuracy or supplier claim is made.
+const textRow = 'Mysore Masala Dosa INR 130'
+saveMenuDraft(uid, parseMenu(textRow, { checksum: hash(textRow), language: 'eng', confidence: 85 }))
 const text = 'Find dosa phir pehla wala add karo'
 const id = '1ba1d1e4-5416-4093-93fc-d545ab14c6c6'
 claimAgentRequest(uid, session, id, text)

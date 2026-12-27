@@ -143,7 +143,7 @@ export function TimelineEditor({
               className="outline"
               disabled={!index}
               onClick={() => move(index, -1)}
-              aria-label={'Move ' + event.id + ' up'}
+              aria-label={'Move up ' + event.id}
             >
               Move up
             </button>
@@ -152,7 +152,7 @@ export function TimelineEditor({
               className="outline"
               disabled={index === events.length - 1}
               onClick={() => move(index, 1)}
-              aria-label={'Move ' + event.id + ' down'}
+              aria-label={'Move down ' + event.id}
             >
               Move down
             </button>

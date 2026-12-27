@@ -1050,7 +1050,7 @@ function App() {
         <div className="wrap nav">
           <button className="brand" aria-label="Twiggy Genie" onClick={home}>
             <img src="/mark.svg" alt="" />
-            Twiggy<span>Genie</span>
+            Twiggy <span>Genie</span>
           </button>
           <button className="city" onClick={() => show('profile')}>
             <MapPin size={19} />
