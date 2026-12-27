@@ -1,3 +1,4 @@
+import { recordMcpSpan } from './request-traces.ts'
 import { meals, occasions } from './preferences/recommendation-context.ts'
 import { weatherSelection } from './providers/recommendation-weather.ts'
 import { dietDefinitions } from './diet-definitions.ts'
@@ -88,8 +89,10 @@ export function registerCommerceMcp(
       name,
       { description, inputSchema: input as z.ZodObject, outputSchema: structuredOutput(output) },
       async (args: unknown): Promise<CallToolResult> => {
+        const start = performance.now()
         try {
           const data = await execute(input.parse(args))
+          recordMcpSpan(name, start)
           recordToolPolicy(name, true, data)
           return {
             structuredContent: data,
@@ -97,6 +100,7 @@ export function registerCommerceMcp(
           }
         } catch (e) {
           const error = errorResult(e)
+          recordMcpSpan(name, start, error.code)
           recordToolPolicy(name, false, error)
           return {
             isError: true,

@@ -1,3 +1,4 @@
+import { recordMcpSpan } from './request-traces.ts'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { did, errorResult } from './schema.ts'
@@ -77,8 +78,10 @@ export function registerPlanningTools(server: McpServer, uid: number, requestKey
       name,
       { description, inputSchema: schema as z.ZodObject, outputSchema: structuredOutput(output) },
       async (args: unknown) => {
+        const start = performance.now()
         try {
           const value = execute(schema.parse(args))
+          recordMcpSpan(name, start)
           recordToolPolicy(name, true, value)
           return {
             structuredContent: value,
@@ -86,6 +89,7 @@ export function registerPlanningTools(server: McpServer, uid: number, requestKey
           }
         } catch (e) {
           const error = errorResult(e)
+          recordMcpSpan(name, start, error.code)
           recordToolPolicy(name, false, error)
           return {
             isError: true,

@@ -120,6 +120,20 @@ export function recordTraceSpan(
   })
 }
 
+// All exposed MCP tool families share the same transport observation. Only the
+// server-registered name and normalized error code enter this span.
+export function recordMcpSpan(operation: string, start: number, errorCode?: string) {
+  const duration = performance.now() - start
+  recordTraceSpan({
+    component: 'mcp',
+    operation,
+    started: Date.now() - Math.round(duration),
+    duration,
+    outcome: errorCode ? 'error' : 'ok',
+    errorCode,
+  })
+}
+
 type Summary = {
   id: string
   created: number

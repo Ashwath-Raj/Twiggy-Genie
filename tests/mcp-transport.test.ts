@@ -130,6 +130,27 @@ test('18-806 stdio and authenticated HTTP share schemas, diet, budget, ownership
     await call(direct, 'get_order_history'),
   )
   await denied(other, 'get_order_receipt', { order_id: placed.order_id }, 'NOT_FOUND')
+  const observations = db
+    .prepare(
+      "SELECT json_extract(s.value,'$.operation') operation,json_extract(s.value,'$.outcome') outcome,json_extract(s.value,'$.errorCode') code FROM request_traces r,json_each(r.spans) s WHERE r.route='/mcp' AND json_extract(s.value,'$.component')='mcp'",
+    )
+    .all()
+  assert.ok(observations.some((o) => o.operation === 'get_recommendations' && o.outcome === 'ok'))
+  assert.equal(
+    observations.filter((o) => o.operation === 'get_order_history' && o.outcome === 'ok').length,
+    2,
+  )
+  assert.equal(
+    observations.filter(
+      (o) => o.operation === 'get_order_receipt' && o.outcome === 'error' && o.code === 'NOT_FOUND',
+    ).length,
+    1,
+  )
+  assert.equal(
+    observations.filter((o) => o.operation === 'place_order' && o.outcome === 'ok').length,
+    2,
+  )
+  assert.ok(!JSON.stringify(observations).includes(token))
   db.prepare('DELETE FROM sessions WHERE hash=?').run(hash(token))
   await assert.rejects(replacement.listTools(), /Session unavailable/)
   await assert.rejects(create('stdio'), /Session unavailable/)
