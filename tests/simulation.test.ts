@@ -347,12 +347,38 @@ for (const scenario of ['duplicate', 'composed']) {
       import { seed } from './server/seed.ts'
       import { recoverUnfinishedSimulation } from './server/simulation.ts'
       import { evaluation, authenticate } from './server/auth.ts'
-      import { run } from './server/db.ts'
+      import { db, run } from './server/db.ts'
       seed()
       let token
       if (process.env.TEST_INIT === '1') {
         token = evaluation(${JSON.stringify(shopper)}).token
         run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + token).uid)
+        // Terminate this disposable server at the durable boundary. A parent
+        // polling every 25ms can miss a checkpoint overwritten by a later tick.
+        // The restart processes never install these observers.
+        if (process.env.TEST_SCENARIO === 'composed') {
+          const prepare = db.prepare.bind(db)
+          db.prepare = sql => {
+            const statement = prepare(sql)
+            if (sql.trim().startsWith('INSERT INTO simulation_event_journal')) {
+              const save = statement.run.bind(statement)
+              statement.run = (...args) => {
+                const result = save(...args)
+                if (args[1] === 1 && args[2] === 1 && result.changes === 1 && !db.isTransaction)
+                  process.kill(process.pid, 'SIGKILL')
+                return result
+              }
+            }
+            return statement
+          }
+        } else {
+          const exec = db.exec.bind(db)
+          const second = db.prepare('SELECT 1 FROM simulation_arm_journal WHERE position=1 AND attempts=1 AND result IS NULL')
+          db.exec = sql => {
+            exec(sql)
+            if (sql === 'COMMIT' && second.get()) process.kill(process.pid, 'SIGKILL')
+          }
+        }
       }
       const server = makeApp().listen(0, '127.0.0.1')
       await once(server, 'listening')
@@ -361,7 +387,12 @@ for (const scenario of ['duplicate', 'composed']) {
     `,
           ],
           {
-            env: { ...process.env, DB_PATH: dbPath, TEST_INIT: initialize ? '1' : '0' },
+            env: {
+              ...process.env,
+              DB_PATH: dbPath,
+              TEST_INIT: initialize ? '1' : '0',
+              TEST_SCENARIO: scenario,
+            },
             stdio: ['ignore', 'pipe', 'pipe'],
           },
         )
@@ -408,7 +439,23 @@ for (const scenario of ['duplicate', 'composed']) {
           restaurants,
         }
         const key = 'restart-twin-request'
+        const stopped = once(first.child, 'exit', { signal: AbortSignal.timeout(50_000) })
         const pending = http(first.base, 'simulation/runs', payload, key).catch(() => null)
+        const interruption = await Promise.race([
+          stopped,
+          pending.then(async (response) => {
+            if (!response) return stopped
+            const reason = (await response.json()).error?.code
+            throw Error(
+              'Simulation returned before interruption: ' +
+                response.status +
+                ' ' +
+                (reason ?? 'unexpected completion'),
+            )
+          }),
+        ])
+        assert.equal(interruption[1], 'SIGKILL')
+        assert.equal(await pending, null)
         probe = new DatabaseSync(dbPath, { readOnly: true })
         const check = probe.prepare(
           'SELECT job,position,attempts,result FROM simulation_arm_journal ORDER BY position',
@@ -416,18 +463,7 @@ for (const scenario of ['duplicate', 'composed']) {
         const eventCheck = probe.prepare(
           'SELECT tick,checkpoint FROM simulation_event_journal WHERE job=? AND position=1',
         )
-        let interruptedEvent
-        let rows = check.all()
-        // Allow the worker its own 45 s deadline even on a cold CPU-bound runner.
-        for (let attempt = 0; attempt < 1800; attempt++) {
-          rows = check.all()
-          if (rows.length === 2 && rows[0].result && !rows[1].result) {
-            if (scenario === 'duplicate') break
-            interruptedEvent = eventCheck.get(rows[0].job)
-            if (interruptedEvent?.tick === 1) break
-          }
-          await delay(25)
-        }
+        const rows = check.all()
         assert.ok(
           rows.length === 2 && rows[0].result && !rows[1].result,
           JSON.stringify(
@@ -438,13 +474,16 @@ for (const scenario of ['duplicate', 'composed']) {
             })),
           ),
         )
+        assert.deepEqual(
+          rows.map((row) => row.attempts),
+          [1, 1],
+        )
+        assert.equal(rows[0].job, rows[1].job)
+        const interruptedEvent = eventCheck.get(rows[0].job)
         if (scenario === 'composed') assert.equal(interruptedEvent?.tick, 1)
+        else assert.equal(interruptedEvent, undefined)
         const id = String(rows[0].job)
         const committed = rows[0].result
-        const stopped = once(first.child, 'exit')
-        first.child.kill('SIGKILL')
-        assert.equal((await stopped)[1], 'SIGKILL')
-        assert.equal(await pending, null)
         const [restarted, observer] = await Promise.all([start(false), start(false)])
         const parallel = http(observer.base, 'simulation/runs', payload, key)
         const retry = http(restarted.base, 'simulation/runs', payload, key)
