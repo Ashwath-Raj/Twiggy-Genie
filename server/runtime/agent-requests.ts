@@ -1,3 +1,4 @@
+import type { Tool } from '../mcp.ts'
 import { orderedTasks } from './limits.ts'
 import { cart, readOrder, changeInTx } from '../commerce.ts'
 import { translate } from '../retrieval-ontology.ts'
@@ -156,6 +157,25 @@ export function agentTaskWriteKey(uid: number, id: string, task: number) {
     id,
     task,
   )?.key
+}
+
+export function retryableRead(tool: Tool) {
+  return ['search_restaurants', 'get_menu', 'view_cart', 'track_order'].includes(tool)
+}
+
+// Record the dispatched operation before a transport failure can obscure it.
+// Once a write starts, a later lookup must never reclassify the task as a read.
+// Successful tasks replace this in-flight marker with their normal result.
+export function recordRequestTool(uid: number, request: string, task: number, tool: Tool) {
+  run(
+    `UPDATE agent_request_tasks SET outcome=?
+     WHERE uid=? AND request_id=? AND id=? AND status='running'
+       AND (outcome IS NULL OR json_extract(outcome,'$.readOnly')=1)`,
+    JSON.stringify({ tool, readOnly: retryableRead(tool) }),
+    uid,
+    request,
+    task,
+  )
 }
 
 export function recordRequestTask(
@@ -591,6 +611,15 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
             correctedDiscoveryRead(task.input) ||
             correctedMenuRead(task.input)
           ))
+      const inFlightRead =
+        read &&
+        task.status === 'running' &&
+        task.outcome?.readOnly === true &&
+        retryableRead(task.outcome.tool) &&
+        (task.dependency === null ||
+          tasks.some(
+            (t) => t.id === task.dependency && ['results', 'recovered'].includes(t.status),
+          ))
       const ordinal = cartOrdinal(task.input)
       const pendingSelection =
         row.status === 'interrupted' &&
@@ -638,7 +667,7 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
                 (task.specialist === 'conversation' &&
                   (task.status === 'clarify' ||
                     (task.status === 'running' &&
-                      task.dependency === null &&
+                      (inFlightRead || (task.dependency === null && task.outcome === null)) &&
                       !one(
                         'SELECT 1 FROM agent_checkout_attempts WHERE uid=? AND request_id=?',
                         uid,
@@ -647,6 +676,7 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
         recoveryState: ['results', 'recovered', 'order', 'cart', 'cancel'].includes(task.status)
           ? 'Committed'
           : task.specialist !== 'planning-read' &&
+              !inFlightRead &&
               ['running', 'preview', 'error'].includes(task.status)
             ? 'Uncertain'
             : ['pending', 'skipped', 'running', 'clarify'].includes(task.status)

@@ -11,6 +11,8 @@ import {
   interruptAgentRequest,
   recordRequestTask,
   recordAgentRecoveryPolicy,
+  recordRequestTool,
+  retryableRead,
 } from './runtime/agent-requests.ts'
 import {
   createTaskGraph,
@@ -193,6 +195,7 @@ export async function chat(req: Request, res: Response) {
       action_id?: string,
       mixed = false,
       writeKey?: string,
+      taskId = 1,
     ) => {
       const policyStart = performance.now()
       const planningOnly =
@@ -263,11 +266,11 @@ export async function chat(req: Request, res: Response) {
         args: Record<string, unknown> = {},
       ): Promise<Output<K>> {
         const start = performance.now()
-        const invoke = () =>
-          client.callTool({ name: tool, arguments: args }, undefined, {
-            timeout: workflow.before(tool, args),
-            signal,
-          })
+        const invoke = () => {
+          const timeout = workflow.before(tool, args)
+          if (request_id) recordRequestTool(uid, request_id, taskId, tool)
+          return client.callTool({ name: tool, arguments: args }, undefined, { timeout, signal })
+        }
         let r
         try {
           r = await invoke()
@@ -276,8 +279,7 @@ export async function chat(req: Request, res: Response) {
           if (error instanceof Fault) throw error
           workflow.step('transport', tool, performance.now() - start, { outcome: 'unavailable' })
           // Read operations can be retried once. An uncertain write must never be repeated.
-          if (!['search_restaurants', 'get_menu', 'view_cart', 'track_order'].includes(tool))
-            throw error
+          if (!retryableRead(tool)) throw error
           await new Promise((resolve) => setTimeout(resolve, Math.min(100, workflow.remaining())))
           workflow.remaining()
           r = await invoke()
@@ -1044,7 +1046,7 @@ export async function chat(req: Request, res: Response) {
                 value = {
                   reply: { ...result, trace: [], model: 'local', tokens: null, intent: 'planning' },
                 }
-              } else value = await makeReply(task.text, undefined, true)
+              } else value = await makeReply(task.text, undefined, true, undefined, task.id)
             } catch (error) {
               value = {
                 reply: {

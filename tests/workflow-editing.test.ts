@@ -15,6 +15,8 @@ const {
   recordAgentRecoveryPolicy,
   interruptAgentRequest,
   recordRequestTask,
+  recordRequestTool,
+  agentRequestProgress,
 } = await import('../server/runtime/agent-requests.ts')
 const { cart, updateProfile } = await import('../server/commerce.ts')
 const { createTaskGraph } = await import('../server/runtime/agent-supervisor.ts')
@@ -223,4 +225,37 @@ test('C-01 edited draft consent is revision-specific across reload, a second log
   assert.equal(dish.veg_type, 'veg')
   assert.ok(!dish.allergens.includes('peanut'))
   assert.equal(one('SELECT id FROM orders WHERE uid=?', uid), undefined)
+})
+
+test('C-01 interrupted dependent reads require proof, cannot change an uncertain write into a read, and never replay a completed parent', () => {
+  const { uid, session } = authenticate('Bearer ' + owner)
+  const id = crypto.randomUUID()
+  const input = 'Find masala dosa then Show menu for R001'
+  const graph = createTaskGraph(input)
+  assert.ok(graph?.tasks)
+  claimAgentRequest(uid, session, id, input)
+  createRequestTasks(uid, id, graph.tasks)
+  recordAgentRecoveryPolicy(uid, id)
+  recordRequestTask(uid, id, 1, 'results', {
+    kind: 'results',
+    trace: [],
+    model: 'local',
+    tokens: null,
+    intent: 'search',
+    text: 'Dosa',
+  })
+  recordRequestTask(uid, id, 2, 'running')
+  interruptAgentRequest(uid, id)
+  const progress = () => agentRequestProgress(uid, session, id).tasks
+  const completed = progress()[0]
+  assert.equal(progress()[1].editable, false)
+  recordRequestTool(uid, id, 2, 'get_menu')
+  assert.equal(progress()[1].editable, true)
+  assert.equal(progress()[1].recoveryState, 'Pending')
+  recordRequestTool(uid, id, 2, 'add_to_cart')
+  recordRequestTool(uid, id, 2, 'view_cart')
+  assert.equal(progress()[1].editable, false)
+  assert.equal(progress()[1].recoveryState, 'Uncertain')
+  assert.deepEqual(progress()[1].outcome, { tool: 'add_to_cart', readOnly: false })
+  assert.deepEqual(progress()[0], completed)
 })

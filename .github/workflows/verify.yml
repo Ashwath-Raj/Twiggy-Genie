@@ -84,6 +84,8 @@ jobs:
           npm run models
           node tests/interruptions.mjs | tee interruptions.log
           node tests/model-restart.mjs | tee -a interruptions.log
+          node tests/workflow-restart.mjs | tee workflow-restart.jsonl
+          jq -se --arg build "$BUILD_REVISION" 'length == 5 and (map(.example) | unique | length == 5) and all(.[]; .passed and .build == $build and .restarts == 3 and .orders == 0)' workflow-restart.jsonl
           node tests/substitution.mjs | tee substitution.jsonl
           jq -se --arg build "$BUILD_REVISION" 'length == 7 and all(.[]; .passed and .build == $build) and (map(.contract) | unique | length == 1) and (.[1:] | map(.receipt) | unique | length == 1)' substitution.jsonl
           node tests/specialist-restart.mjs | tee specialist-restart.jsonl
@@ -101,6 +103,7 @@ jobs:
             approval-crash.jsonl
             specialist-restart.jsonl
             substitution.jsonl
+            workflow-restart.jsonl
             interruptions.log
           if-no-files-found: error
   qualification:
