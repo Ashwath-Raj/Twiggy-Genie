@@ -1,6 +1,6 @@
 # Reuse the evaluated runtime, including its exact preflight record and assets.
 FROM node:24.21.0-trixie-slim@sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66 AS unpack
-ADD --checksum=sha256:8306e9e17f3123818f27d3f2d1e8a8e943d0397501d7c9ba11b2a864c1a08899 https://github.com/Ashwath-Raj/Twiggy-Genie/releases/download/render-demo-935e064/rootfs.tar.gz /rootfs.tar.gz
+ADD --checksum=sha256:be27e3a9a7e8e59e45d0114cec0d3c16e764bceb163204c4edd0e930b5b4d778 https://github.com/Ashwath-Raj/Twiggy-Genie/releases/download/render-demo-937dd03/rootfs.tar.gz /rootfs.tar.gz
 RUN mkdir /runtime && tar --exclude=dev --exclude=proc --exclude=sys -xzf /rootfs.tar.gz -C /runtime \
     && mkdir -p /runtime/data && chown 1000:1000 /runtime/data \
     && test -s /runtime/app/preflight.json
@@ -10,10 +10,10 @@ COPY --from=unpack /runtime/ /
 WORKDIR /app
 USER 1000:1000
 ENV PATH=/usr/local/bin:/usr/bin:/bin SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
-    BUILD_REVISION=935e064540b66c72181d884cb5b46d4443536fe2 TWIGGY_CLOUD_AI=free MALLOC_ARENA_MAX=2 \
+    BUILD_REVISION=937dd03e340172411ee47a17b30b5cb362c01fea TWIGGY_CLOUD_AI=free MALLOC_ARENA_MAX=2 \
     NODE_ENV=production PORT=10000 DB_PATH=/data/twiggy.sqlite HOME=/data TRUST_PROXY=1 \
-    TWIGGY_RELEASE_RECORD=fea53501d0e27964716202d827716355238152db05daf36c6ecb25039d7d636b \
-    TWIGGY_RELEASE_IMAGE=sha256:bfe834259ea67a52ca978e562f7d49cfba310741335196826b347cdbda9a1dc5
+    TWIGGY_RELEASE_RECORD=7d232034adac8e84ffb7bb654989b77f29d388adfb24ab0062a9231a91ebc2df \
+    TWIGGY_RELEASE_IMAGE=sha256:7b8d2b0163e1b426f76445e09e28a69cb71a9b60040b3ff247863a5036e6fe90
 EXPOSE 10000
 # Bound the heap and WASM. Hosted mode keeps the local inference and PostgreSQL
 # runtimes unloaded. The SQLite journal remains ephemeral on this free service.
