@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="716" viewBox="0 0 1120 716" role="img"><title>From browser to receipt</title>
+<rect x="0" y="0" width="1120" height="716" rx="22" fill="#fff1e7"/>
+<text x="32" y="52" font-family="DejaVu Sans,Arial,sans-serif" font-size="30" font-weight="700" fill="#321e15">From browser to receipt</text>
+<rect x="30" y="82" width="1060" height="84" rx="15" fill="#ffffff"/>
+<rect x="31" y="82" width="12" height="84" rx="6" fill="#f6501c"/>
+<text x="62" y="131" font-family="DejaVu Sans,Arial,sans-serif" font-size="20" font-weight="600" fill="#ab3109">01    Vercel</text>
+<text x="333" y="118" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#321e15">React storefront and same-origin proxy</text>
+<text x="333" y="147" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#634237">Static assets from Vercel. API and MCP requests go to Render.</text>
+<path d="M163 166v13m-6 -5 6 6 6 -6" fill="none" stroke="#f6501c" stroke-width="3"/>
+<rect x="30" y="184" width="1060" height="84" rx="15" fill="#ffffff"/>
+<rect x="31" y="184" width="12" height="84" rx="6" fill="#f6501c"/>
+<text x="62" y="233" font-family="DejaVu Sans,Arial,sans-serif" font-size="20" font-weight="600" fill="#ab3109">02    Render edge</text>
+<text x="333" y="220" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#321e15">Managed HTTPS routing</text>
+<text x="333" y="249" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#634237">One free web service. External MCP clients may enter here directly.</text>
+<path d="M163 268v13m-6 -5 6 6 6 -6" fill="none" stroke="#f6501c" stroke-width="3"/>
+<rect x="30" y="286" width="1060" height="84" rx="15" fill="#ffffff"/>
+<rect x="31" y="286" width="12" height="84" rx="6" fill="#f6501c"/>
+<text x="62" y="335" font-family="DejaVu Sans,Arial,sans-serif" font-size="20" font-weight="600" fill="#ab3109">03    Express</text>
+<text x="333" y="322" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#321e15">Authenticate the shopper and validate input</text>
+<text x="333" y="351" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#634237">Chat streams progress. REST and MCP share commerce operations.</text>
+<path d="M163 370v13m-6 -5 6 6 6 -6" fill="none" stroke="#f6501c" stroke-width="3"/>
+<rect x="30" y="388" width="1060" height="84" rx="15" fill="#ffffff"/>
+<rect x="31" y="388" width="12" height="84" rx="6" fill="#f6501c"/>
+<text x="62" y="437" font-family="DejaVu Sans,Arial,sans-serif" font-size="20" font-weight="600" fill="#ab3109">04    Genie + MCP</text>
+<text x="333" y="424" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#321e15">Interpret, call tools and show a preview</text>
+<text x="333" y="453" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#634237">Cloud AI can suggest search terms. Only the shopper can approve.</text>
+<path d="M163 472v13m-6 -5 6 6 6 -6" fill="none" stroke="#f6501c" stroke-width="3"/>
+<rect x="30" y="490" width="1060" height="84" rx="15" fill="#ffffff"/>
+<rect x="31" y="490" width="12" height="84" rx="6" fill="#f6501c"/>
+<text x="62" y="539" font-family="DejaVu Sans,Arial,sans-serif" font-size="20" font-weight="600" fill="#ab3109">05    Commerce</text>
+<text x="333" y="526" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#321e15">Recheck restrictions, inventory, price and consent</text>
+<text x="333" y="555" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#634237">A single SQLite transaction records the order and consumes approval.</text>
+<path d="M163 574v13m-6 -5 6 6 6 -6" fill="none" stroke="#f6501c" stroke-width="3"/>
+<rect x="30" y="592" width="1060" height="84" rx="15" fill="#ffffff"/>
+<rect x="31" y="592" width="12" height="84" rx="6" fill="#f6501c"/>
+<text x="62" y="641" font-family="DejaVu Sans,Arial,sans-serif" font-size="20" font-weight="600" fill="#ab3109">06    Simulator</text>
+<text x="333" y="628" font-family="DejaVu Sans,Arial,sans-serif" font-size="22" font-weight="700" fill="#321e15">Advance the order and stream status updates</text>
+<text x="333" y="657" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="400" fill="#634237">The receipt belongs to the shopper. Delivery and payment are simulated.</text></svg>

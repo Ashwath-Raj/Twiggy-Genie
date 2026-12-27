@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="224" viewBox="0 0 1120 224" role="img"><title>Architecture</title>
+<rect x="0" y="0" width="1120" height="224" rx="24" fill="#ffffff"/>
+<rect x="0" y="0" width="13" height="224" rx="6" fill="#f6501c"/>
+<text x="45" y="46" font-family="DejaVu Sans,Arial,sans-serif" font-size="18" font-weight="700" fill="#ab3109">TWIGGY   /   SYSTEM GUIDE</text>
+<text x="41" y="121" font-family="DejaVu Sans,Arial,sans-serif" font-size="64" font-weight="700" fill="#321e15">Architecture</text>
+<text x="45" y="176" font-family="DejaVu Sans,Arial,sans-serif" font-size="25" font-weight="400" fill="#321e15">How a request becomes a verified receipt</text>
+<rect x="822" y="0" width="298" height="224" rx="24" fill="#ffebde"/>
+<circle cx="971" cy="112" r="94" fill="white"/>
+<g fill="none" transform="translate(894 36) scale(3)">
+<path fill="#f6501c" d="M3 24C3 12 12 5 24 5s21 8 21 21c0 8-5 15-13 18-6 3-17 3-20 1-2-2 3-3 3-5C7 37 3 31 3 24Z"/>
+<path d="M11 23q4-7 8 0m6 0q4-7 8 0M17 29q5 7 11 0" stroke="white" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M41 1Q42 10 51 11Q42 12 41 21Q40 12 31 11Q40 10 41 1" fill="#ffb12a" stroke="white" stroke-width="2.3" stroke-linejoin="round"/>
+</g></svg>
