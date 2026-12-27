@@ -58,6 +58,14 @@ sed -i "/    cap_drop:/r $scratch/identity" "$bundle/compose.yaml"
 if timeout 45 docker run --rm -e TWIGGY_RELEASE_IMAGE=wrong -v "$root/verification/preflight.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
 grep -F 'Release image qualification required' "$scratch/denied" >/dev/null
 echo 'PASS mismatched release identity rejected'
+# A direct boot must check mounted assets before opening persistent storage.
+printf 'incorrect model bytes' > "$scratch/altered-model"
+if timeout 45 docker run --rm -e "TWIGGY_RELEASE_IMAGE=$image_id" -v "$root/verification/preflight.json:/app/preflight.json:ro" -v "$scratch/altered-model:/app/var/voice-model/onnx/encoder_model_quantized.onnx:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+grep -F 'Release content qualification required' "$scratch/denied" >/dev/null
+echo 'PASS changed packaged speech weights rejected'
+if timeout 45 docker run --rm -e "TWIGGY_RELEASE_IMAGE=$image_id" -e BUILD_REVISION=wrong -v "$root/verification/preflight.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+grep -F 'Release source revision required' "$scratch/denied" >/dev/null
+echo 'PASS overridden source revision rejected'
 # Each test must fail for the expected gate, rather than simply timing out.
 reject_record() {
   local expression="$1" reason="$2"

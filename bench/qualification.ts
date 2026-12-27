@@ -188,24 +188,4 @@ export function verifyRelease(
     throw Error('Release evaluation required for this revision and configuration')
 }
 
-// The unique instance is baked into the candidate before scanning. Compose supplies
-// the image ID measured outside the container, without granting a Docker socket.
-export function verifyImage(
-  record: {
-    instance?: string
-    security?: { imageId: string; releaseFindings: number; fixableFindings: number }
-  },
-  instance: string,
-  expected: string | undefined,
-) {
-  if (
-    !expected ||
-    !/^sha256:[0-9a-f]{64}$/.test(expected) ||
-    record.security?.imageId !== expected ||
-    record.security.releaseFindings !== 0 ||
-    record.security.fixableFindings !== 0 ||
-    !instance ||
-    record.instance !== instance
-  )
-    throw Error('Release image qualification required')
-}
+export { verifyImage } from '../server/runtime/release-contract.ts'

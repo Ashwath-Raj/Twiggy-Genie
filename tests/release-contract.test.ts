@@ -39,3 +39,76 @@ test('9-562 a migration contract binds the serving schema and refuses drift, bro
   db.exec('DELETE FROM cart')
   assert.equal(migrationIdentity(db), schema)
 })
+
+test('9-562 a secondary migration, changed uniqueness or model override cannot inherit earlier qualification', async () => {
+  const { validateStartup } = await import('../server/runtime/startup.ts')
+  const base = { NODE_ENV: 'production', DB_PATH: '/data/shop.sqlite' }
+  validateStartup(base)
+  for (const field of [
+    'DISCOVERY_MODELS',
+    'VOICE_MODEL_DIR',
+    'VOICE_HINGLISH_MODEL_DIR',
+    'ESPEAK_BIN',
+  ]) {
+    assert.throws(() => validateStartup({ ...base, [field]: '/other' }), new RegExp(field))
+  }
+  const schema = migrationIdentity(db)
+  for (const change of [
+    'ALTER TABLE agent_task_write_keys RENAME COLUMN key TO removed',
+    'CREATE UNIQUE INDEX test_unique_plan ON meal_plans(uid)',
+    'ALTER TABLE control_steps ADD COLUMN parent TEXT REFERENCES control_flows(id)',
+  ]) {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec(change)
+      const different = migrationIdentity(db)
+      assert.notEqual(different, schema)
+      assert.throws(
+        () => verifyContract({ schema, content: 'x' }, { schema: different, content: 'x' }),
+        /migration/,
+      )
+    } finally {
+      db.exec('ROLLBACK')
+    }
+    assert.equal(migrationIdentity(db), schema)
+  }
+})
+
+test('9-562 installed ONNX, OCR and compiled client bytes are covered independently of revision labels', async (t) => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join, dirname } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const { contentIdentity } = await import('../server/runtime/release-contract.ts')
+  const dir = mkdtempSync(join(tmpdir(), 'tg-release-identity-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const files = [
+    'package.json',
+    'package-lock.json',
+    'evidence/official.json',
+    'scripts/discovery-model.mjs',
+    'scripts/voice-model.mjs',
+    'data/discovery/models.json',
+    'data/twiggy_genie_v1/intents.json',
+    'server/intent.ts',
+    'bench/qualification.ts',
+    'dist/index.html',
+    'dist/assets/storefront.js',
+    'var/voice-model/onnx/encoder_model_quantized.onnx',
+    'var/voice-small/onnx/encoder_model_quantized.onnx',
+    'var/discovery-model/eng.traineddata',
+    'var/discovery-model/vision/config.json',
+  ]
+  for (const name of files) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true })
+    writeFileSync(join(dir, name), name)
+  }
+  const identity = () => contentIdentity(pathToFileURL(dir + '/'))
+  const fingerprint = identity()
+  for (const name of files) {
+    writeFileSync(join(dir, name), 'different')
+    assert.notEqual(identity(), fingerprint, name)
+    writeFileSync(join(dir, name), name)
+    assert.equal(identity(), fingerprint)
+  }
+})

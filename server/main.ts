@@ -1,4 +1,5 @@
 import './runtime/startup.ts'
+import { qualification } from './runtime/release-start.ts'
 import { interruptModelInvocations } from './runtime/model-records.ts'
 import { cancelExperiment } from './control-experiments.ts'
 import { abortActiveWorkflows, drainActiveWorkflows } from './agent.ts'
@@ -19,21 +20,13 @@ import { refreshCatalogueIndex } from './retrieval-hybrid.ts'
 import { configureCatalogueIndex, foodIndex } from './retrieval-index.ts'
 import { log, run, db } from './db.ts'
 seed()
-// Changing the environment alone must never turn a release image into an
-// unqualified server. CI and source Compose use an explicit evaluation command.
-const evaluating = process.env.NODE_ENV === 'test' && process.argv[2] === '--local-evaluation'
-if (existsSync('/app/source-revision') && process.env.NODE_ENV !== 'production' && !evaluating)
-  throw Error('Release production configuration required')
-if (process.env.NODE_ENV === 'production') {
-  const { configuration, verifyRelease, verifyImage } = await import('../bench/qualification.ts')
-  const record = JSON.parse(readFileSync('/app/preflight.json', 'utf8'))
-  verifyImage(record, readFileSync('/app/build-instance', 'utf8'), process.env.TWIGGY_RELEASE_IMAGE)
-  const { releaseContract, verifyContract } = await import('./runtime/release-contract.ts')
-  verifyContract(record.contract, releaseContract(db))
+if (qualification) {
+  const { configuration, verifyRelease } = await import('../bench/qualification.ts')
+  const { migrationIdentity, verifyContract } = await import('./runtime/release-contract.ts')
+  const { record, content } = qualification
+  verifyContract(record.contract, { schema: migrationIdentity(db), content })
   const expected = configuration(),
     revision = process.env.BUILD_REVISION ?? ''
-  if (readFileSync('/app/source-revision', 'utf8') !== revision)
-    throw Error('Release source revision required')
   if (record.revision === revision && record.configuration) {
     const { recheck } = await import('../bench/recheck.ts')
     const { dirname } = await import('node:path')

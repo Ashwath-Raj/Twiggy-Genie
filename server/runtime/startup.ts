@@ -9,6 +9,14 @@ export function validateStartup(env: NodeJS.ProcessEnv) {
     invalid('DB_PATH')
   if (env.PORT !== undefined && (!/^\d+$/.test(env.PORT) || +env.PORT < 1 || +env.PORT > 65535))
     invalid('PORT')
+  // Production assets are the exact model directories bundled in the image.
+  for (const field of [
+    'DISCOVERY_MODELS',
+    'VOICE_MODEL_DIR',
+    'VOICE_HINGLISH_MODEL_DIR',
+    'ESPEAK_BIN',
+  ])
+    if (env[field]) invalid(field)
   if (env.FOOD_KNOWLEDGE_SYNTHETIC && env.FOOD_KNOWLEDGE_SYNTHETIC !== '0')
     invalid('FOOD_KNOWLEDGE_SYNTHETIC')
   if (

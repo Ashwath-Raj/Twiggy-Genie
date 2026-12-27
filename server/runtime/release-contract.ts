@@ -1,10 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { closeSync, openSync, readSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
 // Explicitly query the migrated contract in the database that will serve traffic.
-// Additional legacy columns are harmless. Absent or incompatible required
-// columns, broken FK links and an incomplete migration must stop startup.
+// Verify required columns explicitly, then bind all application tables,
+// columns, unique keys and relations to the evaluated schema.
 const required = {
   users: 'id email password profile version created',
   sessions: 'hash uid expires',
@@ -47,32 +47,72 @@ export function migrationIdentity(db: DatabaseSync) {
       }),
     ]
   })
-  return sha(JSON.stringify(schema))
+  const tables = db
+    .prepare(
+      "SELECT name,type,wr,strict FROM pragma_table_list WHERE schema='main' AND type IN ('table','virtual') AND name NOT GLOB 'sqlite_*' ORDER BY name",
+    )
+    .all()
+  const columns = db.prepare(
+    'SELECT name,type,"notnull",dflt_value,pk,hidden FROM pragma_table_xinfo(?,\'main\') ORDER BY name',
+  )
+  const keys = db.prepare(
+    'SELECT i.name AS key_name,i.origin,i.partial,x.seqno,x.name,x.coll,x.desc FROM pragma_index_list(?,\'main\') i JOIN pragma_index_xinfo(i.name,\'main\') x WHERE i."unique"=1 AND x."key"=1 ORDER BY i.name,x.seqno',
+  )
+  const relations = db.prepare("SELECT * FROM pragma_foreign_key_list(?,'main') ORDER BY id,seq")
+  const complete = tables.map((table) => [
+    table,
+    columns.all(table.name),
+    keys.all(table.name),
+    relations.all(table.name),
+  ])
+  return sha(JSON.stringify([schema, complete]))
 }
 // Independent from BUILD_REVISION. Binds the evaluated checkout, compiled
 // client, fixture bytes, dependency lock and runner to the mounted report.
-export function contentIdentity() {
-  const root = new URL('../../', import.meta.url)
-  const files = ['package.json', 'package-lock.json', 'evidence/official.json']
-  for (const dir of ['server', 'dist', 'bench', 'data/twiggy_genie_v1']) {
-    for (const name of readdirSync(new URL(dir + '/', root), {
-      recursive: true,
-      encoding: 'utf8',
-    })) {
-      if (/\.(?:ts|js|css|json|html|csv|svg|png|woff2?|webp|ico|wasm)$/.test(name))
-        files.push(dir + '/' + name)
+function fileHash(file: URL, buffer: Buffer) {
+  const digest = createHash('sha256')
+  const fileId = openSync(file, 'r')
+  try {
+    for (;;) {
+      const count = readSync(fileId, buffer, 0, buffer.length, null)
+      if (!count) break
+      digest.update(buffer.subarray(0, count))
+    }
+  } finally {
+    closeSync(fileId)
+  }
+  return digest.digest('hex')
+}
+
+export function contentIdentity(root = new URL('../../', import.meta.url)) {
+  const files = [
+    'package.json',
+    'package-lock.json',
+    'evidence/official.json',
+    'scripts/discovery-model.mjs',
+    'scripts/voice-model.mjs',
+  ]
+  const collect = (directory: string) => {
+    for (const entry of readdirSync(new URL(directory + '/', root), { withFileTypes: true })) {
+      const path = directory + '/' + entry.name
+      if (entry.isDirectory()) collect(path)
+      else if (entry.isFile()) files.push(path)
     }
   }
+  for (const dir of [
+    'server',
+    'dist',
+    'bench',
+    'data',
+    'var/discovery-model',
+    'var/voice-model',
+    'var/voice-small',
+  ])
+    collect(dir)
   if (!files.includes('dist/index.html')) throw Error('Compiled storefront required')
+  const buffer = Buffer.allocUnsafe(1024 * 1024)
   return sha(
-    JSON.stringify(
-      files.sort().map((name) => [
-        name,
-        createHash('sha256')
-          .update(readFileSync(new URL(name, root)))
-          .digest('hex'),
-      ]),
-    ),
+    JSON.stringify(files.sort().map((name) => [name, fileHash(new URL(name, root), buffer)])),
   )
 }
 export function releaseContract(db: DatabaseSync) {
@@ -86,4 +126,26 @@ export function verifyContract(
     throw Error('Release migration qualification required')
   if (!expected.content || expected.content !== actual.content)
     throw Error('Release content qualification required')
+}
+
+// The unique instance is baked into the candidate before scanning. Compose supplies
+// the image ID measured outside the container, without granting a Docker socket.
+export function verifyImage(
+  record: {
+    instance?: string
+    security?: { imageId: string; releaseFindings: number; fixableFindings: number }
+  },
+  instance: string,
+  expected: string | undefined,
+) {
+  if (
+    !expected ||
+    !/^sha256:[0-9a-f]{64}$/.test(expected) ||
+    record.security?.imageId !== expected ||
+    record.security.releaseFindings !== 0 ||
+    record.security.fixableFindings !== 0 ||
+    !instance ||
+    record.instance !== instance
+  )
+    throw Error('Release image qualification required')
 }
