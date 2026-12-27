@@ -1,3 +1,5 @@
+import { cloud, vision } from './providers/cloud.ts'
+import { z } from 'zod'
 import { one, tx } from './db.ts'
 import { mutationJob } from './persistence/mutation-jobs.ts'
 import { createHash } from 'node:crypto'
@@ -19,7 +21,10 @@ const photos: string[] = JSON.parse(
 type Match = {
   family: string
   score: number
-  evidence: { kind: 'vision_reference'; similarity: number } | { kind: 'ocr_name'; line: string }
+  evidence:
+    | { kind: 'vision_label' }
+    | { kind: 'vision_reference'; similarity: number }
+    | { kind: 'ocr_name'; line: string }
 }
 
 async function referencePhotos() {
@@ -73,6 +78,21 @@ async function imageBuffer(buffer: Buffer) {
 const photoMinimum = 0.56
 const photoSpread = 0.1
 async function visualMatches(image: Buffer): Promise<Match[]> {
+  if (cloud()) {
+    const labels = await vision(
+      image,
+      'Identify up to 4 likely food names in English, most likely first. Return {"foods":[]} for unrelated images.',
+    )
+      .then((v) => z.object({ foods: z.array(z.string().max(80)).max(4) }).parse(v).foods)
+      .catch(() =>
+        fail('VISION_UNAVAILABLE', 'Photo recognition unavailable. Try searching by name.', 503),
+      )
+    return matchMenu(labels.join('\n'), knownFamilies()).map(({ family }, i) => ({
+      family,
+      score: 1 / (i + 1),
+      evidence: { kind: 'vision_label' },
+    }))
+  }
   reference ??= referencePhotos().catch((e) => {
     reference = undefined
     throw e
@@ -236,7 +256,11 @@ async function searchImages(
         ? { scripts: ocr.scripts, confidence: ocr.confidence, language: ocr.language }
         : undefined,
       unknownReason,
-      backend: mode === 'menu' ? 'Tesseract local OCR' : 'CLIP ViT-B/32 image cosine',
+      backend: cloud()
+        ? 'Gemini Flash Lite'
+        : mode === 'menu'
+          ? 'Tesseract local OCR'
+          : 'CLIP ViT-B/32 image cosine',
     }
   } finally {
     busy = false

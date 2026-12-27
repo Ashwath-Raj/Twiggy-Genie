@@ -1,3 +1,5 @@
+import { cloud, vision } from '../providers/cloud.ts'
+import { fail } from '../schema.ts'
 import { type MenuLine, type MenuPage } from './menu-layout.ts'
 import sharp from 'sharp'
 import { resolve } from 'node:path'
@@ -90,6 +92,74 @@ function OCRLines(line: Line, block: number, width: number): MenuLine[] {
   })
 }
 export async function readMenuPages(images: Buffer[], language: MenuLanguage) {
+  if (cloud()) {
+    const pages: MenuPage[] = []
+    const coordinate = z.number().min(0).max(1000)
+    const schema = z.object({
+      lines: z
+        .array(
+          z.object({
+            text: z.string().trim().min(1).max(300),
+            confidence: z.number().int().min(0).max(100),
+            box: z.tuple([coordinate, coordinate, coordinate, coordinate]),
+          }),
+        )
+        .max(240),
+    })
+    for (const image of images) {
+      const { width, height } = await sharp(image).metadata()
+      const data = await vision(
+        image,
+        'Transcribe menu in original script, language hint ' +
+          language +
+          '. Keep dish and price together. Return {"lines":[{"text":"verbatim row","confidence":0,"box":[top,left,bottom,right]}]}. Estimate confidence 0-100, coordinates normalized 0-1000. No inferred items.',
+      )
+        .then((v) => schema.parse(v))
+        .catch(() =>
+          fail('OCR_UNAVAILABLE', 'Menu recognition unavailable. Please try later.', 503),
+        )
+      const lines = data.lines.flatMap(
+        ({ text, confidence, box: [top, left, bottom, right] }, block) =>
+          right > left && bottom > top
+            ? [
+                {
+                  text,
+                  confidence,
+                  block,
+                  bounds: {
+                    x0: Math.round((left * width) / 1000),
+                    y0: Math.round((top * height) / 1000),
+                    x1: Math.round((right * width) / 1000),
+                    y1: Math.round((bottom * height) / 1000),
+                  },
+                },
+              ]
+            : [],
+      )
+      pages.push({
+        page: pages.length + 1,
+        width,
+        height,
+        lines,
+        text: lines
+          .filter((l) => l.confidence >= 40)
+          .map((l) => l.text)
+          .join('\n')
+          .slice(0, 6000),
+        confidence: Math.round(
+          lines.reduce((n, l) => n + l.confidence, 0) / Math.max(1, lines.length),
+        ),
+      })
+    }
+    const text = pages.map((p) => p.text).join('\n\n')
+    return {
+      pages,
+      text,
+      language,
+      scripts: recognizedScripts(text),
+      confidence: Math.round(pages.reduce((s, p) => s + p.confidence, 0) / pages.length),
+    }
+  }
   const recognitionLanguages =
     language === 'auto' ? languages : language === 'eng' ? ['eng'] : [language, 'eng']
   const worker = await createWorker(recognitionLanguages, OEM.LSTM_ONLY, {

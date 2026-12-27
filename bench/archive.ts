@@ -1,3 +1,4 @@
+import { cloud, similarities } from '../server/providers/cloud.ts'
 import { PGlite } from '@electric-sql/pglite'
 import { vector } from '@electric-sql/pglite-pgvector'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -12,6 +13,7 @@ let queued: Promise<unknown> = Promise.resolve()
 
 /** Main owns the durable projection. Tests and standalone replay use an isolated in-memory instance. */
 export function configureBenchArchive(sqlitePath: string) {
+  if (cloud()) return
   if (sqlitePath !== ':memory:') directory = resolve(sqlitePath + '.bench-postgres')
   // The source journal remains available even when a projection is being created or rebuilt.
   queueMicrotask(() => void warmBenchArchive())
@@ -111,6 +113,14 @@ export function recordBenchArchive(runId: string) {
 }
 
 export async function archiveStatus(runId: string) {
+  if (cloud())
+    return {
+      engine: 'SQLite demo journal',
+      durable: false,
+      cases:
+        one<{ count: number }>('SELECT COUNT(*) AS count FROM cases WHERE run=?', runId)?.count ??
+        0,
+    }
   try {
     return await withArchive(async (pg) => {
       await projectRun(pg, runId)
@@ -134,6 +144,24 @@ const modelSignature = () =>
 
 export async function similarFailures(runId: string, query: string) {
   try {
+    if (cloud()) {
+      const cases = all<JournalCase>(
+        'SELECT * FROM cases WHERE run=? AND passed=0 ORDER BY id LIMIT 96',
+        runId,
+      )
+      if (!cases.length) return { engine: 'SQLite demo journal', rows: [] }
+      const scores = await similarities(
+        query,
+        cases.map((c) => [c.category, c.failure].join(' ')),
+      )
+      return {
+        engine: 'Cohere · failure categories',
+        rows: cases
+          .map(({ id, failure }, i) => ({ id, failure, similarity: scores[i] }))
+          .sort((a, b) => b.similarity - a.similarity)
+          .slice(0, 8),
+      }
+    }
     return await withArchive(async (pg) => {
       await projectRun(pg, runId)
       const model = modelSignature()

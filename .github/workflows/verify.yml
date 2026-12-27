@@ -240,6 +240,16 @@ jobs:
           docker cp twiggy-ci:/tmp/official-check.sqlite "$RUNNER_TEMP/official-check.sqlite"
           python3 tests/check_bench.py "$RUNNER_TEMP/official-check.sqlite" > verification/receipt-check.json
           python3 evidence/targeted/diagnoses.py "$RUNNER_TEMP/official-check.sqlite" verification/official.json > verification/diagnoses.json
+      - name: Qualify memory-limited demo with external providers unavailable
+        run: |
+          image="twiggy:$BUILD_SHA"
+          identity=$(docker image inspect --format '{{.Id}}' "$image")
+          docker run --rm -i --network none --memory=512m --memory-swap=512m \
+            -e TWIGGY_CLOUD_AI=free -e STEP_MS=30000 -e DB_PATH=/tmp/demo.sqlite \
+            -e "TWIGGY_RELEASE_IMAGE=$identity" \
+            -v "$PWD/verification/release-security.json:/tmp/release-security.json:ro" \
+            "$image" node --input-type=module - --browser < scripts/ci/preflight.mjs > verification/demo-preflight.json
+          jq -e --arg id "$identity" --arg sha "$BUILD_SHA" '.eligible and .revision==$sha and .security.imageId==$id and .metrics.n==40' verification/demo-preflight.json
       - name: Build and reload the local package
         run: bash scripts/ci/release.sh "twiggy:$BUILD_SHA" "$BUILD_SHA" | tee verification/release-smoke.log
       - name: Upload the verified clean-install candidate

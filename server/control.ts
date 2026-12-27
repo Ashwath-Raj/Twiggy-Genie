@@ -1,3 +1,4 @@
+import { cloud, hostedIndexStatus } from './providers/cloud.ts'
 import { modelInvocations, safeModelId } from './runtime/model-records.ts'
 import { mutationJob } from './persistence/mutation-jobs.ts'
 import { recentRequestTraces, requestTraceById } from './request-traces.ts'
@@ -40,7 +41,7 @@ function overview(uid: number, tag: string) {
   )
   return {
     active: activeVariant(),
-    storage: { catalogue: foodIndex.status() },
+    storage: { catalogue: cloud() ? hostedIndexStatus() : foodIndex.status() },
     budgets,
     build: buildVersion(),
     dataset: datasetVersion(),
@@ -205,12 +206,12 @@ export function mountControl(app: Express) {
         req.get('Idempotency-Key'),
         input,
         async (complete) => {
-          if (foodIndex.status().rebuilding)
+          if ((cloud() ? hostedIndexStatus() : foodIndex.status()).rebuilding)
             fail('BUSY', 'The catalogue rebuild is already running.')
           try {
             await rebuildCatalogueIndex()
             log('catalogue_recovered', { uid })
-            const status = foodIndex.status()
+            const status = cloud() ? hostedIndexStatus() : foodIndex.status()
             complete(status)
             return status
           } catch {
@@ -222,7 +223,8 @@ export function mountControl(app: Express) {
             )
           }
         },
-        (status: ReturnType<typeof foodIndex.status>) => status,
+        (status: ReturnType<typeof foodIndex.status> | ReturnType<typeof hostedIndexStatus>) =>
+          status,
       ),
     )
   })

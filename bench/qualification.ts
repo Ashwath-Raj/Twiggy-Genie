@@ -1,3 +1,4 @@
+import { cloud } from '../server/providers/cloud.ts'
 import {
   activeVariant,
   componentVersions,
@@ -55,6 +56,7 @@ export function configuration(variant: ProfileKey = activeVariant()) {
     ),
     runtime: hash(
       JSON.stringify([
+        cloud(),
         process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1',
         process.env.FOOD_KNOWLEDGE_SYNTHETIC === '1',
         Math.max(1000, Number(process.env.STEP_MS) || 30000),
@@ -70,7 +72,13 @@ export function configuration(variant: ProfileKey = activeVariant()) {
       JSON.stringify([
         runner,
         hash(
-          ['db.ts', 'persistence/erasures.ts', 'runtime/startup.ts', 'providers/search.ts']
+          [
+            'db.ts',
+            'persistence/erasures.ts',
+            'runtime/startup.ts',
+            'providers/search.ts',
+            'providers/cloud.ts',
+          ]
             .map((file) => readFileSync(new URL('../server/' + file, import.meta.url), 'utf8'))
             .join('\0'),
         ),
