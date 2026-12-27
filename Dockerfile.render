@@ -1,7 +1,7 @@
 # Reuse the evaluated runtime, including its exact preflight record and assets.
 FROM node:24.21.0-trixie-slim@sha256:173f125896c3b47ddf056734c7ea789d04595a6a08769a8f78e0df642781fb66 AS unpack
 ADD --checksum=sha256:a6aae8685dd4720b896b6b647b912159612c64dc2278d2b7ed64c465fbd579eb https://github.com/Ashwath-Raj/Twiggy-Genie/releases/download/render-demo-b59e173/rootfs.tar.gz /rootfs.tar.gz
-RUN mkdir /runtime && tar -xzf /rootfs.tar.gz -C /runtime \
+RUN mkdir /runtime && tar --exclude=dev --exclude=proc --exclude=sys -xzf /rootfs.tar.gz -C /runtime \
     && mkdir -p /runtime/data && chown 1000:1000 /runtime/data \
     && test -s /runtime/app/preflight.json
 
