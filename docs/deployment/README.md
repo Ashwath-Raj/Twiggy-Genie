@@ -1,6 +1,6 @@
 # Single-instance deployment
 
-Use the [Ubuntu self-hosted guide](SELF_HOSTED.md) for clean installation, private access, separate-volume recovery and rollback. The [release runbook](../operations/RELEASE.md) describes package provenance and backup limits. Public hosting is deferred. Compose exposes loopback only.
+Use the [Ubuntu self-hosted guide](SELF_HOSTED.md) for clean installation, private access, separate-volume recovery and rollback. The [release runbook](../operations/RELEASE.md) describes package provenance and backup limits. The [free public demo](../../evidence/live/b59e173/CHECKLIST.md) runs on Vercel and Render with temporary storage. Compose exposes loopback only.
 
 ## Candidate gate
 

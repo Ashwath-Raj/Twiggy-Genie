@@ -1,6 +1,6 @@
 # Twiggy Genie product status
 
-PR #6 contains a single-server ordering simulator. The [targeted closeout](../../evidence/targeted/10b2a1f/REPORT.md) records exact application tests, package integrity and the Docker 29 verifier repair. A candidate that bundles that repair requires its own exact image and CI evidence. Public hosting is deferred. See [targeted acceptance checks](../../evidence/targeted/README.md). The [earlier review](../../evidence/closure/README.md) supersedes the [historical acceptance report](../../evidence/final/REPORT.md). [Full ledger](SPECIFICATION_LEDGER.md) · [Evidence boundaries](VALIDATION.md) · [Release checks](../deployment/README.md)
+The [public demo checklist](../../evidence/live/b59e173/CHECKLIST.md) covers the hosted simulator at `b59e173`. The free instance uses temporary storage and SQLite search fallback. See [targeted acceptance checks](../../evidence/targeted/README.md). The [earlier review](../../evidence/closure/README.md) supersedes the [historical acceptance report](../../evidence/final/REPORT.md). [Full ledger](SPECIFICATION_LEDGER.md) · [Evidence boundaries](VALIDATION.md) · [Release checks](../deployment/README.md)
 
 | Module | Implementation status | Acceptance boundary |
 |---|---|---|
@@ -16,7 +16,7 @@ PR #6 contains a single-server ordering simulator. The [targeted closeout](../..
 | Hosted providers | Partial | Ollama paired prompts and native tool selection tested. No second provider or paid call. |
 | Restaurant operations | Implemented | Role-scoped simulated inventory and menus. No live restaurant integration. |
 | Presentation and accessibility | Partial | Rendered review, keyboard and scoped axe checks. Screen coverage and human trials incomplete. |
-| Packaging and deployment | Partial | Single-instance package gate. No managed host. |
+| Packaging and deployment | Partial | Vercel and Render Free demo. Durable hosting remains open. |
 
 ## Specification reconciliation
 
