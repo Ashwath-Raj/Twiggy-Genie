@@ -1,6 +1,13 @@
 import { evidence, ingredientMatch } from './food-knowledge.ts'
-import { all, hash } from './db.ts'
-import { search, type Item, type CatalogueIdentity } from './catalogue.ts'
+import { hash } from './db.ts'
+import { search, type Item } from './catalogue.ts'
+import {
+  catalogueIdentity,
+  knownFamilies,
+  namedDishFamilies,
+  queryTerms,
+} from './catalogue-identity.ts'
+export { knownFamilies } from './catalogue-identity.ts'
 import { combine, effective } from './policy.ts'
 import type { Filters } from './schema.ts'
 import {
@@ -55,10 +62,6 @@ const genericFoodWords = new Set([
   'snack',
   'dessert',
 ])
-const conversationalWords = /(?:^|\s)(?:मेरे लिए|मुझे|दिखाइए|दिखाओ|पाहिजे|दाखवा)(?=\s|$)/gu
-function queryTerms(raw: string) {
-  return translate(normalizeTerms(raw).replace(conversationalWords, ' '))
-}
 function hasIndicFoodAnchor(raw: string, words: string[], names: string[]) {
   if (!recognisableScript.test(raw)) return true
   const content = words.filter((word) => !genericFoodWords.has(word))
@@ -389,35 +392,6 @@ export async function discover(uid: number, query: string, filters: Filters = {}
       : eligible.excluded,
   }
 }
-// A named dish can be part of a longer catalogue identity, e.g. a regional
-// prefix. Do not silently replace it with a different food when there is no
-// eligible outlet. Keep descriptive queries available for semantic discovery.
-function namedDishFamilies(term: string) {
-  return new Set(
-    knownFamilies().filter((family) => {
-      const label = queryTerms(family)
-      return (
-        label === term || (term.includes(' ') && (' ' + label + ' ').includes(' ' + term + ' '))
-      )
-    }),
-  )
-}
-function catalogueIdentity(raw: string): CatalogueIdentity | undefined {
-  const key = normalizeTerms(raw)
-  if (/^r\d{3,}$/.test(key)) return (dish) => dish.restaurant_id.toLowerCase() === key
-  if (/^d\d{4,}$/.test(key)) return (dish) => dish.id.toLowerCase() === key
-  const numbered = key.match(/^(.+) \d+$/)
-  if (
-    numbered &&
-    all<{ name: string }>("SELECT json_extract(body,'$.name') AS name FROM restaurants").some(
-      (row) => normalizeTerms(row.name).replace(/ \d+$/, '') === numbered[1],
-    )
-  )
-    return (_, restaurant) => normalizeTerms(restaurant.name) === key
-  const families = namedDishFamilies(queryTerms(raw))
-  return families.size ? (dish) => families.has(familyName(dish.name)) : undefined
-}
-
 export async function hybridSearch(uid: number, f: Filters) {
   if (!f.query?.trim()) return search(uid, f)
   const raw = f.query
@@ -456,16 +430,6 @@ export async function hybridSearch(uid: number, f: Filters) {
     count: matches.length,
   }
 }
-export function knownFamilies() {
-  return [
-    ...new Set(
-      all<{ name: string }>("SELECT DISTINCT json_extract(body,'$.name') AS name FROM dishes").map(
-        (r) => familyName(r.name),
-      ),
-    ),
-  ]
-}
-
 // Short account-scoped documents live only in this request. PostgreSQL evaluates full-text
 // and pgvector evidence over parameters; neither the documents nor their vectors are persisted.
 export type SearchDocument = { id: string; text: string }

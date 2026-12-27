@@ -186,7 +186,18 @@ export function componentVersions(key: ProfileKey): ComponentVersions {
   const local = instruments[key].provider === 'local'
   const prompt = hash(instruments[key].prompt)
   const orchestration = hash(JSON.stringify({ approximate: instruments[key].approximate, budgets }))
-  const retrieval = hash(read('retrieval-hybrid.ts') + '\0' + read('retrieval-ontology.ts'))
+  const retrieval = hash(
+    [
+      'catalogue.ts',
+      'catalogue-identity.ts',
+      'intent.ts',
+      'retrieval.ts',
+      'retrieval-hybrid.ts',
+      'retrieval-ontology.ts',
+    ]
+      .map(read)
+      .join('\0'),
+  )
   const policy = hash(read('policy.ts') + '\0' + read('declarations.ts'))
   const provider = hash(
     JSON.stringify([

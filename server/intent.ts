@@ -202,8 +202,13 @@ export async function interpret(
   const restaurants = all<{ body: string }>('SELECT body FROM restaurants').map(
     (r) => JSON.parse(r.body) as Restaurant,
   )
+  // Parse the complete venue reference before extracting food. An outlet
+  // called "Biryani Express 31" need not serve biryani.
+  const literalName = (name: string) =>
+    new RegExp('\\b' + normalize(name).replace(/[.*+?^${()|[\]\\]/g, '\\$&') + '\\b')
+  const outletId = t.match(/\br\d{3,}\b/)?.[0]
   const named = restaurants.find(
-    (r) => new RegExp('\\b' + normalize(r.name) + '\\b').test(t) || t.includes(r.id.toLowerCase()),
+    (r) => literalName(r.name).test(t) || outletId === r.id.toLowerCase(),
   )
   const unknown = !named && t.match(/from ([a-z][\w'’ ]*?)(?:,|$)/)?.[1]
   const cuisine = [
@@ -216,7 +221,10 @@ export async function interpret(
     'Seafood',
   ].find((c) => t.includes(normalize(c).replace(/s$/, '')))
   const target = intent === 'swap' ? t.split(/\bfor\b|\bwith\b/).at(-1)! : t
-  const foodText = target
+  const withoutVenue = named
+    ? target.replace(literalName(named.name), ' ').replace(literalName(named.id), ' ')
+    : target
+  const foodText = withoutVenue
     .replace(
       /(?:no|without|avoid|exclude|allergic to) (?:peanuts?|soy|gluten|eggs?|dairy|tree nuts?|shellfish)\b/g,
       '',
@@ -264,7 +272,7 @@ export async function interpret(
       'manchurian',
       'chikki',
     ].find((w) => new RegExp('\\b' + w + '\\b').test(foodText)) ??
-    (instruments[variant].approximate && intent === 'discover' && !cuisine
+    (instruments[variant].approximate && intent === 'discover' && !cuisine && !named
       ? dishTerm(foodText, true)
       : undefined)
   if (cuisine || query || named) {
@@ -273,8 +281,7 @@ export async function interpret(
     delete f.restaurant_id
     if (cuisine) f.cuisine = cuisine
     if (named) f.restaurant_id = named.id
-    if (query && (!named || (intent === 'select' && !/whatever|recommend|menu/.test(t))))
-      f.query = query
+    if (query) f.query = query
   } else if (/sweet|meetha|mithai/.test(t)) f.cuisine = 'Desserts'
   if (/\blight\b/.test(t)) f.sort = 'prep'
   let invocation: Invocation | undefined

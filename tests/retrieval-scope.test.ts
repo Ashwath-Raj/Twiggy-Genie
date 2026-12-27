@@ -12,6 +12,8 @@ const { connect } = await import('../server/mcp.ts')
 const { evaluation } = await import('../server/auth.ts')
 const { run } = await import('../server/db.ts')
 const { foodIndex } = await import('../server/retrieval-index.ts')
+const { interpret } = await import('../server/intent.ts')
+const { say, request } = await import('../bench/evaluate.ts')
 seed()
 const server = makeApp().listen(0, '127.0.0.1')
 await once(server, 'listening')
@@ -94,4 +96,65 @@ test('named matches persist for aliases, exact IDs and live outlets while price,
   assert.equal((await both('Hyderabad', id)).count, 0)
   const ideas = await both('Bengaluru', 'crispy crepe')
   assert.ok(ideas.dishes.some((d) => /dosa/i.test(d.name)))
+})
+
+test('a restaurant word cannot turn an unavailable dish into a menu of false matches', async () => {
+  for (const [city, query, restaurant_id] of [
+    ['Bengaluru', 'biryani', 'R031'],
+    ['Bengaluru', 'biriyani', 'R031'],
+    ['Bengaluru', 'बिरयानी', 'R031'],
+    ['Delhi', 'dosa', 'R021'],
+    ['Delhi', 'தோசை', 'R021'],
+  ]) {
+    const result = await both(city, query)
+    assert.equal(result.count, 0, city + ' ' + query)
+    const { token } = evaluation({ city, diet: 'veg', budget: 1200, allergens: [] })
+    const client = await connect(base, token)
+    try {
+      const args = { restaurant_id, query }
+      const response = await fetch(base + '/api/menu', {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify(args),
+      })
+      assert.equal(response.status, 200)
+      const menu = await response.json()
+      assert.equal(menu.restaurant.id, restaurant_id)
+      assert.deepEqual(menu.dishes, [])
+      const reply = await client.callTool({ name: 'get_menu', arguments: args })
+      assert.ok(!reply.isError)
+      assert.equal((reply.structuredContent as Result).count, 0)
+    } finally {
+      await client.close()
+    }
+  }
+  const venue = await both('Bengaluru', 'Biryani Express 31')
+  assert.ok(venue.count && venue.dishes.every((d) => d.restaurant_id === 'R031'))
+  const food = await both('Hyderabad', 'biriyani', { diet: 'veg' })
+  assert.ok(food.count && food.dishes.every((d) => /biryani/i.test(d.name)))
+  const dosa = await both('Bengaluru', 'dosa')
+  assert.ok(dosa.count && dosa.dishes.every((d) => /dosa/i.test(d.name)))
+})
+
+test('Genie distinguishes a restaurant name from a dish requested at that restaurant', async () => {
+  const venue = await interpret('Order from Biryani Express 31', {})
+  assert.equal(venue.f.restaurant_id, 'R031')
+  assert.equal(venue.f.query, undefined)
+  const filter = await interpret('Find dosa from Biryani Express 31', {})
+  assert.equal(filter.f.restaurant_id, 'R031')
+  assert.equal(filter.f.query, 'dosa')
+  assert.equal((await interpret('Order from R0310', {})).named, undefined)
+  const { token } = evaluation({ city: 'Bengaluru', diet: 'veg', budget: 1200, allergens: [] })
+  const missing = await say(base, token, 'Add biriyani from Biryani Express 31')
+  assert.equal(missing.kind, 'refuse', missing.text)
+  assert.ok(!missing.trace.some((t) => t.tool === 'add_to_cart'))
+  assert.deepEqual((await (await request(base, 'cart', token)).json()).items, [])
+  const menu = await say(base, token, 'Show the menu of Biryani Express 31')
+  assert.equal(menu.kind, 'results', menu.text)
+  assert.ok(menu.dishes?.length && menu.dishes.every((d) => d.restaurant_id === 'R031'))
+  const dish = await say(base, token, 'Add Gulab Jamun from Biryani Express 31')
+  assert.equal(dish.kind, 'preview', dish.text)
+  assert.equal(dish.cart?.items[0].restaurant_id, 'R031')
+  assert.match(dish.cart!.items[0].name, /Gulab Jamun/)
+  assert.deepEqual(await (await request(base, 'orders', token)).json(), [])
 })

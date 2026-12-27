@@ -1,3 +1,4 @@
+import { catalogueIdentity, type CatalogueIdentity } from './catalogue-identity.ts'
 import { evidence, ingredientMatch, matchesFood, summarizeFood } from './food-knowledge.ts'
 import { estimate, hasSavedAddress } from './orders/delivery-estimates.ts'
 import { serviceStatus } from './opening-hours.ts'
@@ -136,12 +137,11 @@ export function validate(d: Item, p: Profile) {
     context: { dishId: d.id, restaurantId: d.restaurant_id },
   })
 }
-export type CatalogueIdentity = (dish: Dish, restaurant: Restaurant) => boolean
 export function search(
   uid: number,
   f: Filters,
   resultLimit = f.limit ?? 50,
-  identity?: CatalogueIdentity,
+  identity: CatalogueIdentity | null = f.query?.trim() ? catalogueIdentity(f.query) : null,
 ) {
   const p = effective(uid),
     m = memory(uid)
