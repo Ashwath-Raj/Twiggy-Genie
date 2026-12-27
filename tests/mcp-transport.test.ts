@@ -1,0 +1,137 @@
+import { test } from 'node:test'
+import { once } from 'node:events'
+import type { AddressInfo } from 'node:net'
+import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import assert from 'node:assert/strict'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+
+test('18-806 stdio and authenticated HTTP share schemas, diet, budget, ownership, single-use approval and receipt recovery', async (t) => {
+  process.env.DB_PATH = ':memory:'
+  process.env.QUIET = '1'
+  const { makeApp } = await import('../server/app.ts')
+  const { seed } = await import('../server/seed.ts')
+  const { evaluation, authenticate } = await import('../server/auth.ts')
+  const { db, hash } = await import('../server/db.ts')
+  seed()
+  const server = makeApp().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const port = String((server.address() as AddressInfo).port)
+  const base = 'http://127.0.0.1:' + port
+  const clients: Client[] = []
+  t.after(async () => {
+    await Promise.allSettled(clients.map((x) => x.close()))
+    server.closeAllConnections()
+    server.close()
+    db.close()
+  })
+  const profile = { city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget: 800 }
+  const token = evaluation(profile).token
+  const peer = evaluation(profile).token
+  async function create(method: 'http' | 'stdio', session = token, extensions = 'all') {
+    const client = new Client({ name: 'transport-equivalence', version: '1' })
+    clients.push(client)
+    const transport =
+      method === 'http'
+        ? new StreamableHTTPClientTransport(new URL('/mcp?extensions=' + extensions, base), {
+            requestInit: { headers: { authorization: 'Bearer ' + session } },
+          })
+        : new StdioClientTransport({
+            command: process.execPath,
+            args: [fileURLToPath(new URL('../server/mcp-stdio.ts', import.meta.url))],
+            env: {
+              TWIGGY_PORT: port,
+              TWIGGY_SESSION_TOKEN: session,
+              TWIGGY_MCP_EXTENSIONS: extensions,
+            },
+            stderr: 'pipe',
+          })
+    await client.connect(transport, { timeout: 10000 })
+    return client
+  }
+  const direct = await create('http')
+  const bridge = await create('stdio')
+  const other = await create('stdio', peer)
+  const core = await create('stdio', token, 'core')
+  assert.equal((await core.listTools()).tools.length, 8)
+  assert.equal((await direct.listTools()).tools.length, 21)
+  assert.deepEqual(await bridge.listTools(), await direct.listTools())
+  assert.deepEqual(await bridge.listResources(), await direct.listResources())
+  assert.deepEqual(await bridge.listResourceTemplates(), await direct.listResourceTemplates())
+  assert.deepEqual(await bridge.listPrompts(), await direct.listPrompts())
+  for (const uri of ['twiggy://account/profile', 'twiggy://policy/diet', 'twiggy://account/cart']) {
+    assert.deepEqual(await bridge.readResource({ uri }), await direct.readResource({ uri }))
+  }
+  const call = async (
+    c: Client,
+    name: string,
+    fields: Record<string, unknown> = {},
+    key?: string,
+  ) => {
+    const result = await c.callTool({
+      name,
+      arguments: fields,
+      ...(key ? { _meta: { 'twiggy/idempotencyKey': key } } : {}),
+    })
+    assert.ok(!result.isError, 'unexpected rejection for ' + name)
+    assert.ok(result.structuredContent)
+    return result.structuredContent as Record<string, unknown>
+  }
+  const denied = async (c: Client, name: string, fields: Record<string, unknown>, code: string) => {
+    const result = await c.callTool({ name, arguments: fields })
+    assert.ok(result.isError)
+    assert.equal((result.structuredContent?.error as { code: string }).code, code)
+  }
+  const [pick] = (await call(bridge, 'get_recommendations', { limit: 1 })).picks as {
+    dish: { id: string; price: number }
+  }[]
+  const line = { dish_id: pick.dish.id }
+  const forbidden = db
+    .prepare(
+      "SELECT id FROM dishes WHERE rid='R001' AND json_extract(body,'$.veg_type')='nonveg' LIMIT 1",
+    )
+    .get()
+  assert.ok(forbidden)
+  for (const c of [direct, bridge]) {
+    await denied(c, 'add_to_cart', { dish_id: forbidden.id }, 'RESTRICTED')
+    await denied(c, 'add_to_cart', { ...line, quantity: 100 }, 'BUDGET')
+  }
+  await assert.rejects(call(bridge, 'add_to_cart', line, 'invalid key'), /Invalid idempotency/)
+  const key = randomUUID()
+  await call(bridge, 'add_to_cart', line, key)
+  const cart = await call(bridge, 'add_to_cart', line, key)
+  assert.equal(cart.total, pick.dish.price)
+  assert.deepEqual(cart, await call(direct, 'view_cart'))
+  assert.equal((await call(other, 'view_cart')).total, 0)
+  const preview = await call(direct, 'preview_order')
+  const ticket = { confirmation_id: preview.confirmation_id }
+  assert.equal(preview.total, pick.dish.price)
+  assert.equal(preview.requires_renewal, false)
+  await call(other, 'add_to_cart', line, randomUUID())
+  await denied(other, 'place_order', ticket, 'INVALID_CONFIRMATION')
+  assert.equal(db.prepare('SELECT count(*) n FROM orders').get()?.n, 0)
+  // The synthetic shopper approves this exact reviewed item and total.
+  const checkoutKey = randomUUID()
+  const placed = await call(bridge, 'place_order', ticket, checkoutKey)
+  await bridge.close()
+  const replacement = await create('stdio')
+  assert.equal(
+    (await call(replacement, 'place_order', ticket, checkoutKey)).order_id,
+    placed.order_id,
+  )
+  const row = db.prepare('SELECT uid,receipt FROM orders').all()
+  assert.equal(row.length, 1)
+  assert.equal(row[0].uid, authenticate('Bearer ' + token).uid)
+  assert.equal(JSON.parse(String(row[0].receipt)).total, preview.total)
+  assert.deepEqual(
+    await call(replacement, 'get_order_history'),
+    await call(direct, 'get_order_history'),
+  )
+  await denied(other, 'get_order_receipt', { order_id: placed.order_id }, 'NOT_FOUND')
+  db.prepare('DELETE FROM sessions WHERE hash=?').run(hash(token))
+  await assert.rejects(replacement.listTools(), /Session unavailable/)
+  await assert.rejects(create('stdio'), /Session unavailable/)
+  assert.equal((await other.listTools()).tools.length, 21)
+})
