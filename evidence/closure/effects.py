@@ -198,7 +198,7 @@ def linked(source,file,i,expected):
             return "no spurious notification or order"+(", exactly one inbox notice read" if i==45 else "")
     return base(source,file,i,expected)
 
-def audit(file,source,i,key,state,at_crash=False):
+def audit(file,source,i,key,state,at_crash=False,recovered_absence=False,point='after-committed',race_results=(),stages=()):
     """Check the owner, request ledger and relational invariants before any retry."""
     auth=json.loads(source.with_suffix('.json').read_text())['auth']
     sha=lambda text:hashlib.sha256(text.encode()).hexdigest()
@@ -256,8 +256,10 @@ def audit(file,source,i,key,state,at_crash=False):
         elif i not in (2,18):
             assert observe(source,i)==observe(file,i)
         from domains import inspect
-        business=inspect(db,source,file,i,owner,state,at_crash)
-        return {'business':business,'domainAssertion':'committed-values' if state=='committed' else 'prior-or-reservation','receipt':state,'ownerChecked':True,'changes':changes}
+        business=inspect(db,source,file,i,owner,state,at_crash,recovered_absence)
+        from telemetry import check
+        telemetry=check(db,source,i,state,point,at_crash,race_results,stages)
+        return {'telemetry':telemetry,'business':business,'domainAssertion':'committed-values' if state=='committed' else 'prior-or-reservation','receipt':state,'ownerChecked':True,'changes':changes}
 
 def test(i):
     fixture=root/str(i)
@@ -285,11 +287,11 @@ def test(i):
             injected=crash.returncode==-9 and ("INJECT "+point).encode() in crash.stdout
             saved=observe(file,i)
             assert injected, (i,point,'expected process termination')
-            checks=[audit(file,source,i,key,expected,at_crash=True)]
+            checks=[audit(file,source,i,key,expected,at_crash=True,point=point)]
             final="reserved" if expected=="reserved" else "committed"
             ready,answers=race(file,fixture,key) if injected else ([],[])
             afterRace=observe(file,i)
-            checks.append(audit(file,source,i,key,final))
+            checks.append(audit(file,source,i,key,final,recovered_absence=expected=='absent',point=point,race_results=answers))
             valid=ready==["ready "+expected]*2 and (
                 all(x.get("uncertain") for x in answers) if expected=="reserved" else
                 any(x.get("ok") for x in answers) and all(x.get("ok") or
@@ -302,7 +304,7 @@ def test(i):
                     break
                 result=json.loads(child.stdout.splitlines()[-1])
                 stages.append(result)
-                checks.append(audit(file,source,i,key,final))
+                checks.append(audit(file,source,i,key,final,recovered_absence=expected=='absent',point=point,race_results=answers,stages=stages))
                 outcomes.append(observe(file,i))
             if point=="after-committed":
                 reference=saved[0]-before[0]
@@ -314,7 +316,8 @@ def test(i):
             prior=(saved!=before if expected=="committed" else saved==before or (i==2 and point in ("before-committed","before-job-result")))
             effect=(len(outcomes)==2 and (outcomes[0]==saved if expected=="reserved" else
                     outcomes[0]!=before and outcomes[0][0]-before[0]==reference))
-            assert checks[1:]==[checks[1]]*3
+            stable_business=[{k:v for k,v in row.items() if k!='telemetry'} for row in checks[1:]]
+            assert stable_business==[stable_business[0]]*3
             if expected != "absent":
                 first=checks[0]['changes'].copy()
                 recovered=checks[1]['changes'].copy()
