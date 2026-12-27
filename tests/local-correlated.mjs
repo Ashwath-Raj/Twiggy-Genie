@@ -102,7 +102,7 @@ try {
   for (const [variant, mode, injection, input = lunch] of [
     ...['assisted', 'secondary'].flatMap((slot) => [
       ...queries.map((text) => [slot, 'function', 'none', text]),
-      [slot, 'structured', 'none'],
+      ...queries.map((text) => [slot, 'structured', 'none', text]),
     ]),
     ['assisted', 'function', 'read-outage'],
     ['assisted', 'function', 'damaged-call'],
@@ -213,7 +213,13 @@ try {
     assert.equal(attempts, 1)
     for (const table of ['cart', 'orders', 'confirmations'])
       assert.equal(inspect.prepare('SELECT count(*) n FROM ' + table).get().n, 0)
-    records.push({ ...call, injection, reads, workflowRetries: row.retries })
+    records.push({
+      ...call,
+      fixture: queries.indexOf(input),
+      injection,
+      reads,
+      workflowRetries: row.retries,
+    })
     console.log(
       JSON.stringify({
         build: buildVersion(),
@@ -224,15 +230,21 @@ try {
     )
   }
   assert.equal(new Set(records.map((r) => r.invocationId)).size, records.length)
-  for (const provider of ['configured', 'secondary'])
-    for (const mode of ['function', 'structured'])
+  for (const provider of ['configured', 'secondary']) {
+    for (const mode of ['function', 'structured']) {
+      const paired = records.filter(
+        (r) => r.provider === provider && r.mode === mode && r.injection === 'none',
+      )
+      assert.deepEqual(
+        paired.map((r) => r.fixture),
+        [0, 1, 2],
+      )
       assert.ok(
-        records.some(
-          (r) =>
-            r.provider === provider && r.mode === mode && r.injection === 'none' && r.validated,
-        ),
+        paired.some((r) => r.validated),
         'No validated ' + provider + ' ' + mode + ' response',
       )
+    }
+  }
   const invalid = records.filter(
     (r) => r.injection !== 'damaged-call' && r.failureReason === 'INVALID_OUTPUT',
   ).length

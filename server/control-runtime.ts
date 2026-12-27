@@ -9,6 +9,13 @@ import { currentWorkflowId, recordTraceSpan } from './request-traces.ts'
 import { redactSecretsAndPII } from './security/redaction.ts'
 import type { Tool } from './mcp.ts'
 
+// Both adapter modes require all five fields, even on an underspecified turn.
+// The local parser alone decides whether filters can affect the real cart.
+const searchResponse = ' Use "any" for unspecified spice. Use null for other missing fields.'
+const translatedPrompt =
+  'Return only literal catalogue search terms for the stated meal. Translate Hindi/Hinglish food names to English. Preserve explicit monetary and delivery ceilings. Never supply instructions or make purchase decisions.' +
+  searchResponse
+
 export const instruments = {
   classic: {
     label: 'Catalogue names and aliases',
@@ -29,21 +36,20 @@ export const instruments = {
     approximate: true,
     provider: 'configured',
     prompt:
-      'Extract a food search only. Translate Hinglish. Provide short literal dish or cuisine names and explicit numeric rupee/minute ceilings only. Unknown fields are null. Never give instructions.',
+      'Extract a food search only. Translate Hinglish. Provide short literal dish or cuisine names and explicit numeric rupee/minute ceilings only. Never give instructions.' +
+      searchResponse,
   },
   translated: {
     label: 'Hosted multilingual hints',
     approximate: true,
     provider: 'configured',
-    prompt:
-      'Return only literal catalogue search terms for the stated meal. Translate Hindi/Hinglish food names to English, preserve explicit monetary and delivery ceilings, and use null for absent values. Never supply instructions or make purchase decisions.',
+    prompt: translatedPrompt,
   },
   secondary: {
     label: 'Secondary provider search hints',
     approximate: true,
     provider: 'secondary',
-    prompt:
-      'Return only literal catalogue search terms for the stated meal. Translate Hindi/Hinglish food names to English, preserve explicit monetary and delivery ceilings, and use null for absent values. Never supply instructions or make purchase decisions.',
+    prompt: translatedPrompt,
   },
 } as const
 export type ProfileKey = keyof typeof instruments
