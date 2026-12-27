@@ -1,6 +1,6 @@
 import { evidence, ingredientMatch } from './food-knowledge.ts'
 import { all, hash } from './db.ts'
-import { search, type Item } from './catalogue.ts'
+import { search, type Item, type CatalogueIdentity } from './catalogue.ts'
 import { combine, effective } from './policy.ts'
 import type { Filters } from './schema.ts'
 import {
@@ -295,8 +295,8 @@ export async function discover(uid: number, query: string, filters: Filters = {}
     byFamily.set(family, items)
   }
   const translated = queryTerms(query)
-  const exactFamily = knownFamilies().find((family) => queryTerms(family) === translated)
-  const unavailable = exactFamily !== undefined && !byFamily.has(exactFamily)
+  const requested = namedDishFamilies(translated)
+  const unavailable = requested.size > 0 && ![...requested].some((family) => byFamily.has(family))
   const ranks = unavailable
     ? undefined
     : await rankFamilyEvidence(
@@ -389,12 +389,43 @@ export async function discover(uid: number, query: string, filters: Filters = {}
       : eligible.excluded,
   }
 }
+// A named dish can be part of a longer catalogue identity, e.g. a regional
+// prefix. Do not silently replace it with a different food when there is no
+// eligible outlet. Keep descriptive queries available for semantic discovery.
+function namedDishFamilies(term: string) {
+  return new Set(
+    knownFamilies().filter((family) => {
+      const label = queryTerms(family)
+      return (
+        label === term || (term.includes(' ') && (' ' + label + ' ').includes(' ' + term + ' '))
+      )
+    }),
+  )
+}
+function catalogueIdentity(raw: string): CatalogueIdentity | undefined {
+  const key = normalizeTerms(raw)
+  if (/^r\d{3,}$/.test(key)) return (dish) => dish.restaurant_id.toLowerCase() === key
+  if (/^d\d{4,}$/.test(key)) return (dish) => dish.id.toLowerCase() === key
+  const numbered = key.match(/^(.+) \d+$/)
+  if (
+    numbered &&
+    all<{ name: string }>("SELECT json_extract(body,'$.name') AS name FROM restaurants").some(
+      (row) => normalizeTerms(row.name).replace(/ \d+$/, '') === numbered[1],
+    )
+  )
+    return (_, restaurant) => normalizeTerms(restaurant.name) === key
+  const families = namedDishFamilies(queryTerms(raw))
+  return families.size ? (dish) => families.has(familyName(dish.name)) : undefined
+}
+
 export async function hybridSearch(uid: number, f: Filters) {
   if (!f.query?.trim()) return search(uid, f)
   const raw = f.query
-  const exact = search(uid, f, Number.MAX_SAFE_INTEGER)
-  const eligible = candidates(uid, f)
-  const options = exact.dishes.length ? exact.dishes : eligible.dishes
+  const identity = catalogueIdentity(raw)
+  const literal = () => search(uid, f, Number.MAX_SAFE_INTEGER, identity)
+  const exact = literal()
+  if (identity && !exact.count) return exact
+  const options = exact.dishes.length ? exact.dishes : candidates(uid, f).dishes
   let ranked: Family[]
   try {
     ranked = await rankFamilies(
@@ -404,11 +435,11 @@ export async function hybridSearch(uid: number, f: Filters) {
     )
   } catch {
     // Compute a fresh exact result through the same policy filters after any model outage.
-    return search(uid, f)
+    return search(uid, f, f.limit ?? 50, identity)
   }
   const scores = new Map(ranked.map((r) => [r.family, r.score]))
   // Exact dish, restaurant and ID requests preserve their original match set.
-  const live = exact.dishes.length ? search(uid, f, Number.MAX_SAFE_INTEGER) : candidates(uid, f)
+  const live = exact.dishes.length ? literal() : candidates(uid, f)
   const matches = live.dishes.filter((d) => exact.dishes.length || scores.has(familyName(d.name)))
   if (!f.sort || f.sort === 'recommended')
     matches.sort(

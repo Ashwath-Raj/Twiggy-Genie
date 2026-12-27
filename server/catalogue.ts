@@ -136,7 +136,13 @@ export function validate(d: Item, p: Profile) {
     context: { dishId: d.id, restaurantId: d.restaurant_id },
   })
 }
-export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
+export type CatalogueIdentity = (dish: Dish, restaurant: Restaurant) => boolean
+export function search(
+  uid: number,
+  f: Filters,
+  resultLimit = f.limit ?? 50,
+  identity?: CatalogueIdentity,
+) {
   const p = effective(uid),
     m = memory(uid)
   const now = Date.now()
@@ -165,9 +171,14 @@ export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
       r.id,
     )) {
       const d: Dish = JSON.parse(row.body)
+      if (identity && !identity(d, r)) continue
       const label = [d.name, r.name, r.cuisine, d.id, r.id].join(' ').toLowerCase()
       const knowledge = evidence(d)
-      if (!words.every((w) => label.includes(w)) && !ingredientMatch(knowledge, f.query ?? ''))
+      if (
+        !identity &&
+        !words.every((w) => label.includes(w)) &&
+        !ingredientMatch(knowledge, f.query ?? '')
+      )
         continue
       const reason = exclusion(d, p, f, knowledge)
       if (reason) {
