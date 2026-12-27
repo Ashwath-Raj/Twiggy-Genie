@@ -2,9 +2,12 @@ import { z } from 'zod'
 
 export const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
 const minutesInDay = 1440
-const windows = z
-  .array(z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d-(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/))
-  .max(4)
+const hoursPattern = /^(?:[01]\d|2[0-3]):[0-5]\d-(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/
+export const operatingHours = z
+  .string()
+  .regex(hoursPattern, 'Enter hours as HH:MM-HH:MM. Use 00:00-24:00 for all day.')
+  .refine((value) => value.slice(0, 5) !== value.slice(6), 'Opening and closing times must differ.')
+const windows = z.array(z.string().regex(hoursPattern)).max(4)
 const dateKey = z
   .string()
   .regex(/^\d{4}-\d\d-\d\d$/)

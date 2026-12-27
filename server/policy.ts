@@ -1,3 +1,5 @@
+import { dietary } from './diet-definitions.ts'
+export { dietary }
 import { z } from 'zod'
 import { all, db, one, run, tx, user } from './db.ts'
 import { evidence, type FoodEvidence } from './food-knowledge.ts'
@@ -75,16 +77,6 @@ export function endOrder(uid: number, version: number, key?: string) {
   )
 }
 
-export function dietary(d: Dish, diet: Profile['diet']) {
-  return (
-    diet === 'nonveg' ||
-    (diet === 'jain'
-      ? d.jain_friendly === true && d.veg_type === 'veg'
-      : diet === 'veg'
-        ? d.veg_type === 'veg'
-        : d.veg_type !== 'nonveg')
-  )
-}
 const metadata = z.object({
   allergens: z.array(allergens),
   veg_type: z.enum(['veg', 'egg', 'nonveg']),

@@ -12,6 +12,7 @@ test('18-806 stdio and authenticated HTTP share schemas, diet, budget, ownership
   process.env.DB_PATH = ':memory:'
   process.env.QUIET = '1'
   const { makeApp } = await import('../server/app.ts')
+  const { coreOutput, checkToolResult } = await import('../server/mcp-output.ts')
   const { seed } = await import('../server/seed.ts')
   const { evaluation, authenticate } = await import('../server/auth.ts')
   const { db, hash } = await import('../server/db.ts')
@@ -83,6 +84,12 @@ test('18-806 stdio and authenticated HTTP share schemas, diet, budget, ownership
     const result = await c.callTool({ name, arguments: fields })
     assert.ok(result.isError)
     assert.equal((result.structuredContent as { error: { code: string } }).error.code, code)
+    if (name === 'add_to_cart') {
+      checkToolResult(coreOutput.add_to_cart, result)
+      assert.throws(() => checkToolResult(coreOutput.add_to_cart, { ...result, isError: false }), {
+        code: 'INVALID_TOOL_RESULT',
+      })
+    }
   }
   const [pick] = (await call(bridge, 'get_recommendations', { limit: 1 })).picks as {
     dish: { id: string; price: number }
@@ -104,6 +111,39 @@ test('18-806 stdio and authenticated HTTP share schemas, diet, budget, ownership
   const cart = await call(bridge, 'add_to_cart', line, key)
   assert.equal(cart.total, pick.dish.price)
   assert.deepEqual(cart, await call(direct, 'view_cart'))
+  // The peer might corrupt a correctly shaped success after SDK validation.
+  // Check the last boundary before the agent can turn it into another action.
+  for (const client of [direct, bridge]) {
+    const result = await client.callTool({ name: 'view_cart', arguments: {} })
+    checkToolResult(coreOutput.view_cart, result)
+    assert.ok(Array.isArray(result.content))
+    assert.ok(result.structuredContent && typeof result.structuredContent === 'object')
+    const conflicting = { ...result.structuredContent, eta: 0 }
+    const unsafe = {
+      error: { code: 'UNAVAILABLE', message: 'Authorization: Bearer synthetic-private-key' },
+    }
+    for (const fault of [
+      { ...result, private: 'unrequested' },
+      { ...result, content: [{ ...result.content[0], secret: 'unrequested' }] },
+      { ...result, content: [...result.content, ...result.content] },
+      { ...result, content: [{ type: 'text', text: '{}' }] },
+      { ...result, structuredContent: undefined },
+      { ...result, isError: 'false' },
+      { ...result, isError: true },
+      {
+        structuredContent: conflicting,
+        content: [{ type: 'text', text: JSON.stringify(conflicting) }],
+      },
+      {
+        structuredContent: unsafe,
+        isError: true,
+        content: [{ type: 'text', text: JSON.stringify(unsafe) }],
+      },
+    ])
+      assert.throws(() => checkToolResult(coreOutput.view_cart, fault), {
+        code: 'INVALID_TOOL_RESULT',
+      })
+  }
   assert.equal((await call(other, 'view_cart')).total, 0)
   const preview = await call(direct, 'preview_order')
   const ticket = { confirmation_id: preview.confirmation_id }

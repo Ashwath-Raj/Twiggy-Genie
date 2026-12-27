@@ -1,3 +1,4 @@
+import { operatingHours } from './orders/weekly-hours.ts'
 import { recordMcpSpan } from './request-traces.ts'
 import { meals, occasions } from './preferences/recommendation-context.ts'
 import { weatherSelection } from './providers/recommendation-weather.ts'
@@ -174,7 +175,7 @@ export function registerCommerceMcp(
       restaurant_id: rid,
       name: z.string().min(1).max(80),
       city: profile.shape.city,
-      hours: z.string().regex(/^\d\d:\d\d-\d\d:\d\d$/),
+      hours: operatingHours,
       delivers_to_city: z.boolean(),
     }),
     ({ restaurant_id }) => availability(uid, restaurant_id),

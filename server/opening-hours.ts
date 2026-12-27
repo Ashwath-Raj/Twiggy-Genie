@@ -1,8 +1,8 @@
-import { isScheduledOpen, type WeeklyHours } from './orders/weekly-hours.ts'
+import { operatingHours, isScheduledOpen, type WeeklyHours } from './orders/weekly-hours.ts'
 import { isMainThread } from 'node:worker_threads'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { z } from 'zod'
+export { operatingHours }
 import { db, one, run } from './db.ts'
 import type { Restaurant } from './schema.ts'
 import { invalidateRestaurant } from './commerce-invalidation.ts'
@@ -19,12 +19,7 @@ export function setFixtureOpeningTime(at?: number) {
 }
 const dayMinutes = 24 * 60
 const indiaOffset = 330
-const hoursPattern = /^(?:[01]\d|2[0-3]):[0-5]\d-(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/
 const toMinute = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
-export const operatingHours = z
-  .string()
-  .regex(hoursPattern, 'Enter hours as HH:MM-HH:MM. Use 00:00-24:00 for all day.')
-  .refine((value) => value.slice(0, 5) !== value.slice(6), 'Opening and closing times must differ.')
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS restaurant_weekly_hours (rid TEXT PRIMARY KEY REFERENCES restaurants ON DELETE CASCADE, body TEXT NOT NULL);
