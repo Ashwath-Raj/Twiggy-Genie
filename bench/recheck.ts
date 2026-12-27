@@ -50,6 +50,7 @@ export function recheck(
         DB_PATH: ':memory:',
         QUIET: '1',
         BUILD_REVISION: revision,
+        STEP_MS: process.env.STEP_MS,
         FOOD_KNOWLEDGE_SYNTHETIC: process.env.FOOD_KNOWLEDGE_SYNTHETIC,
         FOOD_KNOWLEDGE_REQUIRE_REVIEWED: process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED,
       },

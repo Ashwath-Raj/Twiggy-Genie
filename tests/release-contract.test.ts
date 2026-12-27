@@ -112,3 +112,56 @@ test('9-562 installed ONNX, OCR and compiled client bytes are covered independen
     assert.equal(identity(), fingerprint)
   }
 })
+
+test('9-562 trigger bodies, CHECK expressions, views and index predicates bind the migrated business rules', () => {
+  const original = migrationIdentity(db)
+  const fingerprint = (extra: string) => {
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec(extra)
+      return migrationIdentity(db)
+    } finally {
+      db.exec('ROLLBACK')
+    }
+  }
+  assert.notEqual(
+    fingerprint('CREATE TABLE rules(v INTEGER CHECK(v>0))'),
+    fingerprint('CREATE TABLE rules(v INTEGER CHECK(v>=0))'),
+  )
+  const trigger = 'CREATE TRIGGER rule AFTER INSERT ON cart BEGIN SELECT '
+  assert.notEqual(fingerprint(trigger + '1; END;'), fingerprint(trigger + '2; END;'))
+  assert.notEqual(fingerprint('DROP TRIGGER remember_eligible_order'), original)
+  assert.notEqual(
+    fingerprint('CREATE VIEW scoped AS SELECT uid FROM cart WHERE qty>0'),
+    fingerprint('CREATE VIEW scoped AS SELECT uid FROM cart WHERE qty>1'),
+  )
+  assert.notEqual(
+    fingerprint('CREATE INDEX scoped ON cart(qty) WHERE qty>1'),
+    fingerprint('CREATE INDEX scoped ON cart(qty) WHERE qty>0'),
+  )
+  assert.equal(migrationIdentity(db), original)
+})
+
+test('9-558 9-562 changing the delivery clock invalidates evaluation without invalidating identical defaults', async () => {
+  const { configuration } = await import('../bench/qualification.ts')
+  const { validateStartup } = await import('../server/runtime/startup.ts')
+  const base = { NODE_ENV: 'production', DB_PATH: '/data/shop.sqlite' }
+  const prior = process.env.STEP_MS
+  try {
+    delete process.env.STEP_MS
+    const normal = configuration()
+    process.env.STEP_MS = '30000'
+    assert.deepEqual(configuration(), normal)
+    process.env.STEP_MS = '2000'
+    assert.notEqual(configuration().runtime, normal.runtime)
+    assert.notEqual(configuration().fingerprint, normal.fingerprint)
+    assert.throws(() => validateStartup({ ...base, STEP_MS: 'bad' }), /STEP_MS/)
+    assert.throws(
+      () => validateStartup({ ...base, TWIGGY_TEST_SIM_EXIT_AFTER_EFFECT: '1' }),
+      /TWIGGY_TEST_SIM/,
+    )
+  } finally {
+    if (prior === undefined) delete process.env.STEP_MS
+    else process.env.STEP_MS = prior
+  }
+})

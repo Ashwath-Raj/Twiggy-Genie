@@ -79,6 +79,12 @@ def unpack(package, checksum, revision, root, preflight):
         record = json.loads(files["preflight.json"])
         scan = json.loads(files["vulnerabilities.json"])
         assert record["eligible"] and not record["reasons"]
+        assert hashes["sbom.cdx.json"] == record["security"]["sbomSha256"]
+        assert hashes["vulnerabilities.json"] == record["security"]["scanSha256"]
+        assert (
+            'TWIGGY_RELEASE_RECORD: "' + hashes["preflight.json"] + '"'
+            in files["compose.yaml"].decode()
+        )
         assert revision == build["commit"] == build["sourceLabel"] == record["revision"]
         image_id = build["imageId"]
         assert image_id == record["security"]["imageId"] == scan["Metadata"]["ImageID"]
@@ -138,7 +144,12 @@ def run(args, scratch):
     port = args.port
     base = f"http://127.0.0.1:{port}"
     env = dict(item.split("=", 1) for item in build["environment"])
-    env.update(TWIGGY_RELEASE_IMAGE=build["imageId"], HOST="127.0.0.1", PORT=str(port))
+    env.update(
+        TWIGGY_RELEASE_RECORD=sha256(report.read_bytes()).hexdigest(),
+        TWIGGY_RELEASE_IMAGE=build["imageId"],
+        HOST="127.0.0.1",
+        PORT=str(port),
+    )
     client = {
         "BASE_URL": base,
         "RELEASE_SMOKE_STATE": str(scratch / "api.json"),

@@ -6,7 +6,8 @@ commit="$2"
 [[ "$(docker image inspect --format '{{.Id}}' "$image")" == "$(docker inspect --format '{{.Image}}' twiggy-ci)" ]]
 docker cp verification/official.json twiggy-ci:/tmp/preflight-report.json
 docker cp verification/release-security.json twiggy-ci:/tmp/release-security.json
-docker exec -i -e DB_PATH=/tmp/official-check.sqlite twiggy-ci node --input-type=module < scripts/ci/preflight.mjs > verification/preflight.json
+image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+docker exec -i -e STEP_MS=30000 -e DB_PATH=/tmp/official-check.sqlite twiggy-ci node --input-type=module < scripts/ci/preflight.mjs > verification/preflight.json
 jq -e --arg commit "$commit" '.eligible and .revision==$commit' verification/preflight.json >/dev/null
 root="$(pwd)"
 directory="$root/release"
@@ -50,9 +51,9 @@ stop_cleanly() {
 cp compose.yaml docs/operations/RELEASE.md scripts/ci/verify-image.sh "$bundle/"
 sed -i '/    command:/d; /    environment:$/d; /NODE_ENV: test/c\      - ./preflight.json:/app/preflight.json:ro' "$bundle/compose.yaml"
 printf 'TWIGGY_IMAGE=%s\nTWIGGY_PORT=3000\n' "$image" > "$bundle/.env"
-image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+digest=$(sha256sum verification/preflight.json | cut -d' ' -f1)
 jq -e --arg id "$image_id" '.security.imageId == $id and .security.releaseFindings==0 and .security.fixableFindings==0' verification/preflight.json >/dev/null
-printf '    environment:\n      TWIGGY_RELEASE_IMAGE: "%s"\n' "$image_id" > "$scratch/identity"
+printf '    environment:\n      TWIGGY_RELEASE_IMAGE: "%s"\n      TWIGGY_RELEASE_RECORD: "%s"\n' "$image_id" "$digest" > "$scratch/identity"
 sed -i "/    cap_drop:/r $scratch/identity" "$bundle/compose.yaml"
 # Verify that even a valid record for the same revision cannot authorize a different image.
 if timeout 45 docker run --rm -e TWIGGY_RELEASE_IMAGE=wrong -v "$root/verification/preflight.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
@@ -60,20 +61,29 @@ grep -F 'Release image qualification required' "$scratch/denied" >/dev/null
 echo 'PASS mismatched release identity rejected'
 # A direct boot must check mounted assets before opening persistent storage.
 printf 'incorrect model bytes' > "$scratch/altered-model"
-if timeout 45 docker run --rm -e "TWIGGY_RELEASE_IMAGE=$image_id" -v "$root/verification/preflight.json:/app/preflight.json:ro" -v "$scratch/altered-model:/app/var/voice-model/onnx/encoder_model_quantized.onnx:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+if timeout 45 docker run --rm -e "TWIGGY_RELEASE_IMAGE=$image_id" -e "TWIGGY_RELEASE_RECORD=$digest" -v "$root/verification/preflight.json:/app/preflight.json:ro" -v "$scratch/altered-model:/app/var/voice-model/onnx/encoder_model_quantized.onnx:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
 grep -F 'Release content qualification required' "$scratch/denied" >/dev/null
 echo 'PASS changed packaged speech weights rejected'
-if timeout 45 docker run --rm -e "TWIGGY_RELEASE_IMAGE=$image_id" -e BUILD_REVISION=wrong -v "$root/verification/preflight.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+if timeout 45 docker run --rm -e "TWIGGY_RELEASE_IMAGE=$image_id" -e "TWIGGY_RELEASE_RECORD=$digest" -e BUILD_REVISION=wrong -v "$root/verification/preflight.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
 grep -F 'Release source revision required' "$scratch/denied" >/dev/null
 echo 'PASS overridden source revision rejected'
+if timeout 45 docker run --rm -e "TWIGGY_RELEASE_IMAGE=$image_id" -e TWIGGY_RELEASE_RECORD=other -v "$root/verification/preflight.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+grep -F 'Release preflight digest required' "$scratch/denied" >/dev/null
+echo 'PASS substituted preflight rejected before storage'
+if timeout 45 docker run --rm -e NODE_ENV=test -e BUILD_REVISION=local "$image" node server/main.ts --local-evaluation >"$scratch/denied" 2>&1; then exit 1; fi
+grep -F 'Release production configuration required' "$scratch/denied" >/dev/null
+echo 'PASS versioned image rejects development Compose mode'
 # Each test must fail for the expected gate, rather than simply timing out.
 reject_record() {
-  local expression="$1" reason="$2"
+  local expression="$1" reason="$2" changed
   jq "$expression" verification/preflight.json > "$scratch/negative.json"
-  if timeout 70 docker run --rm -e "TWIGGY_RELEASE_IMAGE=$image_id" -v "$scratch/negative.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+  changed=$(sha256sum "$scratch/negative.json" | cut -d' ' -f1)
+  if timeout 70 docker run --rm -e "TWIGGY_RELEASE_IMAGE=$image_id" -e "TWIGGY_RELEASE_RECORD=$changed" -v "$scratch/negative.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
   grep -F "$reason" "$scratch/denied" >/dev/null || { tail -10 "$scratch/denied"; exit 1; }
   printf 'PASS blocked %s\n' "$expression"
 }
+reject_record 'del(.security.scanSha256)' 'Release image qualification required'
+reject_record 'del(.security.sbomSha256)' 'Release image qualification required'
 reject_record '.security.releaseFindings=1' 'Release image qualification required'
 reject_record '.instance="different-build"' 'Release image qualification required'
 reject_record '.contract.schema="obsolete"' 'Release migration qualification required'

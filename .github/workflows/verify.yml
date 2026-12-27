@@ -158,7 +158,9 @@ jobs:
           jq -e '.metadata.component and (.components|length > 0)' verification/container.cdx.json >/dev/null
           image_id="$(docker image inspect --format '{{.Id}}' "$image")"
           jq -e --arg id "$image_id"             '.Metadata.ImageID == $id and (.Results | type == "array" and length > 0)'             verification/container-vulnerabilities.json >/dev/null
-          jq '{imageId:.Metadata.ImageID, releaseFindings:([.Results[].Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length), fixableFindings:([.Results[].Vulnerabilities[]? | select((.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") | length > 0))] | length)}'             verification/container-vulnerabilities.json > verification/release-security.json
+          scan=$(sha256sum verification/container-vulnerabilities.json | cut -d' ' -f1)
+          sbom=$(sha256sum verification/container.cdx.json | cut -d' ' -f1)
+          jq --arg scan "$scan" --arg sbom "$sbom" '{scanSha256:$scan,sbomSha256:$sbom,imageId:.Metadata.ImageID, releaseFindings:([.Results[].Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length), fixableFindings:([.Results[].Vulnerabilities[]? | select((.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") | length > 0))] | length)}'             verification/container-vulnerabilities.json > verification/release-security.json
           jq -r '"release_findings=\(.releaseFindings)", "fixable_findings=\(.fixableFindings)"' verification/release-security.json >> "$GITHUB_OUTPUT"
       - name: Start image with persistent storage
         run: bash scripts/ci/container.sh "twiggy:$BUILD_SHA" start | tee verification/startup.log
@@ -231,10 +233,11 @@ jobs:
           test -s verification/product-ranking.json
           COHORT_OUTPUT=verification/recommendation-cohorts.json node tests/recommendation-cohorts.mjs | tee verification/recommendation-cohorts.log
           test -s verification/recommendation-cohorts.json
-          docker exec -e DB_PATH=/tmp/official-check.sqlite twiggy-ci node bench/run.ts | tee verification/official.log
+          docker exec -e DB_PATH=/tmp/official-check.sqlite -e STEP_MS=30000 twiggy-ci node bench/run.ts | tee verification/official.log
           docker exec -i twiggy-ci node --input-type=module < scripts/ci/official-evidence.mjs > verification/official.json
           docker cp twiggy-ci:/tmp/official-check.sqlite "$RUNNER_TEMP/official-check.sqlite"
           python3 tests/check_bench.py "$RUNNER_TEMP/official-check.sqlite" > verification/receipt-check.json
+          python3 evidence/targeted/diagnoses.py "$RUNNER_TEMP/official-check.sqlite" verification/official.json > verification/diagnoses.json
       - name: Build and reload the local package
         run: bash scripts/ci/release.sh "twiggy:$BUILD_SHA" "$BUILD_SHA" | tee verification/release-smoke.log
       - name: Upload the verified clean-install candidate

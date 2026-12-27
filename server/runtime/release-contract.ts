@@ -65,7 +65,17 @@ export function migrationIdentity(db: DatabaseSync) {
     keys.all(table.name),
     relations.all(table.name),
   ])
-  return sha(JSON.stringify([schema, complete]))
+  // PRAGMAs omit CHECK expressions, trigger bodies, views and partial-index
+  // predicates. Bind SQLite's persisted definitions verbatim. Row IDs,
+  // b-tree roots, optimizer statistics and user content never enter the hash.
+  const definitions = db
+    .prepare(
+      `SELECT type,name,tbl_name,sql FROM main.sqlite_schema
+      WHERE name NOT GLOB 'sqlite_*' AND type IN ('table','view','trigger','index')
+      ORDER BY type,name`,
+    )
+    .all()
+  return sha(JSON.stringify([schema, complete, definitions]))
 }
 // Independent from BUILD_REVISION. Binds the evaluated checkout, compiled
 // client, fixture bytes, dependency lock and runner to the mounted report.
@@ -133,7 +143,13 @@ export function verifyContract(
 export function verifyImage(
   record: {
     instance?: string
-    security?: { imageId: string; releaseFindings: number; fixableFindings: number }
+    security?: {
+      imageId: string
+      releaseFindings: number
+      fixableFindings: number
+      scanSha256?: string
+      sbomSha256?: string
+    }
   },
   instance: string,
   expected: string | undefined,
@@ -144,6 +160,8 @@ export function verifyImage(
     record.security?.imageId !== expected ||
     record.security.releaseFindings !== 0 ||
     record.security.fixableFindings !== 0 ||
+    !/^[a-f0-9]{64}$/.test(record.security.scanSha256 ?? '') ||
+    !/^[a-f0-9]{64}$/.test(record.security.sbomSha256 ?? '') ||
     !instance ||
     record.instance !== instance
   )

@@ -9,6 +9,15 @@ export function validateStartup(env: NodeJS.ProcessEnv) {
     invalid('DB_PATH')
   if (env.PORT !== undefined && (!/^\d+$/.test(env.PORT) || +env.PORT < 1 || +env.PORT > 65535))
     invalid('PORT')
+  if (
+    env.STEP_MS !== undefined &&
+    (!/^\d+$/.test(env.STEP_MS) ||
+      Number(env.STEP_MS) < 1000 ||
+      !Number.isSafeInteger(Number(env.STEP_MS)))
+  )
+    invalid('STEP_MS')
+  if (env.TWIGGY_TEST_SIM_EXIT_AFTER_EFFECT !== undefined)
+    invalid('TWIGGY_TEST_SIM_EXIT_AFTER_EFFECT')
   // Production assets are the exact model directories bundled in the image.
   for (const field of [
     'DISCOVERY_MODELS',

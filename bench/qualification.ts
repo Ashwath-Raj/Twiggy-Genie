@@ -57,6 +57,7 @@ export function configuration(variant: ProfileKey = activeVariant()) {
       JSON.stringify([
         process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1',
         process.env.FOOD_KNOWLEDGE_SYNTHETIC === '1',
+        Math.max(1000, Number(process.env.STEP_MS) || 30000),
       ]),
     ),
   }
@@ -78,6 +79,7 @@ export function configuration(variant: ProfileKey = activeVariant()) {
         snapshot.fingerprint,
         process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1',
         process.env.FOOD_KNOWLEDGE_SYNTHETIC === '1',
+        Math.max(1000, Number(process.env.STEP_MS) || 30000),
       ]),
     ),
   }

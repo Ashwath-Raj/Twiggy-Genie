@@ -358,12 +358,23 @@ test('9-562 security, instance and expected image must all match', async () => {
   const { verifyImage } = await import('../bench/qualification.ts')
   const instance = crypto.randomUUID(),
     imageId = 'sha256:' + 'a'.repeat(64)
-  const record = { instance, security: { imageId, releaseFindings: 0, fixableFindings: 0 } }
+  const record = {
+    instance,
+    security: {
+      imageId,
+      releaseFindings: 0,
+      fixableFindings: 0,
+      scanSha256: 'a'.repeat(64),
+      sbomSha256: 'b'.repeat(64),
+    },
+  }
   verifyImage(record, instance, imageId)
   for (const altered of [
     {},
     { ...record, instance: crypto.randomUUID() },
     { ...record, security: { ...record.security, releaseFindings: 1 } },
+    { ...record, security: { ...record.security, scanSha256: undefined } },
+    { ...record, security: { ...record.security, sbomSha256: 'wrong' } },
     { ...record, security: { ...record.security, imageId: 'sha256:' + 'b'.repeat(64) } },
   ])
     assert.throws(() => verifyImage(altered, instance, imageId))
