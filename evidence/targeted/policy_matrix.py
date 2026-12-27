@@ -23,10 +23,10 @@ const request=JSON.parse(readFileSync(file))
 const {uid,session}=authenticate(request.auth)
 updateProfile(uid,{...user(uid),diet:'nonveg',allergens:['egg','dairy'],
                    addresses:[{label:'Test pickup',lat:12.9716,lng:77.5946}]})
-tighten(uid,{diet:'veg',allergens:['soy','egg'],budget:135})
+tighten(uid,{diet:'veg',allergens:['soy','egg'],budget:135,perItemPrice:115})
 const review=preview(uid,session)
 assert.equal(review.total,92)
-assert.deepEqual(review.limits,{diet:'veg',allergens:['dairy','egg','soy'],budget:135,unresolved:false})
+assert.deepEqual(review.limits,{diet:'veg',allergens:['dairy','egg','soy'],budget:135,perItemPrice:115,unresolved:false})
 assert.equal(review.destination,'Test pickup')
 assert.equal(review.requires_renewal,false)
 const body=JSON.parse(request.body)
@@ -92,6 +92,7 @@ with tempfile.TemporaryDirectory(prefix="twiggy-limits-") as tmp:
                         route=row["route"],
                         point=row.get("point", "first"),
                         budget=135,
+                        perItemPrice=115,
                         allergens=["dairy", "egg", "soy"],
                         diet="veg",
                         unresolved=False,

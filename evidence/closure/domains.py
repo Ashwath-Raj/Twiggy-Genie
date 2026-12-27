@@ -231,6 +231,9 @@ def receipt_limits(value, profile, policy):
         budget=min(profile["budget"], policy.get("budget", profile["budget"])),
         unresolved=bool(profile.get("unresolved") or policy.get("unresolved")),
     )
+    if "perItemPrice" in policy:
+        expected["perItemPrice"] = policy["perItemPrice"]
+        assert all(i["price"] <= policy["perItemPrice"] for i in value["items"])
     assert set(value) == {
         "items",
         "total",

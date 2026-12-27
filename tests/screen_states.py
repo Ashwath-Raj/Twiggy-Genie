@@ -575,6 +575,47 @@ def receipt_and_retry(browser):
     p.close()
 
 
+def price_scope(browser):
+    p = new_page(browser)
+    visit(p)
+    d = dialog(p)
+    token = p.evaluate("sessionStorage.getItem('twiggy')")
+
+    def stored(path):
+        response = p.request.get(base + "/api/" + path, headers={"Authorization": "Bearer " + token})
+        assert response.ok
+        return response.json()
+
+    def message(text):
+        field = p.get_by_role("textbox", name="Message Genie")
+        n = p.locator(".answer").count()
+        field.fill(text)
+        field.press("Enter")
+        expect(p.locator(".answer")).to_have_count(n + 1)
+
+    message("Add 2 Mysore Masala Dosa under 400 rupees each, total budget 900")
+    expect(button(p, "Confirm order · ₹544")).to_be_visible()
+    before = stored("cart")
+    assert before["total"] == 544 and before["limits"]["perItemPrice"] == 400
+    assert before["items"][0]["quantity"] == 2 and before["limits"]["budget"] == 900
+    visit(p)
+    press(button(p, "Cart 2"))
+    expect(d).to_contain_text("Budget · ₹900 · ₹400 per item")
+    expect(d).to_contain_text("Cart · ₹544")
+    check(p, "Cart price limits", "two portions", "unit and total caps", "retained after reload")
+    close(p)
+    message("My budget is 0")
+    after = stored("cart")
+    assert after["limits"]["budget"] == 0 and after["blocked"] and after["items"] == before["items"]
+    press(button(p, "Cart 2"))
+    expect(d).to_contain_text("Budget · ₹0 · ₹400 per item")
+    expect(d).to_contain_text(after["blocked"])
+    expect(button(d, "Review order · ₹544")).to_be_disabled()
+    check(p, "Blocked cart", "zero budget", "original lines retained", "approval disabled")
+    assert stored("orders") == []
+    p.close()
+
+
 def menu_review(browser):
     p = new_page(browser, operator)
     visit(p)
@@ -922,6 +963,7 @@ with sync_playwright() as pw:
         user = shopper(browser)
         ops(browser, user)
         menu_review(browser)
+        price_scope(browser)
         assert not any(pending_reads.values())
         assert not problems, problems
         print(

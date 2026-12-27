@@ -82,7 +82,13 @@ export function cart(uid: number, strict = false) {
     tax,
     discount,
     blocked,
-    limits: { diet: p.diet, allergens: p.allergens, budget: p.budget, unresolved: !!p.unresolved },
+    limits: {
+      diet: p.diet,
+      allergens: p.allergens,
+      budget: p.budget,
+      ...(p.perItemPrice !== undefined ? { perItemPrice: p.perItemPrice } : {}),
+      unresolved: !!p.unresolved,
+    },
     destination: p.addresses[0]?.label ?? p.city + ' centre',
     city: p.city,
   }

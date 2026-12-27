@@ -58,6 +58,10 @@ export function declaration(input: string) {
     .replace(/(peanuts?|dairy|eggs?|cashew) (?:और|aur) /giu, '$1 and ')
     .normalize('NFKC')
     .toLowerCase()
+    .replace(
+      /\b(budget|limit|cap|total|maximum)\s*(?:is\b|[:=])\s*(?=(?:₹|rs\.?|inr)?\s*\d)/g,
+      '$1 ',
+    )
     .replace(/[-_]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -121,6 +125,7 @@ export function declaration(input: string) {
     allergens: [...avoid],
     diet: relax && !dietChange ? undefined : diet,
     budget,
+    ...(perItemPrice !== undefined ? { perItemPrice } : {}),
     unresolved,
   }
   return {

@@ -214,7 +214,11 @@ export async function chat(req: Request, res: Response) {
         ...s.filters,
         diet: limits.diet,
         exclude_allergens: limits.allergens,
-        max_price: limits.budget,
+        // A search filters single dishes. A cart charges the sum of all portions.
+        max_price:
+          limits.perItemPrice === undefined
+            ? limits.budget
+            : Math.min(limits.perItemPrice, limits.budget ?? Infinity),
       }
       workflow.step('policy', 'apply-order-restrictions', performance.now() - policyStart, {
         unresolved: !!limits.unresolved,
@@ -423,11 +427,11 @@ export async function chat(req: Request, res: Response) {
             'preview_order',
             { renew_confirmation_id },
           )
-          if (f.max_price && cart.total > f.max_price)
+          if (cart.total > p.budget)
             fail(
               'BUDGET',
               'The cart exceeds the ₹' +
-                f.max_price +
+                p.budget +
                 ' limit from this conversation. Reduce the quantity or review your limits.',
             )
           if (cart.items.some((d) => exclusion(d, p, f)))
@@ -455,6 +459,9 @@ export async function chat(req: Request, res: Response) {
         if (intent !== 'refuse') {
           if (
             input.relax ||
+            (input.perItemPrice !== undefined &&
+              limits.perItemPrice !== undefined &&
+              input.perItemPrice > limits.perItemPrice) ||
             (/\bnon[ -]?veg/i.test(text) && p.diet !== 'nonveg') ||
             (input.restrictions.budget !== undefined &&
               limits.budget !== undefined &&
@@ -480,7 +487,7 @@ export async function chat(req: Request, res: Response) {
               text.trim(),
             )
           if (
-            input.restrictions.budget !== undefined &&
+            (input.restrictions.budget !== undefined || input.perItemPrice !== undefined) &&
             ((intent === 'select' && !selectionRequest && !query) ||
               (/^(?:please )?(?:keep|set|limit|cap|budget|my budget|my order|this order|the order|under|below|at most|no more than|i can spend)\b/i.test(
                 text.trim(),
@@ -492,6 +499,11 @@ export async function chat(req: Request, res: Response) {
               cart: await call('view_cart', {}),
               text: 'Your spending limit applies to this cart.',
             }
+          if (
+            (p.budget === 0 || p.perItemPrice === 0) &&
+            ['select', 'discover', 'combine', 'quantity', 'swap', 'usual'].includes(intent)
+          )
+            return refuse('Your ₹0 limit is active. No paid items are eligible.')
           if (input.declared && intent === 'clarify')
             return ask('I saved your order restrictions. What would you like to find?')
         }
@@ -521,7 +533,7 @@ export async function chat(req: Request, res: Response) {
             cuisine: f.cuisine,
             diet: f.diet,
             exclude_allergens: f.exclude_allergens,
-            budget: f.max_price || undefined,
+            budget: p.budget || undefined,
             max_eta: f.max_eta,
           }
           workflow.before('get_recommendations', params)
@@ -582,7 +594,10 @@ export async function chat(req: Request, res: Response) {
               s.choices.length &&
               /want me to add it/i.test(s.turns.at(-1)?.reply.text ?? '')
             ) {
-              await call('add_to_cart', { dish_id: s.choices[0].id, max_total: f.max_price })
+              await call('add_to_cart', {
+                dish_id: s.choices[0].id,
+                max_total: p.budget || undefined,
+              })
               return review()
             }
             if (!pending)
@@ -672,11 +687,11 @@ export async function chat(req: Request, res: Response) {
           case 'combine': {
             const basket = await call('view_cart')
             if (basket.blocked) return { kind: 'cart', cart: basket, text: basket.blocked }
-            const available = Math.min(p.budget, f.max_price ?? Infinity) - basket.total
+            const available = p.budget - basket.total
             if (available <= 0) return refuse('Your cart already uses the available budget.')
             const result = await call('search_restaurants', {
               ...f,
-              max_price: available,
+              max_price: Math.min(available, f.max_price ?? Infinity),
               restaurant_id: basket.items[0]?.restaurant_id ?? f.restaurant_id,
               limit: 100,
             })
@@ -749,7 +764,7 @@ export async function chat(req: Request, res: Response) {
               return refuse(
                 'Some items no longer match your current filters. Your cart is unchanged.',
               )
-            await call('add_to_cart', { ...first, also: rest, max_total: f.max_price })
+            await call('add_to_cart', { ...first, also: rest, max_total: p.budget })
             return review()
           }
           case 'quantity':
@@ -776,7 +791,7 @@ export async function chat(req: Request, res: Response) {
                 await call('add_to_cart', {
                   dish_id: s.choices[0].id,
                   quantity: count,
-                  max_total: f.max_price,
+                  max_total: p.budget,
                 })
                 return review()
               }
@@ -790,13 +805,13 @@ export async function chat(req: Request, res: Response) {
               if (!mild && !/\b(for|with)\b/i.test(text))
                 return ask('Which replacement dish would you like?')
               if (!query && !mild) return ask('What would you like instead of ' + old.name + '?')
+              const room = Math.floor((p.budget - cart.total + old.subtotal) / old.quantity)
+              if (room <= 0) return refuse('No replacement fits the remaining order budget.')
               const next = {
                 ...f,
                 query,
                 restaurant_id: old.restaurant_id,
-                max_price: Math.floor(
-                  ((f.max_price ?? p.budget) - cart.total + old.subtotal) / old.quantity,
-                ),
+                max_price: Math.min(f.max_price ?? Infinity, room),
               }
               if (mild) {
                 if (old.spice_level === 0)
@@ -813,7 +828,7 @@ export async function chat(req: Request, res: Response) {
                 dish_id: target.id,
                 quantity: old.quantity,
                 replace_dish_id: old.id,
-                max_total: f.max_price,
+                max_total: p.budget,
               })
               s.filters = f
               rememberEpisode(uid, 'dish substituted', target.id, old.name + ' → ' + target.name)
@@ -823,7 +838,7 @@ export async function chat(req: Request, res: Response) {
                 dish_id: old.id,
                 quantity: intent === 'remove' ? 0 : count,
                 mode: 'set',
-                max_total: f.max_price,
+                max_total: intent === 'remove' ? undefined : p.budget,
               })
               if (!updated.items.length)
                 return { kind: 'cart', cart: updated, text: 'Removed. Your cart is empty.' }
@@ -844,16 +859,16 @@ export async function chat(req: Request, res: Response) {
         if (!Number.isInteger(count) || count < 1 || count > 100)
           return ask('How many portions would you like, from 1 to 100?')
         const direct = ordinal >= 0 || /^(?:please )?add (?:it|that|this|the top one)/i.test(text)
-        const limit = Math.min(f.max_price ?? Infinity, p.budget)
+        const unitLimit = Math.min(f.max_price ?? Infinity, p.budget)
         s.filters = f
         if (!direct && intent === 'select' && !plan.specific)
           return ask('Which dish should I look up?')
         const selections = direct
           ? null
-          : await call('search_restaurants', { ...f, max_price: limit, limit: 100 })
+          : await call('search_restaurants', { ...f, max_price: unitLimit, limit: 100 })
         const previous = s.choices[0]
         const eligible = (selections?.dishes ?? s.choices).filter(
-          (d) => !exclusion(d, p, f) && d.price <= limit,
+          (d) => !exclusion(d, p, f) && d.price <= unitLimit,
         )
         const options = eligible
           .filter(
@@ -890,12 +905,12 @@ export async function chat(req: Request, res: Response) {
               limit: 3,
             })
             const min = alternatives.dishes[0]?.price
-            if (min && min * count > limit)
+            if (min && min * count > p.budget)
               return ask(
                 'No matching option was found. Even the cheapest available alternative for ' +
                   count +
                   ' portions exceeds ₹' +
-                  limit +
+                  p.budget +
                   '. Orders above ₹2,000 also need a second approval. Would you like fewer portions?',
               )
           }
@@ -912,15 +927,15 @@ export async function chat(req: Request, res: Response) {
         const choices = (unique.length >= 3 ? unique : options).slice(0, 4)
         if (!direct) s.choices = choices
         if (intent === 'select') {
-          if (chosen.price * count > limit)
+          if (chosen.price * count > p.budget)
             return ask(
               'That comes to ₹' +
                 chosen.price * count +
                 ', above your ₹' +
-                limit +
+                p.budget +
                 ' limit. Would you like fewer portions?',
             )
-          await call('add_to_cart', { dish_id: chosen.id, quantity: count, max_total: limit })
+          await call('add_to_cart', { dish_id: chosen.id, quantity: count, max_total: p.budget })
           return review()
         }
         if (named && !plan.another) {

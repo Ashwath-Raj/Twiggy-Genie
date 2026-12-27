@@ -768,7 +768,11 @@ function App() {
       {cart && (
         <div className="limits">
           <div className="between">
-            <strong>Budget · ₹{cart.limits.budget}</strong>
+            <strong>
+              Budget · ₹{cart.limits.budget}
+              {cart.limits.perItemPrice !== undefined &&
+                ' · ₹' + cart.limits.perItemPrice + ' per item'}
+            </strong>
             <span>Cart · ₹{cart.total}</span>
           </div>
           <small>

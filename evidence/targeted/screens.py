@@ -40,7 +40,7 @@ panels = {
     "memory": ["Preference memory"],
     "simulation": ["Digital twin", "Scenario editor", "Saved scenarios"],
     "recommendations": ["Meal recommendations"],
-    "cart": ["Cart", "Cart and proposals"],
+    "cart": ["Cart", "Cart and proposals", "Cart price limits", "Blocked cart"],
     "login": ["Account registration", "Account sign in", "Account recovery"],
     "profile": ["Preferences"],
     "orders": ["Order history", "Receipt and order timeline"],

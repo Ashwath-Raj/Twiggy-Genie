@@ -10,10 +10,11 @@ const schema = z.strictObject({
   diet: diet.optional(),
   allergens: z.array(allergens).default([]),
   budget: z.number().nonnegative().optional(),
+  perItemPrice: z.number().nonnegative().optional(),
   unresolved: z.boolean().optional(),
 })
 export type Restrictions = z.infer<typeof schema>
-export type Policy = Profile & { unresolved?: boolean }
+export type Policy = Profile & { unresolved?: boolean; perItemPrice?: number }
 // Preserve the shopper's history, but never reuse selections or approvals across orders.
 export function clearOrderContext(uid: number) {
   run(
@@ -39,6 +40,9 @@ export function combine(a: Restrictions, b: Restrictions): Restrictions {
     allergens: [...new Set([...a.allergens, ...b.allergens])].sort(),
     ...(a.budget !== undefined || b.budget !== undefined
       ? { budget: Math.min(a.budget ?? Infinity, b.budget ?? Infinity) }
+      : {}),
+    ...(a.perItemPrice !== undefined || b.perItemPrice !== undefined
+      ? { perItemPrice: Math.min(a.perItemPrice ?? Infinity, b.perItemPrice ?? Infinity) }
       : {}),
     ...(a.unresolved || b.unresolved ? { unresolved: true } : {}),
   })
@@ -146,6 +150,8 @@ export function exclusion(d: Dish, p: Policy, f: Filters = {}, knowledge?: FoodE
   }
   if (p.dislikes.some((t) => d.name.toLowerCase().includes(t.toLowerCase())))
     return 'This dish matches a saved dislike.'
+  if (p.perItemPrice !== undefined && d.price > p.perItemPrice)
+    return 'This dish exceeds your ₹' + p.perItemPrice + ' per-item limit.'
 }
 
 // Upgrade pre-policy databases once. Old tickets have no authenticated session binding.

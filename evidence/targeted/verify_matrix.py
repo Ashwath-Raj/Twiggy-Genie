@@ -154,6 +154,7 @@ def check(directory, rev, ci):
         assert len(variants) == 8 and {(v["i"], v["point"]) for v in variants} == expected
         for v in variants:
             assert v["build"] == rev and v["passed"] and v["budget"] == 135 and v["receiptTotal"] == 92
+            assert v["perItemPrice"] == 115
             assert (
                 v["diet"] == "veg"
                 and v["allergens"] == ["dairy", "egg", "soy"]
@@ -209,7 +210,7 @@ def check(directory, rev, ci):
                 "",
                 "## Additional checkout controls",
                 "",
-                "These controls repeat HTTP operation 28 and MCP operation 58 with a second set of preconditions. They do not increase the count of distinct operations. Both independent first placements and all six boundaries passed. The complete preview fingerprint, ₹92 receipt, ₹135 cap, vegetarian restriction, combined dairy, egg and soy exclusions, resolved status, destination, original cart lines, consumed ticket, account version and removal of the temporary order policy were checked against separate prior rows. The two first commits and four snapshots at each additional boundary give 26 further observations.",
+                "These controls repeat HTTP operation 28 and MCP operation 58 with a second set of preconditions. They do not increase the count of distinct operations. Both independent first placements and all six boundaries passed. The complete preview fingerprint, ₹92 receipt, ₹135 total cap, ₹115 unit cap, vegetarian restriction, combined dairy, egg and soy exclusions, resolved status, destination, original cart lines, consumed ticket, account version and removal of the temporary order policy were checked against separate prior rows. The two first commits and four snapshots at each additional boundary give 26 further observations.",
             ]
         )
     (directory / "MATRIX.md").write_text("\n".join(lines) + "\n")
