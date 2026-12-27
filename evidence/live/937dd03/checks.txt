@@ -1,0 +1,22 @@
+PASS HTTPS health and readiness
+PASS storefront origin allowed, unrelated origin denied, test tokens issued
+PASS MCP anonymous denial and eight core tools
+PASS search_restaurants accepted
+PASS get_menu accepted
+PASS add_to_cart accepted
+PASS view_cart accepted
+PASS place_order rejected
+PASS preview_order accepted
+PASS place_order rejected
+PASS place_order accepted
+PASS track_order rejected
+PASS track_order accepted
+PASS cancel_order accepted
+PASS isolated synthetic receipt and cancellation
+LIVE chat PASS [ 'openai/gpt-oss-20b', 275 ]
+LIVE retrieval PASS 4
+LIVE photo PASS [ 'Masala Dosa' ]
+LIVE menu PASS [ 'Gemini Flash Lite', 2 ]
+LIVE speak PASS 94622
+LIVE speech PASS true
+Additional recognition probe for Masala dosa please returned Manala dosa please. Partial transcription.

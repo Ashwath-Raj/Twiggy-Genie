@@ -1,8 +1,12 @@
+![Twiggy Genie — Find a meal. Check the cart. Approve the order.](docs/brand/genie.svg)
+
+[**Open the demo**](https://twiggy-genie-b59e173.vercel.app) · [**Architecture**](ARCHITECTURE.md) · [**All 21 MCP tools**](ARCHITECTURE.md#-mcp-tool-directory) · [**Interview notes**](ARCHITECTURE.md#-interview-notes)
+
 # Twiggy Genie
 
 Twiggy Genie helps a shopper turn a request such as “Find a vegetarian dinner for two under ₹600” into a reviewed order. Chat, the browser and an authenticated MCP client work against the same catalogue, policy, cart and order history. Prices are in INR. **Payment, delivery and restaurant operations are simulated.**
 
-## Live hackathon demo
+## 🟠 Live hackathon demo
 
 [Open Twiggy Genie](https://twiggy-genie-b59e173.vercel.app) · [Commerce API health](https://twiggy-genie-b59e173.onrender.com/health) · [Readiness](https://twiggy-genie-b59e173.onrender.com/ready) · [Authenticated MCP endpoint](https://twiggy-genie-b59e173.onrender.com/mcp)
 
@@ -10,11 +14,28 @@ The Vercel storefront and Render Free backend use the same public URLs across re
 
 The [first hosted AI run](evidence/live/935e064/official.json) on revision `935e064` scored **34/40** with zero recorded violations, 5/5 approved checkouts, 1.55 calls and 2,885.93 ms per task. Cost was unmeasured. Cohere search and Gemini photo and menu discovery worked. Groq speech recognized the brownie request but misheard a short dosa request. The initial chat model was unavailable and the deterministic fallback handled ordering. The follow-up uses GPT-OSS 20B and Whisper Large v3. See [the deployment branch](https://github.com/Ashwath-Raj/Twiggy-Genie/tree/deploy/render-b59e173) for the current runtime pin and deployment evidence.
 
-[Original hackathon checklist and limitations](evidence/live/b59e173/CHECKLIST.md) · [Architecture](docs/architecture/ARCHITECTURE.md) · [Render configuration](https://github.com/Ashwath-Raj/Twiggy-Genie/blob/deploy/render-b59e173/Dockerfile.render)
+[Original hackathon checklist and limitations](evidence/live/b59e173/CHECKLIST.md) · [Architecture](ARCHITECTURE.md) · [Render configuration](https://github.com/Ashwath-Raj/Twiggy-Genie/blob/deploy/render-b59e173/Dockerfile.render)
 
 [Product status](docs/quality/STATUS.md) · [Requirements](docs/product/FEATURES.md) · [Documentation](docs/README.md) · [API and MCP](docs/api/API.md) · [Release and recovery](docs/deployment/README.md)
 
-## Try it locally
+## 🟠 Product features
+
+![Discover eligible dishes, review the cart and approve the exact order](docs/brand/journey.svg)
+
+| Experience | What you can do |
+| --- | --- |
+| Discovery | Explore 120 restaurants and 3,000 dishes across six cities. Filter by price, cuisine, ETA, spice, rating and dietary needs. |
+| Genie | Ask in English or Hinglish, follow tool calls, change quantities, swap dishes and confirm a preview. |
+| Media | Record speech, review a transcript, hear replies, identify food photos and extract menu items from screenshots or PDF pages. |
+| Safety | Apply dietary and allergen restrictions, block closed restaurants, enforce budgets and renew high-value approvals. |
+| Orders | Track simulated progress, review receipts, cancel eligible orders and explore spending history. |
+| Personalization | Review preference evidence, revise or erase learned preferences and disable personalization. |
+| Planning | Draft meal plans, manage reminders and coordinate group contributions, participant budgets and host review. |
+| Operations | Authorized operators can review menu and inventory changes, inspect traces, compare model experiments and investigate evaluation failures. |
+
+See [how the app is deployed](ARCHITECTURE.md), [API and tool contracts](docs/api/API.md) and [verification limits](docs/quality/STATUS.md). Operator functions require a separate role. Public demo users have shopper access.
+
+## 🟠 Try it locally
 
 Use Node 24.21.0 and a local filesystem with SQLite locking. The first start downloads verified discovery and speech assets. Local speech synthesis also needs eSpeak NG.
 
@@ -58,7 +79,7 @@ curl --fail http://127.0.0.1:3000/health
 
 Use the default local revision for this development build. Only an unversioned local image accepts evaluation mode in source Compose. A revisioned image requires its own release bundle. The verified release bundle uses a read-only preflight report instead. Compose binds to loopback and keeps data in a named volume. Use `docker compose down` to stop it while retaining the volume. [Deployment and backup](docs/deployment/README.md) explains the package gate, encrypted restore and rollback.
 
-## Order a meal
+## 🟠 Order a meal
 
 1. Choose a city and set dietary restrictions, allergens and budget. Ask Genie for a dish or explore a menu. Recommendations can use saved preferences.
 2. Compare price, availability and estimated time. Change quantities or substitute a dish. Meal plans and group proposals are drafts.
@@ -67,7 +88,7 @@ Use the default local revision for this development build. Only an unversioned l
 
 Catalogue labels and dish photographs cannot establish kitchen safety. Strict reviewed-evidence mode abstains when required evidence is missing. Restaurant text and model suggestions cannot authorize a purchase.
 
-## How requests move through the system
+## 🟠 How requests move through the system
 
 ```text
 React storefront ── JSON and SSE ── Express ── Genie task runtime
@@ -85,7 +106,7 @@ External assistant ── bearer HTTP ── MCP tools ◀─────┘
 - **Digital Twin.** Isolated scenarios replay stock, availability, price, allergen and transport changes. Journals track effects and completed arms independently of live shopper orders.
 - **Bench and Control Room.** Operators inspect actual traces, retrieval, policy and receipts. Paired experiments use separate accounts and versioned suites. Promotion rechecks configuration, evidence and safety. Rollback records a new version. [Control Room](docs/modules/CONTROL_ROOM.md) · [Evaluation](docs/quality/EVALUATION.md)
 
-## Develop and verify
+## 🟠 Develop and verify
 
 ```sh
 npm run lint
@@ -117,7 +138,7 @@ After `npm ci`, run `node scripts/live-eval.mjs` to repeat the hosted evaluation
 
 Run `npm run bench` using the [isolated evaluation setup](docs/development/README.md#isolated-evaluation) to reproduce the evaluation on disposable storage. Never use a shopper database for destructive interruption tests. See [validation](docs/quality/VALIDATION.md) for recovery, accessibility and evidence boundaries.
 
-## Scope
+## 🟠 Scope
 
 This repository provides a single-instance simulator. It does not process payments or dispatch couriers. Durable hosting, real provider comparisons, human accessibility evaluation, device trials and supplier verification require separate evidence. [Current decisions and open criteria](docs/quality/STATUS.md) govern release claims. Use the [pre-deployment checklist](docs/deployment/PRE_DEPLOYMENT.md) before exposing an instance. Archived reports apply only to their named revisions.
 
