@@ -8,7 +8,7 @@ Twiggy Genie helps a shopper turn a request such as “Find a vegetarian dinner 
 
 The Vercel storefront and Render Free backend run application revision `b59e173`. The first request after inactivity can take time. Accounts, orders and memory reset on restart or redeploy. The free instance uses SQLite search fallback and omits the PostgreSQL benchmark archive. Use text chat for the demo. Speech output worked live, while speech recognition exceeded 512 MB in a local reproduction.
 
-[Original hackathon checklist and limitations](evidence/live/b59e173/CHECKLIST.md) · [Architecture](docs/architecture/ARCHITECTURE.md) · [Deployment branch](https://github.com/Ashwath-Raj/Twiggy-Genie/tree/deploy/render-b59e173)
+[Original hackathon checklist and limitations](evidence/live/b59e173/CHECKLIST.md) · [Architecture](docs/architecture/ARCHITECTURE.md) · [Render configuration](Dockerfile.render)
 
 [Product status](docs/quality/STATUS.md) · [Requirements](docs/product/FEATURES.md) · [Documentation](docs/README.md) · [API and MCP](docs/api/API.md) · [Release and recovery](docs/deployment/README.md)
 
