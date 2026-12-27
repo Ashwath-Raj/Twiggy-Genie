@@ -178,6 +178,7 @@ function App() {
   const [value, setValue] = useState(''),
     [msg, setMsg] = useState(''),
     [speaking, speak] = useState(false),
+    [voiceAlternate, setVoiceAlternate] = useState(''),
     [voicePartial, setVoicePartial] = useState(''),
     [voiceStage, setVoiceStage] = useState<'permission' | 'recording' | 'transcribing'>()
   const end = useRef<HTMLDivElement>(null),
@@ -414,6 +415,7 @@ function App() {
     setStream('')
     setTrace([])
     setValue('')
+    setVoiceAlternate('')
     try {
       type Message =
         | { event: 'delta'; value: string }
@@ -557,6 +559,7 @@ function App() {
   }
   function startVoice() {
     const controller = new AbortController()
+    setVoiceAlternate('')
     voiceRequest.current = controller
     player.stop()
     return controller
@@ -565,8 +568,11 @@ function App() {
     if (controller.signal.aborted) return
     setVoiceStage('transcribing')
     try {
-      const text = await transcribeAudio(audio, language, controller.signal)
-      if (!controller.signal.aborted) setValue(text)
+      const result = await transcribeAudio(audio, language, controller.signal)
+      if (!controller.signal.aborted) {
+        setValue(result.text)
+        setVoiceAlternate(result.alternate ?? '')
+      }
     } catch (e) {
       if (!controller.signal.aborted) notify(e)
     } finally {
@@ -593,8 +599,11 @@ function App() {
               {
                 partial: setVoicePartial,
                 processing: () => setVoiceStage('transcribing'),
-                complete: (text) => {
-                  if (!controller.signal.aborted) setValue(text)
+                complete: (result) => {
+                  if (!controller.signal.aborted) {
+                    setValue(result.text)
+                    setVoiceAlternate(result.alternate ?? '')
+                  }
                   clearVoice(controller)
                 },
                 failed,
@@ -616,88 +625,114 @@ function App() {
     }
   }
   const composer = (
-    <form
-      className="composer"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!voiceStage) send(value)
-      }}
-    >
-      <Sparkles className="spark" fill="currentColor" />
-      <input
-        disabled={!ready || !!pending || !!voiceStage}
-        aria-label="Message Genie"
-        placeholder={
-          voiceStage === 'transcribing'
-            ? 'Transcribing audio…'
-            : voiceStage
-              ? 'Recording · tap microphone to finish…'
-              : chat
-                ? 'Ask Genie a follow-up…'
-                : 'Ask Genie for a dish or cuisine…'
-        }
-        value={voicePartial || value}
-        onChange={(e) => setValue(e.target.value)}
-        maxLength={600}
-      />
-      {voicePartial && (
-        <span role="status" className="voicePreview">
-          Live draft: {voicePartial}
-        </span>
+    <>
+      {voiceAlternate && !voiceStage && (
+        <div className="voiceAlternatives" role="status">
+          <button
+            type="button"
+            disabled={!ready || !!pending}
+            onClick={() => {
+              setValue(voiceAlternate)
+              setVoiceAlternate(value)
+            }}
+          >
+            Use other transcript <span>{voiceAlternate}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setVoiceAlternate('')}
+            aria-label="Dismiss other transcript"
+          >
+            <X size={18} />
+          </button>
+        </div>
       )}
-      {voiceStage && (
-        <button
-          type="button"
-          aria-label="Discard voice input"
-          className="mic"
-          onClick={discardVoice}
-        >
-          <X />
-        </button>
-      )}
-      {canRecord && (
-        <button
-          type="button"
-          disabled={!ready || !!pending || (!!voiceStage && voiceStage !== 'recording')}
-          aria-pressed={voiceStage === 'recording'}
-          aria-label={voiceStage === 'recording' ? 'Stop recording' : 'Voice input'}
-          className="mic"
-          onClick={dictate}
-        >
-          <Mic />
-        </button>
-      )}
-      {!voiceStage && (
-        <button
-          type="button"
-          disabled={!ready || !!pending}
-          aria-label="Upload audio clip"
-          className="mic"
-          onClick={() => voiceFile.current?.click()}
-        >
-          <FileAudio />
-        </button>
-      )}
-      <input
-        hidden
-        type="file"
-        accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"
-        ref={voiceFile}
-        aria-label="Voice audio file"
-        onChange={(e) => {
-          const audio = e.target.files?.[0]
-          e.target.value = ''
-          if (audio && !voiceRequest.current) void transcribeClip(audio, startVoice(), lang)
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!voiceStage) send(value)
         }}
-      />
-      <button
-        className="send"
-        disabled={!ready || !!pending || !!voiceStage || !value.trim()}
-        aria-label="Send to Genie"
       >
-        {pending ? <LoaderCircle className="spin" /> : <ArrowUp size={25} strokeWidth={2.5} />}
-      </button>
-    </form>
+        <Sparkles className="spark" fill="currentColor" />
+        <input
+          disabled={!ready || !!pending || !!voiceStage}
+          aria-label="Message Genie"
+          placeholder={
+            voiceStage === 'transcribing'
+              ? 'Transcribing audio…'
+              : voiceStage
+                ? 'Recording · tap microphone to finish…'
+                : chat
+                  ? 'Ask Genie a follow-up…'
+                  : 'Ask Genie for a dish or cuisine…'
+          }
+          value={voicePartial || value}
+          onChange={(e) => {
+            setValue(e.target.value)
+            setVoiceAlternate('')
+          }}
+          maxLength={600}
+        />
+        {voicePartial && (
+          <span role="status" className="voicePreview">
+            Live draft: {voicePartial}
+          </span>
+        )}
+        {voiceStage && (
+          <button
+            type="button"
+            aria-label="Discard voice input"
+            className="mic"
+            onClick={discardVoice}
+          >
+            <X />
+          </button>
+        )}
+        {canRecord && (
+          <button
+            type="button"
+            disabled={!ready || !!pending || (!!voiceStage && voiceStage !== 'recording')}
+            aria-pressed={voiceStage === 'recording'}
+            aria-label={voiceStage === 'recording' ? 'Stop recording' : 'Voice input'}
+            className="mic"
+            onClick={dictate}
+          >
+            <Mic />
+          </button>
+        )}
+        {!voiceStage && (
+          <button
+            type="button"
+            disabled={!ready || !!pending}
+            aria-label="Upload audio clip"
+            className="mic"
+            onClick={() => voiceFile.current?.click()}
+          >
+            <FileAudio />
+          </button>
+        )}
+        <input
+          hidden
+          type="file"
+          accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"
+          ref={voiceFile}
+          aria-label="Voice audio file"
+          onChange={(e) => {
+            const audio = e.target.files?.[0]
+            e.target.value = ''
+            if (audio && !voiceRequest.current) void transcribeClip(audio, startVoice(), lang)
+          }}
+        />
+        <button
+          className="send"
+          disabled={!ready || !!pending || !!voiceStage || !value.trim()}
+          aria-label="Send to Genie"
+        >
+          {pending ? <LoaderCircle className="spin" /> : <ArrowUp size={25} strokeWidth={2.5} />}
+        </button>
+      </form>
+    </>
   )
   const all = catalog?.dishes ?? [],
     restaurants = catalog?.restaurants ?? []
@@ -1013,7 +1048,7 @@ function App() {
       </a>
       <header>
         <div className="wrap nav">
-          <button className="brand" onClick={home}>
+          <button className="brand" aria-label="Twiggy Genie" onClick={home}>
             <img src="/mark.svg" alt="" />
             Twiggy<span>Genie</span>
           </button>
@@ -1088,7 +1123,7 @@ function App() {
                   }}
                 >
                   <option value="en-IN">English</option>
-                  <option value="auto">Detect language</option>
+                  <option value="auto">English + Hindi</option>
                   <option value="hi-IN">Hindi / Hinglish</option>
                 </select>
                 {

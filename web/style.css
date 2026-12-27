@@ -258,6 +258,33 @@ h1 {
   position: relative;
   z-index: 1;
 }
+.voiceAlternatives {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #5c3723;
+  font-size: 14px;
+}
+.voiceAlternatives button {
+  color: inherit;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 7px 10px;
+  background: #fff3e7;
+  border-radius: 12px;
+}
+.voiceAlternatives button:first-child {
+  min-width: 0;
+  text-align: left;
+}
+.voiceAlternatives span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
 .voicePreview {
   position: absolute;
   width: 1px;
@@ -1034,7 +1061,6 @@ summary {
   .city svg {
     width: 15px;
   }
-  nav button[aria-label='Chat'],
   nav button[aria-label='Explore'],
   nav button[aria-label='Saved dishes'] {
     display: none;
@@ -1314,7 +1340,7 @@ summary {
     padding: 6px 7px;
   }
 }
-@media (max-width: 360px) {
+@media (max-width: 464px) {
   .nav .brand {
     flex-direction: column;
     align-items: flex-start;
@@ -1329,9 +1355,30 @@ summary {
   .nav .brand span {
     margin-left: 0;
   }
+  .nav {
+    gap: 5px;
+    width: 96%;
+  }
+  .nav nav {
+    gap: 4px;
+  }
   .nav nav button {
     min-width: 26px;
     justify-content: center;
+  }
+}
+@media (max-width: 345px) {
+  .nav .brand {
+    font-size: 0;
+    padding: 0;
+  }
+  .nav .brand img {
+    display: block;
+    width: 27px;
+    margin-right: 0;
+  }
+  .nav .brand span {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -166,7 +166,7 @@ jobs:
           "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium --only-shell
           npm install --prefix "$RUNNER_TEMP/qa" --no-audit --no-fund axe-core@4.14.1 @modelcontextprotocol/inspector@2.20.0
           export AXE="$RUNNER_TEMP/qa/node_modules/axe-core/axe.min.js"
-          for script in browser language_browser discovery_browser product_integration_browser planning_browser voice_browser voice_hinglish local_coverage_browser; do
+          for script in browser language_browser discovery_browser product_integration_browser planning_browser voice_browser voice_hinglish speech_substitution bilingual_voice_browser local_coverage_browser; do
             "$RUNNER_TEMP/browser/bin/python" "tests/$script.py" | tee "verification/$script.log"
           done
           grep -F 'PASS combined restaurant filters, five sort choices and empty-result recovery' verification/browser.log

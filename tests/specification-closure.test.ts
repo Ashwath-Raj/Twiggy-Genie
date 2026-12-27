@@ -349,6 +349,11 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
   )
   assert.ok(segments.length >= 2)
   assert.ok(segments.every((s) => s.length <= 35))
+  const long = 'pav🍞'.repeat(90)
+  const full = splitSpeakableSegments(long, 35)
+  assert.equal(full.join(''), long)
+  assert.ok(full.every((s) => Array.from(s).length <= 35 && !/[\\uD800-\\uDBFF]$/.test(s)))
+  assert.throws(() => splitSpeakableSegments('test', 0), RangeError)
 
   const app = makeApp()
   const server = createServer(app)
