@@ -184,6 +184,9 @@ export function componentVersions(key: ProfileKey): ComponentVersions {
   const policy = hash(read('policy.ts') + '\0' + read('declarations.ts'))
   const provider = hash(
     JSON.stringify([
+      read('providers/bounded-fetch.ts'),
+      read('providers/search.ts'),
+      read('providers/recommendation-weather.ts'),
       instruments[key].provider,
       local ? 'local' : settings.model,
       local ? '' : (settings.baseURL ?? 'primary'),

@@ -1,3 +1,4 @@
+import { boundedFetch } from './bounded-fetch.ts'
 import { instruments, modelSettings, budgets, type ProfileKey } from '../control-runtime.ts'
 import { z } from 'zod'
 import { safePreferenceText } from '../security/redaction.ts'
@@ -47,6 +48,7 @@ export async function modelHint(
     baseURL: settings.baseURL,
     maxRetries: 0,
     timeout: 4500,
+    fetch: (url, init) => boundedFetch(url, init, 256 * 1024),
   })
   const request = {
     model: settings.model!,

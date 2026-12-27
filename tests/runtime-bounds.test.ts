@@ -52,6 +52,7 @@ test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, fail
   const valid = { food: 'dosa', cuisine: null, max_price: 100, max_eta: 40, spice: 'mild' }
   let args: unknown = valid
   let usage: unknown = { input_tokens: 20, output_tokens: 10, total_tokens: 30 }
+  let envelope = 'valid'
   let status = 200,
     requests = 0,
     duplicate = false
@@ -74,10 +75,23 @@ test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, fail
           content: [{ type: 'output_text', text, annotations: [] }],
         }
     res.writeHead(status, { 'content-type': 'application/json' })
+    if (envelope === 'oversize') {
+      res.write(' '.repeat(257 * 1024))
+    }
+    const action =
+      envelope === 'unexpected'
+        ? body.tools
+          ? { ...part, name: 'place_order' }
+          : { ...part, role: 'user' }
+        : part
     res.end(
       JSON.stringify(
         status === 200
-          ? { status: 'completed', output: duplicate ? [part, part] : [part], usage }
+          ? {
+              status: envelope === 'partial' ? 'incomplete' : 'completed',
+              output: duplicate ? [part, part] : [action],
+              usage,
+            }
           : { error: { message: secret } },
       ),
     )
@@ -104,6 +118,23 @@ test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, fail
   try {
     for (const mode of ['structured', 'function']) {
       process.env.GENIE_HINT_MODE = mode
+      for (envelope of ['unexpected', 'partial', 'oversize']) {
+        args = valid
+        duplicate = false
+        const before = requests
+        const result = await invoke(new Workflow())
+        assert.equal(requests, before + 1)
+        assert.equal(result.f.query, undefined)
+        assert.equal(result.invocation?.validated, false)
+        assert.equal(result.invocation?.fallback, true)
+        assert.equal(
+          result.invocation?.failureReason,
+          envelope === 'oversize' ? 'PROVIDER_FAILURE' : 'INVALID_OUTPUT',
+        )
+        assert.equal(result.invocation?.tokens, envelope === 'oversize' ? null : 30)
+        assert.equal(result.cost, envelope === 'oversize' ? null : 40 / 1e6)
+      }
+      envelope = 'valid'
       for (const wrong of [
         undefined,
         '{bad json',
@@ -295,4 +326,88 @@ test('9-467 invalid plans, alternate specialist cycles and default-equivalent re
   assert.throws(() => legitimate.before('get_recommendations', { meal: 'dinner' }), {
     code: 'LIMIT',
   })
+})
+
+test('6-339 18-806 weather integrations reject invalid, oversized and stale input and isolate cancelled and concurrent readers', async (t) => {
+  const { cityConditions } = await import('../server/providers/recommendation-weather.ts')
+  const realFetch = globalThis.fetch
+  const valid = {
+    current: { temperature_2m: 33, time: Math.floor(Date.now() / 1000), weather_code: 1 },
+  }
+  let mode = 'missing',
+    calls = 0
+  const pending: Array<() => void> = []
+  const server = createServer((request, response) => {
+    calls++
+    assert.equal(request.headers.authorization, undefined)
+    assert.equal(request.headers.cookie, undefined)
+    assert.deepEqual([...new URL(request.url!, 'http://localhost').searchParams.keys()].sort(), [
+      'current',
+      'forecast_days',
+      'latitude',
+      'longitude',
+      'temperature_unit',
+      'timeformat',
+    ])
+    response.writeHead(200, { 'content-type': 'application/json' })
+    if (mode === 'stalled') {
+      response.write('{')
+      pending.shift()?.()
+      return
+    }
+    if (mode === 'excess') response.write(' '.repeat(17 * 1024))
+    response.end(
+      JSON.stringify(
+        mode === 'missing'
+          ? {}
+          : mode === 'invalid'
+            ? { current: { ...valid.current, temperature_2m: -98 } }
+            : mode === 'old'
+              ? { current: { ...valid.current, time: valid.current.time - 9000 } }
+              : valid,
+      ),
+    )
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  t.mock.method(globalThis, 'fetch', (input: URL, options: RequestInit) => {
+    assert.equal(input.origin, 'https://api.open-meteo.com')
+    return realFetch(base + input.pathname + input.search, options)
+  })
+  const stall = async (city: 'Pune' | 'Chennai') => {
+    mode = 'stalled'
+    const controller = new AbortController()
+    const started = new Promise<void>((resolve) => pending.push(resolve))
+    const result = cityConditions(city, controller.signal)
+    await started
+    return { controller, result }
+  }
+  const abandoned = await stall('Pune')
+  abandoned.controller.abort()
+  await assert.rejects(abandoned.result, { name: 'AbortError' })
+  mode = 'valid'
+  assert.equal((await cityConditions('Pune'))?.kind, 'hot')
+  assert.equal(calls, 2)
+  const independent = await stall('Chennai')
+  mode = 'valid'
+  assert.equal((await cityConditions('Chennai'))?.kind, 'hot')
+  assert.equal(calls, 4)
+  independent.controller.abort()
+  await assert.rejects(independent.result, { name: 'AbortError' })
+  assert.equal((await cityConditions('Chennai'))?.temperature, 33)
+  assert.equal(calls, 4)
+  for (const [city, shape] of [
+    ['Bengaluru', 'excess'],
+    ['Delhi', 'old'],
+    ['Mumbai', 'missing'],
+    ['Hyderabad', 'invalid'],
+  ] as const) {
+    mode = shape
+    assert.equal(await cityConditions(city), null)
+  }
+  assert.equal(calls, 8)
 })
