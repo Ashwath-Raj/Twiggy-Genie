@@ -67,6 +67,7 @@ export async function chat(
       {
         model: target.model,
         ...(target.baseURL === groq ? { reasoning_effort: 'low' } : {}),
+        ...(target.baseURL === router ? { reasoning: { enabled: false } } : {}),
         temperature: 0,
         max_tokens: limit,
         response_format: { type: 'json_object' },

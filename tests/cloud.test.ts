@@ -28,6 +28,8 @@ test('hosted routing is explicit and unsafe suggestions fail closed', async (t) 
     assert.equal(init.redirect, 'error')
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer ' + key)
     const body = JSON.parse(String(init.body))
+    if (url.startsWith('https://openrouter.ai/'))
+      assert.deepEqual(body.reasoning, { enabled: false })
     if (mode === 'outage') return new Response(key, { status: 429 })
     const hint = {
       food: 'dosa',
