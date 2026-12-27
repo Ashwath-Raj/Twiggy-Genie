@@ -13,7 +13,7 @@ export function chatTarget() {
   if (!cloud()) return
   const { GROQ_API_KEY, OPENROUTER_API_KEY } = process.env
   if (GROQ_API_KEY && (!OPENROUTER_API_KEY || Date.now() >= retryGroq))
-    return { apiKey: GROQ_API_KEY, baseURL: groq, model: 'llama-3.1-8b-instant' }
+    return { apiKey: GROQ_API_KEY, baseURL: groq, model: 'openai/gpt-oss-20b' }
   if (OPENROUTER_API_KEY)
     return { apiKey: OPENROUTER_API_KEY, baseURL: router, model: 'openrouter/free' }
   if (process.env.GOOGLE_AI_API_KEY)
@@ -66,6 +66,8 @@ export async function chat(
       target.apiKey,
       {
         model: target.model,
+        ...(target.baseURL === groq ? { reasoning_effort: 'low' } : {}),
+        ...(target.baseURL === router ? { reasoning: { enabled: false } } : {}),
         temperature: 0,
         max_tokens: limit,
         response_format: { type: 'json_object' },
@@ -138,7 +140,12 @@ export async function speech(bytes: Buffer, lang: string) {
     new Blob([new Uint8Array(Buffer.concat([h, bytes]))], { type: 'audio/wav' }),
     'input.wav',
   )
-  form.set('model', 'whisper-large-v3-turbo')
+  form.set('model', 'whisper-large-v3')
+  if (lang === 'en-IN')
+    form.set(
+      'prompt',
+      'Indian food ordering. Dishes include masala dosa, idli, paneer, biryani, chaat, roti, dal, pulao, samosa, vada and naan.',
+    )
   if (lang !== 'auto') form.set('language', lang.split('-')[0])
   const raw = await post(groq + '/audio/transcriptions', process.env.GROQ_API_KEY, form, 12000)
   return z.object({ text: z.string().trim().min(1).max(2000) }).parse(raw).text

@@ -28,6 +28,8 @@ test('hosted routing is explicit and unsafe suggestions fail closed', async (t) 
     assert.equal(init.redirect, 'error')
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer ' + key)
     const body = JSON.parse(String(init.body))
+    if (url.startsWith('https://openrouter.ai/'))
+      assert.deepEqual(body.reasoning, { enabled: false })
     if (mode === 'outage') return new Response(key, { status: 429 })
     const hint = {
       food: 'dosa',
@@ -50,6 +52,7 @@ test('hosted routing is explicit and unsafe suggestions fail closed', async (t) 
   const first = await request()
   assert.equal(first.invocation?.validated, true)
   assert.equal(first.tokens, 30)
+  assert.equal(first.model, 'openai/gpt-oss-20b')
   assert.equal(JSON.stringify(first).includes(key), false)
   assert.equal(first.f.max_price, 220)
   mode = 'extra'
@@ -68,6 +71,7 @@ test('cloud audio is mono 16 kHz WAV and never retries local inference', async (
   const bytes = Buffer.alloc(16000, 32)
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     assert.equal(url, 'https://api.groq.com/openai/v1/audio/transcriptions')
+    assert.equal((init.body as FormData).get('model'), 'whisper-large-v3')
     const file = (init.body as FormData).get('file') as File
     const wav = Buffer.from(await file.arrayBuffer())
     assert.equal(wav.readUInt32LE(24), 16000)

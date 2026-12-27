@@ -9,26 +9,26 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     env:
       GH_REPO: Ashwath-Raj/Twiggy-Genie
-      REVISION: 935e064540b66c72181d884cb5b46d4443536fe2
+      REVISION: 937dd03e340172411ee47a17b30b5cb362c01fea
     steps:
       - name: Download the verified release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GH_REPO/actions/artifacts/17989255662/zip" > candidate.zip
-          echo 'd4360c0e0307bdb0b5bb09e9747beffc68e64a3ed5e1a9236847efa279ba07e6  candidate.zip' | sha256sum -c -
-          gh api "repos/$GH_REPO/actions/artifacts/17989126175/zip" > evidence.zip
-          echo '21049c1dc1050743c173621a1fd0f558aa3576f02d465616003effc9538b2e44  evidence.zip' | sha256sum -c -
+          gh api "repos/$GH_REPO/actions/artifacts/17990922015/zip" > candidate.zip
+          echo 'd1bcd81a113672e2fd8eed52cdde9f9bcb607481a861f9f4d983504f15dba3db  candidate.zip' | sha256sum -c -
+          gh api "repos/$GH_REPO/actions/artifacts/17990918346/zip" > evidence.zip
+          echo '95018fc9272ba6e78c7f207b37f7e1513d232287ea5670794025128b3ad167cc  evidence.zip' | sha256sum -c -
           unzip -p evidence.zip demo-preflight.json > demo-preflight.json
           unzip candidate.zip
           sha256sum -c SHA256SUMS
       - name: Export the pristine filesystem with its qualification record
         run: |
           set -eo pipefail
-          tar xzf twiggy-935e064540b6.tar.gz
+          tar xzf twiggy-937dd03e3401.tar.gz
           docker load -i twiggy-image.tar.gz
           bash verify-image.sh
           docker create --name pristine "twiggy:$REVISION"
@@ -51,7 +51,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create render-demo-935e064 --target "$REVISION" --prerelease --latest=false \
-            --title 'Render demo runtime for 935e064' \
-            --notes 'Deployment filesystem for the temporary Twiggy Genie demo. Source revision 935e064. Contains the release verification record. User data resets on restart.' \
+          # Publish only when the complete verification run for this exact revision succeeds.
+          for attempt in {1..48}; do
+            state=$(gh api "repos/$GH_REPO/actions/runs/52144527375" --jq '.conclusion // .status')
+            case "$state" in
+              success) break ;;
+              queued|in_progress|pending) sleep 15 ;;
+              *) exit 1 ;;
+            esac
+          done
+          test "$state" = success
+          gh release create render-demo-937dd03 --target "$REVISION" --prerelease --latest=false \
+            --title 'Render demo runtime for 937dd03' \
+            --notes 'Deployment filesystem for the temporary Twiggy Genie demo. Source revision 937dd03. Contains the release verification record. User data resets on restart.' \
             rootfs.tar.gz rootfs.sha256

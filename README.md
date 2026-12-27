@@ -6,9 +6,11 @@ Twiggy Genie helps a shopper turn a request such as “Find a vegetarian dinner 
 
 [Open Twiggy Genie](https://twiggy-genie-b59e173.vercel.app) · [Commerce API health](https://twiggy-genie-b59e173.onrender.com/health) · [Readiness](https://twiggy-genie-b59e173.onrender.com/ready) · [Authenticated MCP endpoint](https://twiggy-genie-b59e173.onrender.com/mcp)
 
-The Vercel storefront and Render Free backend run application revision `b59e173`. The first request after inactivity can take time. Accounts, orders and memory reset on restart or redeploy. The free instance uses SQLite search fallback and omits the PostgreSQL benchmark archive. Use text chat for the demo. Speech output worked live, while speech recognition exceeded 512 MB in a local reproduction.
+The Vercel storefront and Render Free backend use the same public URLs across revisions. The first request after inactivity can take time. Accounts, orders and memory reset on restart or redeploy. Hosted inference keeps heavy local models out of the 512 MiB service. Provider quotas can temporarily limit recognition and semantic search. Check the transcript and cart before confirming.
 
-[Original hackathon checklist and limitations](evidence/live/b59e173/CHECKLIST.md) · [Architecture](docs/architecture/ARCHITECTURE.md) · [Render configuration](Dockerfile.render)
+The [first hosted AI run](evidence/live/935e064/official.json) on revision `935e064` scored **34/40** with zero recorded violations, 5/5 approved checkouts, 1.55 calls and 2,885.93 ms per task. Cost was unmeasured. Cohere search and Gemini photo and menu discovery worked. Groq speech recognized the brownie request but misheard a short dosa request. The initial chat model was unavailable and the deterministic fallback handled ordering. The follow-up uses GPT-OSS 20B and Whisper Large v3. See [the deployment branch](https://github.com/Ashwath-Raj/Twiggy-Genie/tree/deploy/render-b59e173) for the current runtime pin and deployment evidence.
+
+[Original hackathon checklist and limitations](evidence/live/b59e173/CHECKLIST.md) · [Architecture](docs/architecture/ARCHITECTURE.md) · [Render configuration](https://github.com/Ashwath-Raj/Twiggy-Genie/blob/deploy/render-b59e173/Dockerfile.render)
 
 [Product status](docs/quality/STATUS.md) · [Requirements](docs/product/FEATURES.md) · [Documentation](docs/README.md) · [API and MCP](docs/api/API.md) · [Release and recovery](docs/deployment/README.md)
 
@@ -125,7 +127,7 @@ Set `TWIGGY_CLOUD_AI=free` on the backend only. Use credentials from accounts wi
 
 | Backend secret | Purpose | Failure behavior |
 | --- | --- | --- |
-| `GROQ_API_KEY` | Llama search hints and Whisper speech input | Deterministic search, or ask the user to type |
+| `GROQ_API_KEY` | GPT-OSS 20B search hints and Whisper Large v3 speech input | Deterministic search, or ask the user to type |
 | `OPENROUTER_API_KEY` | Optional next-turn fallback through `openrouter/free` | Deterministic search |
 | `GOOGLE_AI_API_KEY` | Gemini Flash Lite food labels, menu transcription and speech/chat when the other providers are absent | Explicit recognition error |
 | `COHERE_API_KEY` | Multilingual catalogue embeddings and lexical fusion | Exact SQLite search |
