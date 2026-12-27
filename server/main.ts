@@ -1,4 +1,5 @@
 import './runtime/startup.ts'
+import { interruptModelInvocations } from './runtime/model-records.ts'
 import { cancelExperiment } from './control-experiments.ts'
 import { abortActiveWorkflows, drainActiveWorkflows } from './agent.ts'
 import { pruneMutationReceipts } from './persistence/mutation-receipts.ts'
@@ -31,6 +32,11 @@ if (process.env.NODE_ENV === 'production' && process.env.TWIGGY_EVALUATION_ONLY 
   }
   verifyRelease(record, revision, expected)
 }
+interruptModelInvocations()
+run(
+  "UPDATE control_flows SET status='interrupted',ended=?,reason='PROCESS_INTERRUPTED' WHERE ended IS NULL",
+  Date.now(),
+)
 recoverInterruptedAgentRequests()
 void recoverUnfinishedSimulation()
 const sqlitePath = process.env.DB_PATH || 'var/twiggy.sqlite'

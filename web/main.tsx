@@ -1148,6 +1148,32 @@ function App() {
                               Save pending meal draft
                             </button>
                           )}
+                        {task.selected && (
+                          <button
+                            type="button"
+                            className="outline"
+                            onClick={() => {
+                              void api<RequestProgress>(
+                                'chat/requests/' + interrupted + '/tasks/' + task.id,
+                                {
+                                  action: 'prepare-selection',
+                                  confirm: true,
+                                  revision: task.revision,
+                                  review: task.selected!.review,
+                                },
+                                'PATCH',
+                              )
+                                .then(async (next) => {
+                                  setRequestProgress(next)
+                                  await loadCart()
+                                })
+                                .catch(notify)
+                            }}
+                          >
+                            Add 1 × {task.selected.name} from {task.selected.restaurant} · ₹
+                            {task.selected.price} to cart
+                          </button>
+                        )}
                         {task.editable && (
                           <form
                             key={task.revision}

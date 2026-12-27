@@ -35,6 +35,7 @@ export function planningChat(
   input: string,
   allowWrites = true,
   writeKey?: string,
+  before?: (write: boolean) => void,
 ): PlanningAnswer | null {
   const text = input
     .trim()
@@ -45,6 +46,7 @@ export function planningChat(
       text,
     )
   ) {
+    before?.(false)
     const period = /month/.test(text) ? 'month' : 'week'
     const now = Date.now(),
       current = dateInIndia(now)
@@ -80,6 +82,7 @@ export function planningChat(
       text,
     )
   ) {
+    before?.(false)
     const rows = all<{ due: number; label: string }>(
       "SELECT due,label FROM draft_reminders WHERE uid=? AND status='active' ORDER BY due",
       uid,
@@ -106,6 +109,7 @@ export function planningChat(
       text,
     )
   ) {
+    before?.(false)
     const groups = sharedGroups(uid)
     return {
       kind: 'results',
@@ -124,6 +128,7 @@ export function planningChat(
   const draft = planningDraftInput(text)
   if (draft) {
     if (!allowWrites) return null
+    before?.(true)
     const p = generatePlan(uid, draft, writeKey)
     return {
       kind: 'results',
@@ -142,6 +147,7 @@ export function planningChat(
         '. Open Meal plans to substitute a dish, schedule a draft or review a meal in your cart.',
     }
   }
+  before?.(false)
   const existing = all<{ body: string }>(
     'SELECT body FROM meal_plans WHERE uid=? ORDER BY created DESC',
     uid,

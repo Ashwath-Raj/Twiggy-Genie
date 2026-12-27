@@ -55,7 +55,7 @@ export function reminderInbox(uid: number) {
 
 export function acknowledgeReminder(uid: number, id: string, due: number, now = Date.now()) {
   return run(
-    'UPDATE reminder_notices SET seen_at=COALESCE(seen_at,?) WHERE uid=? AND reminder=? AND due=?',
+    'UPDATE reminder_notices SET seen_at=COALESCE(seen_at,MAX(created,?)) WHERE uid=? AND reminder=? AND due=?',
     now,
     uid,
     id,

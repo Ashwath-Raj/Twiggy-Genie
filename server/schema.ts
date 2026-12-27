@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { safePreferenceText } from './security/redaction.ts'
 import { foodFilters } from './food-filters.ts'
 export const centers = {
   Bengaluru: [12.9716, 77.5946],
@@ -32,7 +33,10 @@ export const profile = evalProfile.extend({
     .array(z.strictObject({ ...coords, label: z.string().trim().min(1).max(150) }))
     .max(6)
     .default([]),
-  dislikes: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  dislikes: z
+    .array(z.string().trim().min(1).max(60).refine(safePreferenceText))
+    .max(30)
+    .default([]),
   memory: z.boolean().default(true),
 })
 export type Profile = z.infer<typeof profile>

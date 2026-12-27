@@ -1,5 +1,7 @@
 import { instruments, modelSettings, budgets, type ProfileKey } from '../control-runtime.ts'
 import { z } from 'zod'
+import { safePreferenceText } from '../security/redaction.ts'
+import { detectPromptInjection } from '../security/trust-boundary.ts'
 const hints = z.strictObject({
   food: z.string().nullable(),
   cuisine: z.string().nullable(),
@@ -8,9 +10,20 @@ const hints = z.strictObject({
   spice: z.enum(['hot', 'mild', 'any']),
 })
 // Keep a portable wire schema. Apply more restrictive domain bounds locally.
+const term = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine(
+      (value) =>
+        safePreferenceText(value) &&
+        !detectPromptInjection('hosted_model', value).detected &&
+        !/[\u0000-\u001F]/u.test(value),
+    )
+    .nullable()
 const decision = hints.extend({
-  food: z.string().max(100).nullable(),
-  cuisine: z.string().max(80).nullable(),
+  food: term(60),
+  cuisine: term(40),
   max_price: z.number().int().min(0).max(1000000).nullable(),
   max_eta: z.number().int().min(0).max(1440).nullable(),
 })
@@ -70,7 +83,7 @@ export async function modelHint(
         },
         { signal },
       )
-    : await client.responses.parse(
+    : await client.responses.create(
         {
           ...request,
           input,
@@ -101,17 +114,25 @@ export async function modelHint(
   meter?.(billing)
   signal?.throwIfAborted()
   if (res.status !== 'completed') throw Error('Incomplete search response')
-  const calls = res.output.filter((item) => item.type === 'function_call')
-  const actions = res.output.filter((item) => item.type !== 'reasoning')
-  if (actions.length !== 1 || actions[0].type !== (functionMode ? 'function_call' : 'message'))
-    throw Error('Unexpected provider action')
-  const hint = functionMode
-    ? calls.length === 1 && calls[0].name === 'food_search'
-      ? decision.parse(JSON.parse(calls[0].arguments))
-      : null
-    : 'output_parsed' in res
-      ? decision.parse(res.output_parsed)
-      : null
-  if (!hint) throw Error('Unexpected provider action')
+  if (!Array.isArray(res.output)) throw Error('Unexpected provider action')
+  const actions = res.output.filter((item) => item?.type !== 'reasoning')
+  if (actions.length !== 1) throw Error('Unexpected provider action')
+  const action = actions[0]
+  let raw: unknown
+  if (functionMode && action?.type === 'function_call' && action.name === 'food_search') {
+    raw = action.arguments
+  } else if (
+    !functionMode &&
+    action?.type === 'message' &&
+    action.role === 'assistant' &&
+    action.status === 'completed' &&
+    Array.isArray(action.content) &&
+    action.content.length === 1 &&
+    action.content[0]?.type === 'output_text'
+  ) {
+    raw = action.content[0].text
+  }
+  if (typeof raw !== 'string' || raw.length > 4096) throw Error('Unexpected provider action')
+  const hint = decision.parse(JSON.parse(raw))
   return { hint, ...billing }
 }

@@ -1,7 +1,7 @@
 import { orderedTasks } from './limits.ts'
-import { cart, readOrder } from '../commerce.ts'
+import { cart, readOrder, changeInTx } from '../commerce.ts'
 import { translate } from '../retrieval-ontology.ts'
-import { search } from '../catalogue.ts'
+import { search, item } from '../catalogue.ts'
 import { effective } from '../policy.ts'
 import { all, db, hash, one, random, run, tx } from '../db.ts'
 import { fail } from '../schema.ts'
@@ -10,6 +10,8 @@ import {
   accountRead,
   canonicalClause,
   correctedDiscoveryRead,
+  correctedMenuRead,
+  cartOrdinal,
   correctedPlanningRead,
   type AgentTask,
 } from './agent-supervisor.ts'
@@ -162,6 +164,7 @@ export function recordRequestTask(
   task: number,
   status: string,
   reply?: Reply,
+  prepared?: string,
 ) {
   run(
     'UPDATE agent_request_tasks SET status=?,outcome=? WHERE uid=? AND request_id=? AND id=?',
@@ -172,6 +175,13 @@ export function recordRequestTask(
           text: reply.text,
           trace: reply.trace,
           planningTab: reply.planningTab,
+          prepared,
+          choices:
+            reply.kind === 'results'
+              ? reply.dishes
+                  ?.slice(0, 4)
+                  .map(({ id, name, restaurant, price }) => ({ id, name, restaurant, price }))
+              : undefined,
         })
       : null,
     uid,
@@ -405,8 +415,9 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
         resumePlanningReadsInTx(uid, id)
         continue
       }
+      const restaurant = correctedMenuRead(task.input)
       const query = correctedDiscoveryRead(task.input)
-      if (!query) continue
+      if (!query && !restaurant) continue
       const raw =
         one<{ replacement: string }>(
           'SELECT replacement FROM agent_task_revisions WHERE uid=? AND request_id=? AND task=? AND revision=?',
@@ -417,10 +428,15 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
         )?.replacement ?? task.input
       const hindi = /[\u0900-\u097f]/u.test(raw)
       const mixed = /\b(?:dikhao|dikhaiye|dhundo|khojo)\b/i.test(raw)
-      const term = translate(query)
+      const term = restaurant ?? translate(query!)
       if (!term || term.length > 100)
         fail('INVALID_CORRECTION', 'Enter a named dish or restaurant.', 400)
-      const { dishes } = search(uid, { query: term, limit: 4 })
+      const { dishes } = search(
+        uid,
+        restaurant
+          ? { restaurant_id: restaurant, city: effective(uid).city, open_only: true, limit: 4 }
+          : { query: term, limit: 4 },
+      )
       // A recovered list must be the list used by the next ordinal selection.
       const later = one(
         `SELECT 1 FROM agent_requests a JOIN agent_requests b ON a.uid=b.uid
@@ -440,7 +456,7 @@ export function resumeAgentReads(uid: number, session: string, id: string) {
             ? 'कोई विकल्प नहीं मिला। दूसरा नाम आज़माएँ।'
             : mixed
               ? 'Koi match nahi mila. Doosra naam try karein.'
-              : 'No eligible matches for ' + query + '. Try another dish.',
+              : 'No eligible matches for ' + term + '. Try another dish.',
         dishes,
         intent: 'discovery-recovery',
         model: 'local',
@@ -547,18 +563,61 @@ export function agentRequestProgress(uid: number, session: string, id: string) {
       const read =
         task.specialist === 'planning-read' ||
         (task.specialist === 'conversation' &&
-          !!(accountRead(task.input) || correctedDiscoveryRead(task.input)))
+          !!(
+            accountRead(task.input) ||
+            correctedDiscoveryRead(task.input) ||
+            correctedMenuRead(task.input)
+          ))
+      const ordinal = cartOrdinal(task.input)
+      const pendingSelection =
+        row.status === 'interrupted' &&
+        task.specialist === 'conversation' &&
+        task.status === 'pending' &&
+        task.dependency !== null &&
+        ordinal >= 0
+      const parent = pendingSelection ? tasks.find((t) => t.id === task.dependency) : undefined
+      const chosen =
+        parent && ['recovered', 'results'].includes(parent.status)
+          ? (parent.outcome?.choices?.[ordinal] as
+              { id: string; name: string; price: number; restaurant: string } | undefined)
+          : undefined
+      const selected = chosen
+        ? {
+            ...chosen,
+            review: hash(
+              JSON.stringify([
+                id,
+                task.id,
+                task.revision,
+                parent!.revision,
+                chosen,
+                one<{ version: number }>('SELECT version FROM users WHERE id=?', uid)?.version,
+                recoveryPolicy(uid),
+              ]),
+            ),
+          }
+        : undefined
       return {
         ...task,
+        selected,
         editable:
           row.status === 'interrupted' &&
-          ((task.specialist === 'planning-write' &&
-            task.status === 'pending' &&
-            !!planningDraftInput(task.input)) ||
+          (pendingSelection ||
+            (task.specialist === 'planning-write' &&
+              task.status === 'pending' &&
+              !!planningDraftInput(task.input)) ||
             (read &&
               (['pending', 'skipped'].includes(task.status) ||
                 (task.specialist === 'planning-read' && task.status === 'running') ||
-                (task.specialist === 'conversation' && task.status === 'clarify')))),
+                (task.specialist === 'conversation' &&
+                  (task.status === 'clarify' ||
+                    (task.status === 'running' &&
+                      task.dependency === null &&
+                      !one(
+                        'SELECT 1 FROM agent_checkout_attempts WHERE uid=? AND request_id=?',
+                        uid,
+                        id,
+                      ))))))),
         recoveryState: ['results', 'recovered', 'order', 'cart', 'cancel'].includes(task.status)
           ? 'Committed'
           : task.specialist !== 'planning-read' &&
@@ -711,7 +770,37 @@ export function correctWorkflowTask(
       )
       return agentRequestProgress(uid, session, id)
     }
-    if (!(accountRead(task.input) || correctedDiscoveryRead(task.input))) {
+    const ordinal = cartOrdinal(task.input)
+    if (ordinal >= 0) {
+      if (!task.editable || task.revision !== revision)
+        fail('STALE_TASK', 'Only an unstarted selection can be changed.')
+      const replacement = canonicalClause(trimmed)
+      if (cartOrdinal(replacement) < 0)
+        fail('INVALID_CORRECTION', 'Choose one of the first four menu options.', 400)
+      run(
+        'INSERT INTO agent_task_revisions VALUES(?,?,?,?,?,?,?)',
+        uid,
+        id,
+        taskId,
+        revision + 1,
+        task.input,
+        trimmed,
+        Date.now(),
+      )
+      run(
+        'UPDATE agent_request_tasks SET input=? WHERE uid=? AND request_id=? AND id=?',
+        replacement,
+        uid,
+        id,
+        taskId,
+      )
+      return agentRequestProgress(uid, session, id)
+    }
+    if (!(
+      accountRead(task.input) ||
+      correctedDiscoveryRead(task.input) ||
+      correctedMenuRead(task.input)
+    )) {
       fail('WRITE_PROTECTED', 'Write tasks cannot be overwritten or replayed automatically.', 409)
     }
     if (progress.status !== 'interrupted' || !task.editable || task.revision !== revision) {
@@ -719,9 +808,10 @@ export function correctWorkflowTask(
     }
     const view = accountRead(trimmed)
     const query = correctedDiscoveryRead(trimmed)
-    if (!query && !view)
+    const menu = correctedMenuRead(trimmed)
+    if (!query && !view && !menu)
       fail('INVALID_CORRECTION', 'Use one search, cart, order history or tracking request.', 400)
-    const input = view ? trimmed : 'Find ' + query
+    const input = view || menu ? trimmed : 'Find ' + query
     run(
       'INSERT INTO agent_task_revisions VALUES(?,?,?,?,?,?,?)',
       uid,
@@ -738,6 +828,73 @@ export function correctWorkflowTask(
       uid,
       id,
       taskId,
+    )
+    return agentRequestProgress(uid, session, id)
+  })
+}
+
+// A correction only changes the proposed ordinal. A separate user gesture binds
+// that ordinal to one displayed item, price, cart version and task revision.
+// The cart update and its task receipt share a single immediate transaction.
+export function preparePendingSelection(
+  uid: number,
+  session: string,
+  id: string,
+  taskId: number,
+  revision: number,
+  review: string,
+) {
+  return tx(() => {
+    const progress = agentRequestProgress(uid, session, id)
+    const task = progress.tasks.find((t) => t.id === taskId)
+    if (!task) fail('NOT_FOUND', 'Task unavailable.', 404)
+    if (task.status === 'cart' && task.revision === revision && task.outcome?.prepared === review)
+      return progress
+    if (
+      !task.editable ||
+      !task.selected ||
+      task.revision !== revision ||
+      task.selected.review !== review
+    )
+      fail('STALE_TASK', 'Refresh the request and review your choice before adding it.')
+    const prior = one<{ policy: string; created: number }>(
+      `SELECT p.policy,r.created FROM agent_task_recovery_context p
+    JOIN agent_requests r ON r.uid=p.uid AND r.id=p.request_id
+    WHERE p.uid=? AND p.request_id=? AND p.task=? AND NOT EXISTS
+    (SELECT 1 FROM agent_requests n WHERE n.uid=r.uid AND n.rowid>r.rowid)`,
+      uid,
+      id,
+      taskId,
+    )
+    if (!prior || prior.policy !== recoveryPolicy(uid) || Date.now() - prior.created >= lifetime)
+      fail('STALE_POLICY', 'Review your current restrictions and start a fresh request.')
+    const live = item(task.selected.id, effective(uid))
+    if (
+      live.name !== task.selected.name ||
+      live.price !== task.selected.price ||
+      live.restaurant !== task.selected.restaurant
+    )
+      fail('STALE_TASK', 'This menu option changed. Review the current menu.')
+    const updated = changeInTx(uid, { mode: 'add', dish_id: live.id, quantity: 1 })
+    recordRequestTask(
+      uid,
+      id,
+      taskId,
+      'cart',
+      {
+        kind: 'cart',
+        intent: 'recovered-selection',
+        text:
+          'Added ' +
+          live.name +
+          ' · Cart ₹' +
+          updated.total +
+          '. Review your cart before checkout.',
+        model: 'local',
+        tokens: null,
+        trace: [],
+      },
+      review,
     )
     return agentRequestProgress(uid, session, id)
   })

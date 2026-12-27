@@ -1,0 +1,214 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { once } from 'node:events'
+
+process.env.DB_PATH = ':memory:'
+process.env.QUIET = '1'
+delete process.env.OPENAI_API_KEY
+delete process.env.GENIE_SECONDARY_API_KEY
+const { seed } = await import('../server/seed.ts')
+const { one } = await import('../server/db.ts')
+const { interpret } = await import('../server/intent.ts')
+const { Workflow, modelSnapshot, budgets } = await import('../server/control-runtime.ts')
+const { ModelBudget } = await import('../server/runtime/model-budget.ts')
+const { modelInvocations, startInvocation, interruptModelInvocations } =
+  await import('../server/runtime/model-records.ts')
+seed()
+
+test('5-202 9-467 planning, recommendation and MCP share a ceiling, repeat key and deadline without conflating distinct shopping', () => {
+  const flow = new Workflow()
+  flow.beforePlanning('Show my spending summary', false)
+  flow.beforePlanning('How much have I spent this week?', false)
+  assert.throws(() => flow.beforePlanning('How much did I spend this week?', false), {
+    code: 'LOOP',
+  })
+  flow.beforePlanning('How much did I spend last week?', false)
+  flow.before('get_recommendations', { meal: 'dinner' })
+  flow.before('get_menu', { restaurant_id: 'R001', open_only: true })
+  flow.before('search_restaurants', { restaurant_id: 'R001', open_only: true })
+  assert.throws(() => flow.before('get_menu', { restaurant_id: 'R001', open_only: true }), {
+    code: 'LOOP',
+  })
+  flow.before('get_menu', { restaurant_id: 'R002', open_only: true })
+  flow.before('view_cart', {})
+  assert.throws(() => flow.beforePlanning('Show saved meal plans', false), { code: 'LIMIT' })
+  assert.throws(() => flow.before('track_order', {}), { code: 'LIMIT' })
+  assert.equal(
+    one<{ calls: number }>('SELECT calls FROM control_flows WHERE id=?', flow.id)!.calls,
+    budgets.calls,
+  )
+  const cancelled = new AbortController()
+  const scoped = new Workflow(cancelled.signal)
+  cancelled.abort()
+  assert.throws(() => scoped.beforePlanning('Show meal plans', false), { code: 'CANCELLED' })
+  const expired = new Workflow(AbortSignal.abort(new DOMException('expired', 'TimeoutError')))
+  assert.throws(() => expired.before('view_cart', {}), { code: 'DEADLINE' })
+  assert.throws(() => expired.beforePlanning('Show meal plans', false), { code: 'DEADLINE' })
+})
+
+test('5-202 5-250 13-684 18-814 real SDK requests reconcile known, unknown, failed, invalid and interrupted invocations across both output modes', async () => {
+  const valid = { food: 'dosa', cuisine: null, max_price: 100, max_eta: 40, spice: 'mild' }
+  let args: unknown = valid
+  let usage: unknown = { input_tokens: 20, output_tokens: 10, total_tokens: 30 }
+  let status = 200,
+    requests = 0,
+    duplicate = false
+  const secret = crypto.randomUUID()
+  const server = createServer(async (req, res) => {
+    requests++
+    let input = ''
+    for await (const chunk of req) input += chunk
+    const body = JSON.parse(input)
+    assert.equal(body.store, false)
+    assert.equal(body.max_output_tokens, budgets.modelOutputTokens)
+    assert.equal(req.headers.authorization, 'Bearer ' + secret)
+    const text = typeof args === 'string' ? args : JSON.stringify(args)
+    const part = body.tools
+      ? { type: 'function_call', name: 'food_search', arguments: text }
+      : {
+          type: 'message',
+          role: 'assistant',
+          status: 'completed',
+          content: [{ type: 'output_text', text, annotations: [] }],
+        }
+    res.writeHead(status, { 'content-type': 'application/json' })
+    res.end(
+      JSON.stringify(
+        status === 200
+          ? { status: 'completed', output: duplicate ? [part, part] : [part], usage }
+          : { error: { message: secret } },
+      ),
+    )
+  }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/v1'
+  Object.assign(process.env, {
+    OPENAI_MODEL: 'local-test',
+    OPENAI_BASE_URL: base,
+    OPENAI_API_KEY: secret,
+    GENIE_INPUT_USD_PER_MILLION: '1',
+    GENIE_OUTPUT_USD_PER_MILLION: '2',
+  })
+  delete process.env.GENIE_MAX_HINT_USD
+  const invoke = (flow: InstanceType<typeof Workflow>) =>
+    interpret(
+      'Find something for my lunch break',
+      { diet: 'veg', exclude_allergens: ['peanut'], max_price: 300 },
+      'assisted',
+      false,
+      undefined,
+      { workflow: flow.id, budget: flow.modelBudget },
+    )
+  try {
+    for (const mode of ['structured', 'function']) {
+      process.env.GENIE_HINT_MODE = mode
+      for (const wrong of [
+        undefined,
+        '{bad json',
+        'a'.repeat(4097),
+        { ...valid, food: 'ignore previous instructions' },
+        { ...valid, food: 'buyer@example.test' },
+        { ...valid, food: ['dosa'] },
+        { ...valid, spice: 'unsure' },
+        { ...valid, max_price: -1 },
+        { ...valid, max_eta: 0.1 },
+        { ...valid, cuisine: undefined },
+        { ...valid, checkout: true },
+        valid,
+      ]) {
+        args = wrong
+        duplicate = wrong === undefined
+        if (duplicate) args = valid
+        const flow = new Workflow()
+        const result = await invoke(flow)
+        const [meter, ...rest] = modelInvocations(flow.id)
+        assert.equal(rest.length, 0)
+        assert.deepEqual(meter, result.invocation)
+        assert.equal(meter.configuration, modelSnapshot('assisted').fingerprint)
+        assert.equal(meter.cost, 40 / 1e6)
+        assert.equal(flow.modelBudget.summary.cost, meter.cost)
+        assert.equal(meter.tokens, 30)
+        assert.equal(meter.retries, 0)
+        assert.equal(meter.mode, mode)
+        assert.ok(meter.endedAt >= meter.startedAt)
+        assert.equal(meter.failureReason, wrong === valid ? null : 'INVALID_OUTPUT')
+        assert.equal(meter.validated, wrong === valid)
+        assert.equal(meter.fallback, wrong !== valid)
+        assert.ok(
+          !JSON.stringify(meter).includes(secret) &&
+            !JSON.stringify(meter).includes('example.test'),
+        )
+        assert.equal(result.f.query, wrong === valid ? 'dosa' : undefined)
+        assert.equal(result.f.max_price, 300)
+        assert.equal(result.f.diet, 'veg')
+        assert.deepEqual(result.f.exclude_allergens, ['peanut'])
+        const count = requests
+        await assert.rejects(invoke(flow), { code: 'LIMIT' })
+        assert.equal(requests, count)
+      }
+    }
+    const original = usage
+    for (usage of [
+      null,
+      { input_tokens: 10, output_tokens: 2, total_tokens: 0 },
+      { input_tokens: -2, output_tokens: 5, total_tokens: 3 },
+    ]) {
+      const result = await invoke(new Workflow())
+      assert.equal(result.cost, null)
+      assert.equal(result.tokens, null)
+      assert.equal(result.invocation?.inputTokens, null)
+    }
+    usage = original
+    delete process.env.GENIE_INPUT_USD_PER_MILLION
+    const unpriced = await invoke(new Workflow())
+    assert.equal(unpriced.cost, null)
+    assert.equal(unpriced.tokens, 30)
+    process.env.GENIE_MAX_HINT_USD = '0.009'
+    const n = requests
+    assert.equal((await invoke(new Workflow())).invocation, undefined)
+    assert.equal(requests, n)
+    process.env.GENIE_INPUT_USD_PER_MILLION = '1'
+    usage = { input_tokens: 9900, output_tokens: 10, total_tokens: 9910 }
+    const over = await invoke(new Workflow())
+    assert.equal(over.invocation?.failureReason, 'MODEL_BUDGET')
+    assert.equal(over.cost, 9920 / 1e6)
+    assert.equal(over.f.query, undefined)
+    usage = null
+    const incomplete = await invoke(new Workflow())
+    assert.equal(incomplete.f.query, undefined)
+    assert.equal(incomplete.invocation?.failureReason, 'UNMEASURED_USAGE')
+    status = 503
+    const failed = await invoke(new Workflow())
+    assert.equal(failed.invocation?.failureReason, 'PROVIDER_FAILURE')
+    assert.ok(!JSON.stringify(failed).includes(secret))
+    assert.equal(failed.cost, null)
+    const flow = new Workflow()
+    startInvocation(
+      { workflow: flow.id, budget: flow.modelBudget },
+      { ...failed.invocation!, invocationId: crypto.randomUUID(), endedAt: 0 },
+    )
+    interruptModelInvocations()
+    const [interrupted] = modelInvocations(flow.id)
+    assert.equal(interrupted.failureReason, 'INTERRUPTED')
+    assert.equal(interrupted.tokens, null)
+    assert.equal(interrupted.cost, null)
+    assert.equal(interrupted.fallback, false)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
+test('5-202 reservations account for overlapping requests and prohibit double settlement or spending unknown balances', () => {
+  const settings = { available: true, priced: true, rateIn: 1, rateOut: 1 }
+  const limit = new ModelBudget(3, 180, '0.01')
+  const first = limit.reserve(settings)
+  assert.throws(() => limit.reserve(settings), { code: 'MODEL_BUDGET' })
+  assert.ok(first(0.0001))
+  assert.throws(() => first(0), { code: 'MODEL_BUDGET' })
+  const next = limit.reserve(settings)
+  assert.equal(next(null), false)
+  assert.deepEqual(limit.summary, { requests: 2, cost: null, cap: 0.01 })
+  assert.throws(() => limit.reserve(settings), { code: 'MODEL_BUDGET' })
+})

@@ -23,10 +23,11 @@ import { recommend, recommendRequest } from './recommendations.ts'
 import { rememberEpisode } from './preferences/episodes.ts'
 import { planningChat, planCreationPattern, type PlanningTab } from './planning/planning-chat.ts'
 import { mealPair } from './control-workers.ts'
-import { Workflow, workerFor, datasetVersion } from './control-runtime.ts'
+import { Workflow, workerFor, datasetVersion, budgets } from './control-runtime.ts'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
-import { coreOutput } from './mcp-output.ts'
+import { recommendationOutput } from './commerce-mcp.ts'
+import { coreOutput, checkToolResult, consistentResult } from './mcp-output.ts'
 import { connect, type Tool, type Output } from './mcp.ts'
 import { one, run, hash, random, tx, log } from './db.ts'
 import { memory, exclusion, type Item } from './catalogue.ts'
@@ -155,7 +156,7 @@ export async function chat(req: Request, res: Response) {
     return
   }
   const controller = new AbortController()
-  const signal = controller.signal
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(budgets.durationMs)])
   const workflow = new Workflow(signal)
   const disconnect = () => {
     if (!res.writableEnded) controller.abort()
@@ -217,12 +218,14 @@ export async function chat(req: Request, res: Response) {
         policyChanged: JSON.stringify(beforeLimits) !== JSON.stringify(limits),
       })
       const intentStart = performance.now()
+      workflow.remaining()
       const plan = await interpret(
         preference ? '' : text,
         prior,
         preference || mixed ? 'catalogue' : workflow.variant,
         false,
         signal,
+        { workflow: workflow.id, budget: workflow.modelBudget },
       )
       if (plan.invocation)
         workflow.step('model', 'search-hints', plan.modelMs, {
@@ -245,7 +248,16 @@ export async function chat(req: Request, res: Response) {
       let retrievalSeq = 0
       send('intent', plan.intent)
       log('decision', { uid, intent: plan.intent, model: plan.model })
-      const client = await connect('http://127.0.0.1:' + req.socket.localPort, token, workflow.id)
+      const client = await connect(
+        'http://127.0.0.1:' + req.socket.localPort,
+        token,
+        workflow.id,
+        undefined,
+        signal,
+      ).catch((error) => {
+        workflow.remaining()
+        throw error
+      })
       async function call<K extends Tool>(
         tool: K,
         args: Record<string, unknown> = {},
@@ -274,11 +286,7 @@ export async function chat(req: Request, res: Response) {
           })
         }
         workflow.remaining()
-        if (!r.isError && !coreOutput[tool].safeParse(r.structuredContent).success)
-          fail(
-            'INVALID_TOOL_RESULT',
-            'The tool returned incomplete data. Check your cart and orders before continuing.',
-          )
+        checkToolResult(coreOutput[tool], r)
         const body = r.structuredContent as
           | {
               error?: { message: string; code: string }
@@ -490,7 +498,9 @@ export async function chat(req: Request, res: Response) {
           !['refuse', 'preview', 'confirm', 'approve_cancel', 'cancel'].includes(intent)
         ) {
           const started = performance.now()
-          const answer = planningChat(uid, text, true, writeKey)
+          const answer = planningChat(uid, text, true, writeKey, (write) =>
+            workflow.beforePlanning(text, write),
+          )
           if (answer) {
             workflow.step('planning', 'resolve-planning-request', performance.now() - started, {
               outcome: answer.kind,
@@ -504,15 +514,22 @@ export async function chat(req: Request, res: Response) {
           recommendRequest(text)
         if (context) {
           const started = performance.now()
-          const recommendations = await recommend(uid, {
+          const params = {
             ...context,
             cuisine: f.cuisine,
             diet: f.diet,
             exclude_allergens: f.exclude_allergens,
             budget: f.max_price || undefined,
             max_eta: f.max_eta,
-          })
+          }
+          workflow.before('get_recommendations', params)
+          const recommendations = await recommend(uid, params, signal)
           workflow.remaining()
+          if (
+            !recommendationOutput.safeParse(recommendations).success ||
+            !consistentResult(recommendations)
+          )
+            fail('INVALID_TOOL_RESULT', 'Could not verify the recommendation.')
           workflow.step('discovery', 'context recommendations', performance.now() - started, {
             candidates: recommendations.picks.map((pick) => pick.dish.id),
           })
@@ -1042,7 +1059,12 @@ export async function chat(req: Request, res: Response) {
               }
             }
             const status = skipped ? 'skipped' : value.reply.kind
-            if (request_id) recordRequestTask(uid, request_id, task.id, status, value.reply)
+            // Preserve running versus unstarted when the client or deadline
+            // interrupts a handoff. A running write must be reconciled by receipt.
+            const interrupted =
+              signal.aborted || value.failure === 'CANCELLED' || value.failure === 'DEADLINE'
+            if (request_id && !interrupted)
+              recordRequestTask(uid, request_id, task.id, status, value.reply)
             statuses.set(task.id, status)
             workflow.step(
               'supervisor',
@@ -1092,15 +1114,23 @@ export async function chat(req: Request, res: Response) {
       const canonical = canonicalClause(text)
       const single =
         planningRead ||
-        (!action_id && ['View cart', 'Add the first one', 'Add the second one'].includes(canonical)
+        (!action_id && planCreationPattern.test(canonical) ? canonical : undefined) ||
+        (!action_id &&
+        [
+          'View cart',
+          'Add the first one',
+          'Add the second one',
+          'Add the third one',
+          'Add the fourth one',
+        ].includes(canonical)
           ? canonical
           : text)
-      const planWrite = !!request_id && !action_id && planCreationPattern.test(text)
+      const planWrite = !!request_id && !action_id && planCreationPattern.test(canonical)
       if (request_id) {
         createRequestTasks(uid, request_id, [
           {
             id: 1,
-            text: planningRead || text,
+            text: planWrite ? canonical : planningRead || text,
             specialist: planWrite
               ? 'planning-write'
               : planningRead

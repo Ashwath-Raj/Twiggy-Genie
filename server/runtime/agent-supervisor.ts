@@ -28,6 +28,14 @@ export function canonicalClause(clause: string) {
       'Create a ' + duration + ' meal plan for ' + meal + ' starting tomorrow under ' + draft[3]
     )
   }
+  const menu = input.match(
+    /^(?:mujhe |मुझे )?(R[0-9]{3}) (?:ka |का )?(?:menu|मेनू|मेन्यू) (?:dikhao|दिखाओ|दिखाइए)[?.!]?$/iu,
+  )
+  if (menu) return 'Show menu for ' + menu[1].toUpperCase()
+  if (/^(?:teesra|tisra|तीसरा) (?:wala |वाला )?(?:add karo|ऐड करो|जोड़ो)[?.!]?$/iu.test(input))
+    return 'Add the third one'
+  if (/^(?:chautha|चौथा) (?:wala |वाला )?(?:add karo|ऐड करो|जोड़ो)[?.!]?$/iu.test(input))
+    return 'Add the fourth one'
   const history =
     /^(?:mere|मेरे) (?:orders|ऑर्डर|order history|ऑर्डर हिस्ट्री) (?:dikhao|दिखाओ|दिखाइए)[?.!]?$/iu
   if (history.test(input)) return 'Show my orders'
@@ -159,4 +167,19 @@ export function accountRead(text: string) {
   )
     return 'latest'
   return null
+}
+
+// Recovery deliberately resolves an exact restaurant identity, never a fuzzy match.
+export function correctedMenuRead(text: string) {
+  return (
+    /^(?:show (?:me )?(?:the )?)?menu (?:for|of) (R[0-9]{3})[?.!]?$/i
+      .exec(canonicalClause(text.trim()))?.[1]
+      .toUpperCase() ?? null
+  )
+}
+export function cartOrdinal(text: string) {
+  const match = /^add (?:the )?(first|second|third|fourth) one[?.!]?$/i.exec(
+    canonicalClause(text.trim()),
+  )
+  return match ? ['first', 'second', 'third', 'fourth'].indexOf(match[1].toLowerCase()) : -1
 }

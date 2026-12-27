@@ -64,6 +64,10 @@ def call(name,args=None,who=a,retry=False,blocked=False):
         assert set(value)=={"error"} and value["error"]["code"]!="INTERNAL"
         print("PASS denial", name,value["error"]["code"])
         return
+    if os.environ.get("FAULT_TEST")=="yes" and os.environ.get("FAULT_FIXTURE"):
+        sys.path.insert(0, str(Path("evidence/targeted").resolve()))
+        from output_faults import challenge
+        challenge(who, params, value)
     output=schema["outputSchema"]
     try:
         validate(value,output)

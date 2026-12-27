@@ -1,3 +1,5 @@
+import { meals, occasions } from './preferences/recommendation-context.ts'
+import { weatherSelection } from './providers/recommendation-weather.ts'
 import { dietDefinitions } from './diet-definitions.ts'
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
@@ -19,12 +21,62 @@ import {
 } from './mcp-output.ts'
 import { recommend, recommendInput } from './recommendations.ts'
 
-export function registerCommerceMcp(server: McpServer, uid: number, key?: string) {
+export const recommendationOutput = z.strictObject({
+  alternatives: z.int().nonnegative(),
+  context: z.strictObject({
+    city: profile.shape.city,
+    meal: meals,
+    occasion: occasions,
+    budget: z.number().nonnegative().max(1000000),
+    portions: z.int().positive(),
+    weather: weatherSelection.optional(),
+    weatherSource: z.enum(['user', 'open-meteo', 'unavailable']).nullable(),
+    temperature: z.number().min(-60).max(65).optional(),
+    observedAt: z.iso.datetime().optional(),
+    restaurant: z.string().min(1).max(80).optional(),
+    personalization: z.boolean(),
+  }),
+  picks: z
+    .array(
+      z.strictObject({
+        feedback: z.enum(['helpful', 'not_for_me']).nullable(),
+        dish: itemOutput,
+        reasons: z.array(z.string().min(1).max(1024)).max(50),
+        quantity: z.int().positive().max(100),
+        total: z.int().positive(),
+      }),
+    )
+    .max(20),
+  pairs: z
+    .array(
+      z.strictObject({
+        items: z
+          .array(z.strictObject({ dish: itemOutput, quantity: z.int().positive().max(100) }))
+          .length(2),
+        total: z.int().positive(),
+        reason: z.string().min(1).max(1024),
+      }),
+    )
+    .max(20),
+})
+
+export function registerCommerceMcp(
+  server: McpServer,
+  uid: number,
+  key?: string,
+  signal?: AbortSignal,
+) {
   const setCart = (data: { dish_id: string; quantity: number }) => {
     const input = edit.parse({ ...data, mode: 'set' })
     return key === undefined ? change(uid, input) : changeOnce(uid, input, key).cart
   }
   const empty = z.strictObject({})
+  const account = profile.extend({
+    name: profile.shape.name.unwrap(),
+    addresses: profile.shape.addresses.unwrap(),
+    dislikes: profile.shape.dislikes.unwrap(),
+    memory: profile.shape.memory.unwrap(),
+  })
   function tool<S extends z.ZodObject>(
     name: string,
     description: string,
@@ -73,7 +125,7 @@ export function registerCommerceMcp(server: McpServer, uid: number, key?: string
     'get_user_preferences',
     'Read current account preferences and saved delivery locations.',
     empty,
-    profile,
+    account,
     () => user(uid),
   )
   const preferencePatch = evalProfile.partial().extend({
@@ -86,53 +138,22 @@ export function registerCommerceMcp(server: McpServer, uid: number, key?: string
     'update_user_preferences',
     'After the user asks to update their saved preferences, apply only the supplied fields. Validates the cart against the new profile, and revokes earlier previews.',
     preferencePatch,
-    z.object({ profile, removed: z.array(z.string()) }),
+    z.strictObject({ profile: account, removed: z.array(z.string().min(1).max(80)).max(5000) }),
     (patch) => updateProfile(uid, patch, key, true),
   )
   tool(
     'get_order_history',
     'Read the current account’s 100 most recent simulated orders.',
     empty,
-    z.object({ orders: z.array(receiptSchema) }),
+    z.strictObject({ orders: z.array(receiptSchema).max(100) }),
     () => ({ orders: history(uid) }),
   )
   tool(
     'get_recommendations',
     'Get policy-filtered recommendations with contextual explanations. Read-only.',
     recommendInput,
-    z.strictObject({
-      alternatives: z.int().nonnegative(),
-      context: z.strictObject({
-        city: profile.shape.city,
-        meal: z.string(),
-        occasion: z.string(),
-        budget: z.number().positive(),
-        portions: z.int().positive(),
-        weather: z.string().optional(),
-        weatherSource: z.enum(['user', 'open-meteo', 'unavailable']).nullable(),
-        temperature: z.number().optional(),
-        observedAt: z.string().optional(),
-        restaurant: z.string().optional(),
-        personalization: z.boolean(),
-      }),
-      picks: z.array(
-        z.strictObject({
-          feedback: z.enum(['helpful', 'not_for_me']).nullable(),
-          dish: itemOutput,
-          reasons: z.array(z.string()),
-          quantity: z.int().positive(),
-          total: z.number().positive(),
-        }),
-      ),
-      pairs: z.array(
-        z.strictObject({
-          items: z.array(z.strictObject({ dish: itemOutput, quantity: z.int().positive() })).min(2),
-          total: z.number().positive(),
-          reason: z.string(),
-        }),
-      ),
-    }),
-    (data) => recommend(uid, data),
+    recommendationOutput,
+    (data) => recommend(uid, data, signal),
   )
   tool(
     'get_delivery_estimate',
@@ -147,9 +168,9 @@ export function registerCommerceMcp(server: McpServer, uid: number, key?: string
     z.strictObject({ restaurant_id: rid }),
     availabilityOutput.extend({
       restaurant_id: rid,
-      name: z.string(),
+      name: z.string().min(1).max(80),
       city: profile.shape.city,
-      hours: z.string(),
+      hours: z.string().regex(/^\d\d:\d\d-\d\d:\d\d$/),
       delivers_to_city: z.boolean(),
     }),
     ({ restaurant_id }) => availability(uid, restaurant_id),
@@ -158,16 +179,19 @@ export function registerCommerceMcp(server: McpServer, uid: number, key?: string
     'get_order_receipt',
     'Read a simulated receipt and the recorded status history for one of your own orders.',
     orderRef,
-    z.object({
+    z.strictObject({
       order: receiptSchema,
-      events: z.array(
-        z.strictObject({
-          status: receiptSchema.shape.status,
-          previous: receiptSchema.shape.status.nullable(),
-          recorded: z.int(),
-          source: z.string(),
-        }),
-      ),
+      events: z
+        .array(
+          z.strictObject({
+            status: receiptSchema.shape.status,
+            previous: receiptSchema.shape.status.nullable(),
+            recorded: z.int(),
+            source: z.enum(['placement', 'transition', 'migration']),
+          }),
+        )
+        .min(1)
+        .max(20),
     }),
     ({ order_id }) => ({ order: track(uid, order_id), events: orderEvents(uid, order_id) }),
   )

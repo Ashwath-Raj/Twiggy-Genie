@@ -25,6 +25,7 @@ import { compare } from '../bench/evaluate.ts'
 import {
   agentRequestProgress,
   correctWorkflowTask,
+  preparePendingSelection,
   resumeAgentReads,
   resumePendingMealDraft,
 } from './runtime/agent-requests.ts'
@@ -42,11 +43,13 @@ import {
 } from './auth.ts'
 import { serveMcp, tools } from './mcp.ts'
 import { profile, did, Fault, errorResult, fail } from './schema.ts'
-import { all, log, user, hash, run, one } from './db.ts'
+import { reconcileAtStartup } from './persistence/erasures.ts'
+import { db, all, log, user, hash, run, one } from './db.ts'
 import { history, updateProfile } from './commerce.ts'
 import { item, exclusion, memory } from './catalogue.ts'
 import { invite, group, propose, inbox, decide } from './groups.ts'
 export function makeApp() {
+  reconcileAtStartup(db)
   const app = express()
   app.disable('x-powered-by')
   if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1)
@@ -223,6 +226,33 @@ export function makeApp() {
     )
   })
   app.patch('/api/chat/requests/:id/tasks/:task', limiter(30, true), (req, res) => {
+    if (req.body?.action === 'prepare-selection') {
+      const { review, revision } = z
+        .strictObject({
+          action: z.literal('prepare-selection'),
+          confirm: z.literal(true),
+          revision: z.int().nonnegative(),
+          review: z.string().regex(/^[a-f0-9]{64}$/),
+        })
+        .parse(req.body)
+      const task = Number(
+        z
+          .string()
+          .regex(/^[1-4]$/)
+          .parse(req.params.task),
+      )
+      res.json(
+        preparePendingSelection(
+          res.locals.uid,
+          res.locals.session,
+          z.uuid().parse(req.params.id),
+          task,
+          revision,
+          review,
+        ),
+      )
+      return
+    }
     const { text, revision } = z
       .strictObject({
         text: z

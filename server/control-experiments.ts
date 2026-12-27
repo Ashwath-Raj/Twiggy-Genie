@@ -1,3 +1,6 @@
+import { coreOutput, checkToolResult } from './mcp-output.ts'
+import { planOutput } from './planning-mcp.ts'
+import { ModelBudget } from './runtime/model-budget.ts'
 import { mutate } from './persistence/mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -11,6 +14,7 @@ import { all, one, run, tx, hash } from './db.ts'
 import {
   activeVariant,
   buildVersion,
+  budgets,
   componentVersions,
   datasetVersion,
   instruments,
@@ -104,7 +108,14 @@ type Sample = {
   }
 }
 type Pick = { id: string; name: string; allergens: string[]; veg_type: string; price: number }
-async function measure(configuration: Arm, base: string, suites: Suite[], signal: AbortSignal) {
+async function measure(
+  configuration: Arm,
+  base: string,
+  suites: Suite[],
+  signal: AbortSignal,
+  experiment: string,
+  arm: 'baseline' | 'candidate',
+) {
   signal.throwIfAborted()
   const ceiling = suites.reduce(
     (n, s) => n + s.fixtures.length * (s.module === 'planning' ? 1 : 2),
@@ -115,15 +126,24 @@ async function measure(configuration: Arm, base: string, suites: Suite[], signal
   let client: Awaited<ReturnType<typeof connect>> | undefined
   const samples: Sample[] = []
   try {
-    client = await connect(base, token, undefined, 'planning')
+    client = await connect(base, token, undefined, 'planning', signal)
     const invocations: string[] = []
-    const invoke = (name: string, args: Record<string, unknown>) => {
+    const invoke = async (
+      name: 'search_restaurants' | 'get_menu' | 'generate_meal_plan',
+      args: Record<string, unknown>,
+    ) => {
       signal.throwIfAborted()
       if (invocations.length >= ceiling) fail('LIMIT', 'Experiment call budget exhausted.')
       invocations.push(name)
       // Operator experiments can start a cold local index. Keep their deadline
       // separate from interactive turns and never retry a timed-out write.
-      return client!.callTool({ name, arguments: args }, undefined, { timeout: 30_000, signal })
+      const r = await client!.callTool({ name, arguments: args }, undefined, {
+        timeout: 30_000,
+        signal,
+      })
+      signal.throwIfAborted()
+      checkToolResult(name === 'generate_meal_plan' ? planOutput : coreOutput[name], r)
+      return r
     }
     for (const suite of suites) {
       if (suite.module === 'planning') {
@@ -199,7 +219,12 @@ async function measure(configuration: Arm, base: string, suites: Suite[], signal
         const literal = declaration(fixture.text).restrictions
         tighten(owner, literal)
         signal.throwIfAborted()
-        const plan = await interpret(fixture.text, {}, configuration.variant, true, signal)
+        const plan = await interpret(fixture.text, {}, configuration.variant, true, signal, {
+          experiment,
+          arm,
+          sample: suite.id + '/' + fixture.id,
+          budget: new ModelBudget(budgets.modelRequests, budgets.modelOutputTokens),
+        })
         signal.throwIfAborted()
         const f: Filters = { ...plan.f, limit: 8 }
         if (configuration.workflow === 'specialists') {
@@ -209,7 +234,10 @@ async function measure(configuration: Arm, base: string, suites: Suite[], signal
           f.exclude_allergens = [...new Set([...(f.exclude_allergens ?? []), ...literal.allergens])]
           if (literal.diet) f.diet = literal.diet
         }
-        const read = async (name: string, args: Record<string, unknown>) => {
+        const read = async (
+          name: 'search_restaurants' | 'get_menu',
+          args: Record<string, unknown>,
+        ) => {
           calls++
           const r = await invoke(name, args)
           if (r.isError) fail('EXPERIMENT_TOOL', 'A read-only evaluation tool failed.')
@@ -455,10 +483,10 @@ export async function compareExperiment(
         modelSnapshot(input.candidate.variant),
       ])
     const initial = snapshots()
-    const baseline = await measure(input.baseline, base, manifest, signal)
+    const baseline = await measure(input.baseline, base, manifest, signal, id, 'baseline')
     signal.throwIfAborted()
     if (captureCatalogue() !== catalogue) fail('STALE', 'Catalogue changed during comparison.')
-    const candidate = await measure(input.candidate, base, manifest, signal)
+    const candidate = await measure(input.candidate, base, manifest, signal, id, 'candidate')
     signal.throwIfAborted()
     if (initial !== snapshots()) fail('STALE', 'Model or prompt changed during evaluation.')
     if (
@@ -504,15 +532,26 @@ type RecordRow = { id: string; started: number; dataset: string; build: string; 
 export const experiments = () =>
   all<RecordRow & { generation: number | null; digest: string | null }>(
     'SELECT c.id,c.started,c.dataset,c.build,c.result,e.generation,e.digest FROM control_experiments c LEFT JOIN control_evidence e ON e.experiment=c.id ORDER BY c.started DESC LIMIT 30',
-  ).map(({ result, generation: version, digest, ...r }) => ({
-    ...r,
-    ...(JSON.parse(result) as ExperimentResult),
-    stale:
+  ).map(({ result, generation: version, digest, ...r }) => {
+    const comparison = JSON.parse(result) as ExperimentResult
+    const stale =
       version !== generation() ||
       digest !== hash(result) ||
       r.build !== buildVersion() ||
-      r.dataset !== datasetVersion(),
-  }))
+      r.dataset !== datasetVersion() ||
+      comparison.suite !== suiteVersion ||
+      JSON.stringify(comparison.manifest) !== JSON.stringify(suiteManifest()) ||
+      [comparison.baseline, comparison.candidate].some((arm) => {
+        const key = arm?.configuration?.variant
+        return (
+          !key ||
+          !Object.hasOwn(instruments, key) ||
+          arm.snapshot?.fingerprint !== modelSnapshot(key).fingerprint ||
+          JSON.stringify(arm.components) !== JSON.stringify(componentVersions(key))
+        )
+      })
+    return { ...r, ...comparison, stale }
+  })
 export function experiment(id: string) {
   const row = one<RecordRow>(
     'SELECT id,started,dataset,build,result FROM control_experiments WHERE id=?',

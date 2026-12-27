@@ -108,6 +108,10 @@ export type Tool = keyof typeof tools
 export type Output<K extends Tool> = Awaited<ReturnType<(typeof tools)[K]['invoke']>>
 export async function serveMcp(req: Request, res: Response) {
   const uid: number = res.locals.uid
+  const controller = new AbortController()
+  res.once('close', () => {
+    if (!res.writableEnded) controller.abort()
+  })
   const server = new McpServer({ name: 'twiggy-genie', version: '1.0.0' })
   for (const [name, tool] of Object.entries(tools)) {
     server.registerTool(
@@ -162,7 +166,7 @@ export async function serveMcp(req: Request, res: Response) {
   if (req.query.extensions === 'all' || req.query.extensions === 'planning')
     registerPlanningTools(server, uid, req.get('Idempotency-Key'))
   if (req.query.extensions === 'all' || req.query.extensions === 'commerce')
-    registerCommerceMcp(server, uid, req.get('Idempotency-Key'))
+    registerCommerceMcp(server, uid, req.get('Idempotency-Key'), controller.signal)
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -178,6 +182,7 @@ export async function connect(
   token: string,
   workflowId?: string,
   extensions?: 'planning',
+  signal?: AbortSignal,
 ) {
   const client = new Client({ name: 'genie-web-agent', version: '1.0.0' })
   const transport = new StreamableHTTPClientTransport(
@@ -191,6 +196,13 @@ export async function connect(
       },
     },
   )
-  await client.connect(transport, { timeout: 5000 })
+  signal?.throwIfAborted()
+  try {
+    await client.connect(transport, { timeout: 5000, signal })
+    signal?.throwIfAborted()
+  } catch (error) {
+    await client.close().catch(() => {})
+    throw error
+  }
   return client
 }

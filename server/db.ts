@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Profile } from './schema.ts'
 import { fail } from './schema.ts'
+import { redactSecretsAndPII } from './security/redaction.ts'
 const file = process.env.DB_PATH || 'var/twiggy.sqlite'
 mkdirSync(dirname(file), { recursive: true })
 export const db = new DatabaseSync(file)
@@ -85,8 +86,19 @@ export function tx<T>(fn: () => T): T {
 export const random = () => randomBytes(32).toString('base64url')
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex')
 export function log(event: string, fields: Record<string, unknown> = {}) {
-  if (process.env.QUIET !== '1')
-    console.log(JSON.stringify({ time: new Date().toISOString(), event, ...fields }))
+  if (process.env.QUIET !== '1') {
+    const { uid, ...details } = fields
+    console.log(
+      JSON.stringify(
+        redactSecretsAndPII({
+          time: new Date().toISOString(),
+          event,
+          ...details,
+          ...(typeof uid === 'number' ? { account: hash('account:' + uid).slice(0, 16) } : {}),
+        }),
+      ),
+    )
+  }
 }
 export function user(uid: number): Profile {
   const row = one<{ profile: string }>('SELECT profile FROM users WHERE id=?', uid)

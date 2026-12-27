@@ -17,10 +17,15 @@ const wet = new Set([
   51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99,
 ])
 
-export async function cityConditions(city: Profile['city']) {
+export async function cityConditions(city: Profile['city'], signal?: AbortSignal) {
+  signal?.throwIfAborted()
   const now = Date.now()
   const prior = cache.get(city)
-  if (prior && prior.expires > now) return prior.value
+  if (prior && prior.expires > now) {
+    const result = await prior.value
+    signal?.throwIfAborted()
+    return result
+  }
   const [latitude, longitude] = centers[city]
   const url = new URL(source)
   // Send only the public city centroid and generic forecast variables out of process.
@@ -34,7 +39,12 @@ export async function cityConditions(city: Profile['city']) {
   }).toString()
   const value = (async (): Promise<Conditions | null> => {
     try {
-      const r = await fetch(url, { signal: AbortSignal.timeout(2800), redirect: 'error' })
+      const r = await fetch(url, {
+        signal: signal
+          ? AbortSignal.any([signal, AbortSignal.timeout(2800)])
+          : AbortSignal.timeout(2800),
+        redirect: 'error',
+      })
       if (!r.ok) return null
       const { current } = observations.parse(await r.json())
       if (Math.abs(Date.now() - current.time * 1000) > 90 * 60000) return null
@@ -52,7 +62,10 @@ export async function cityConditions(city: Profile['city']) {
     }
   })()
   const entry = { expires: now + 10 * 60000, value }
-  cache.set(city, entry)
+  // An aborted caller must not poison another shopper's city cache.
+  if (!signal) cache.set(city, entry)
   if (!(await value)) entry.expires = now + 60000
+  signal?.throwIfAborted()
+  if (signal) cache.set(city, entry)
   return value
 }

@@ -575,11 +575,20 @@ test('reminder retries replay the same draft and reject a changed occurrence or 
     results[0].id,
     body.due,
     uid,
-    Date.now(),
+    body.due,
   )
   const readKey = 'acknowledge-original'
   await request(token, path + '/read', { due: body.due }, 200, 'POST', readKey)
   await request(token, path + '/read', { due: body.due }, 200, 'POST', readKey)
+  // Simulate the local clock moving behind the delivery timestamp.
+  assert.equal(
+    one<{ seen_at: number }>(
+      'SELECT seen_at FROM reminder_notices WHERE uid=? AND reminder=?',
+      uid,
+      results[0].id,
+    )?.seen_at,
+    body.due,
+  )
   await request(token, path + '/read', { due: body.due + 1 }, 409, 'POST', readKey)
   const pending = { action: 'prepare' }
   const prepared = await request(token, path, pending, 200, 'POST', 'prepare-original')

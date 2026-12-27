@@ -1,3 +1,5 @@
+import { safeModelId } from './runtime/model-records.ts'
+import { ModelBudget } from './runtime/model-budget.ts'
 import { actionKey } from './runtime/limits.ts'
 import { readFileSync, readdirSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
@@ -142,7 +144,7 @@ export function modelSnapshot(key: ProfileKey) {
       budgets,
       local ? null : config.rateIn,
       local ? null : config.rateOut,
-      config.reasoning,
+      local ? null : [config.reasoning, config.priced, config.available],
       local ? null : process.env.GENIE_HINT_MODE,
       local ? null : process.env.GENIE_MAX_HINT_USD,
     ]),
@@ -150,7 +152,7 @@ export function modelSnapshot(key: ProfileKey) {
   return {
     key,
     fingerprint,
-    model: local ? 'deterministic' : config.model,
+    model: local ? 'deterministic' : safeModelId(config.model),
     provider: instruments[key].provider,
     prompt: instruments[key].prompt,
   }
@@ -261,6 +263,7 @@ type StepData = {
 }
 export class Workflow {
   readonly id = randomUUID()
+  readonly modelBudget = new ModelBudget(budgets.modelRequests, budgets.modelOutputTokens)
   readonly variant = activeVariant()
   readonly start = Date.now()
   private sequence = 0
@@ -322,33 +325,54 @@ export class Workflow {
     run('UPDATE control_flows SET intent=? WHERE id=?', intent, this.id)
   }
   remaining() {
-    if (this.signal?.aborted)
+    if (this.signal?.aborted && this.signal.reason?.name !== 'TimeoutError')
       fail('CANCELLED', 'Request interrupted. Check the current state before resuming.')
     const remaining = budgets.durationMs - (Date.now() - this.start)
-    if (remaining <= 0)
+    if (remaining <= 0 || this.signal?.aborted)
       fail(
         'DEADLINE',
         'The time limit for this turn was reached. Review your cart before continuing.',
       )
     return remaining
   }
+  private charge(repeat: boolean) {
+    if (this.calls >= budgets.calls) fail('LIMIT', 'The tool budget for this turn was reached.')
+    this.calls++
+    if (repeat) this.retries++
+    run('UPDATE control_flows SET calls=?,retries=? WHERE id=?', this.calls, this.retries, this.id)
+  }
   private planningRepeats = new Map<string, number>()
   beforePlanning(text: string, write: boolean) {
     this.remaining()
+    const normalized = text
+      .normalize('NFKC')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase()
+      .replace(/[?.!]$/, '')
+    // Same dashboard, period, and account are a single read regardless of wording.
     const signature = hash(
-      text
-        .normalize('NFKC')
-        .trim()
-        .replace(/\s+/g, ' ')
-        .toLowerCase()
-        .replace(/[?.!]$/, ''),
+      write
+        ? normalized
+        : /\bspend(?:ing)?\b|\bspent\b/.test(normalized)
+          ? 'spending:' +
+            (/month/.test(normalized) ? 'month' : 'week') +
+            (/last|previous/.test(normalized) ? ':last' : ':this')
+          : /scheduled draft/.test(normalized)
+            ? 'drafts'
+            : /group/.test(normalized)
+              ? 'groups'
+              : /meal plans?/.test(normalized)
+                ? 'plans'
+                : normalized,
     )
     const n = (this.planningRepeats.get(signature) ?? 0) + 1
     if (n > (write ? 1 : budgets.repeats))
       fail('LOOP', 'Repeated planning task stopped. Review your saved plans before continuing.')
+    this.charge(n > 1)
     this.planningRepeats.set(signature, n)
   }
-  before(tool: Tool, args: Record<string, unknown>) {
+  before(tool: Tool | 'get_recommendations', args: Record<string, unknown>) {
     const time = this.remaining()
     const requiredIntent: Record<string, readonly string[]> = {
       place_order: ['confirm'],
@@ -389,9 +413,7 @@ export class Workflow {
       for (const key of this.reads) this.repeats.delete(key)
       this.reads.clear()
     } else this.reads.add(signature)
-    this.calls++
-    if (n > 1) this.retries++
-    run('UPDATE control_flows SET calls=?,retries=? WHERE id=?', this.calls, this.retries, this.id)
+    this.charge(n > 1)
     return Math.min(6000, time)
   }
   finish(status: string, reason?: string) {

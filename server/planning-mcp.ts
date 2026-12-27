@@ -19,43 +19,51 @@ const group = z.strictObject({
   organizer: z.int().positive(),
   self: z.int().positive(),
   order_id: z.uuid().nullable(),
-  participants: z.array(
-    z.strictObject({
-      id: z.int().positive(),
-      name: z.string(),
-      budget: z.int().positive(),
-      total: z.number().nonnegative(),
-    }),
-  ),
-  lines: z.array(
-    z.strictObject({
-      participant: z.int().positive(),
-      dish_id: did,
-      name: z.string(),
-      price: z.number().positive(),
-      quantity: z.int().positive(),
-      subtotal: z.number().positive(),
-    }),
-  ),
-  total: z.number().nonnegative(),
+  participants: z
+    .array(
+      z.strictObject({
+        id: z.int().positive(),
+        name: z.string().trim().min(1).max(80),
+        budget: z.int().positive(),
+        total: z.int().nonnegative(),
+      }),
+    )
+    .min(1)
+    .max(10000),
+  lines: z
+    .array(
+      z.strictObject({
+        participant: z.int().positive(),
+        dish_id: did,
+        name: z.string().trim().min(1).max(80),
+        price: z.int().positive(),
+        quantity: z.int().positive().max(100),
+        subtotal: z.int().positive(),
+      }),
+    )
+    .max(100000),
+  total: z.int().nonnegative(),
 })
-const plan = z.strictObject({
+export const planOutput = z.strictObject({
   ...generatePlanInput.shape,
   id: z.uuid(),
-  total: z.number().nonnegative(),
+  total: z.int().nonnegative(),
   minimum: z.int().nonnegative().optional(),
   perMeal: z.int().nonnegative(),
-  slots: z.array(
-    z.strictObject({
-      date: generatePlanInput.shape.start,
-      meal: z.string(),
-      dish_id: did,
-      dish: itemOutput,
-      quantity: z.int().positive(),
-      cost: z.number().nonnegative(),
-      blocked: z.string().optional(),
-    }),
-  ),
+  slots: z
+    .array(
+      z.strictObject({
+        date: generatePlanInput.shape.start,
+        meal: z.enum(['Breakfast', 'Lunch', 'Snack', 'Dinner']),
+        dish_id: did,
+        dish: itemOutput,
+        quantity: z.int().positive().max(100),
+        cost: z.int().nonnegative(),
+        blocked: z.string().min(1).max(1024).optional(),
+      }),
+    )
+    .min(1)
+    .max(56),
 })
 export function registerPlanningTools(server: McpServer, uid: number, requestKey?: string) {
   function tool<S extends z.ZodObject>(
@@ -92,7 +100,11 @@ export function registerPlanningTools(server: McpServer, uid: number, requestKey
     'create_group_order',
     'Create a separate shared cart for an open restaurant. Send an Idempotency-Key to avoid duplicate groups. The invitation is returned only on creation. Share it only with intended participants.',
     createGroupInput,
-    z.strictObject({ group, key: z.string().optional(), replayed: z.literal(true).optional() }),
+    z.strictObject({
+      group,
+      key: z.string().min(16).max(128).optional(),
+      replayed: z.literal(true).optional(),
+    }),
     (data) => createShared(uid, data, requestKey),
   )
   tool(
@@ -113,7 +125,7 @@ export function registerPlanningTools(server: McpServer, uid: number, requestKey
     'generate_meal_plan',
     'Save a draft plan for up to two weeks using eligible catalogue dishes and an allocated total budget in INR. Use an Idempotency-Key for safe retries. Checkout requires a separate cart and approval.',
     generatePlanInput,
-    plan,
+    planOutput,
     (data) => generatePlan(uid, data, requestKey),
   )
 }

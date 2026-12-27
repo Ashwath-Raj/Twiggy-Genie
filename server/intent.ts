@@ -9,6 +9,14 @@ import {
 import { dishTerm } from './retrieval.ts'
 import { declaration } from './declarations.ts'
 import { sanitizeModelHint, detectPromptInjection } from './security/trust-boundary.ts'
+import type { ModelScope } from './runtime/model-budget.ts'
+import {
+  recordInvocation,
+  startInvocation,
+  safeModelId,
+  type Invocation,
+} from './runtime/model-records.ts'
+import { modelSnapshot } from './control-runtime.ts'
 import { modelHint } from './providers/search.ts'
 import { randomUUID } from 'node:crypto'
 import { hash } from './db.ts'
@@ -86,6 +94,7 @@ export async function interpret(
   variant: ProfileKey = activeVariant(),
   evaluationSearch = false,
   signal?: AbortSignal,
+  scope?: ModelScope,
 ) {
   const injection = detectPromptInjection('user', text)
   const declared = declaration(text)
@@ -243,7 +252,7 @@ export async function interpret(
       f.query = query
   } else if (/sweet|meetha|mithai/.test(t)) f.cuisine = 'Desserts'
   if (/\blight\b/.test(t)) f.sort = 'prep'
-  let invocation
+  let invocation: Invocation | undefined
   let cost: number | null = 0
   let modelMs = 0
   let tokens: number | null = 0,
@@ -260,7 +269,13 @@ export async function interpret(
   ) {
     const hintStart = performance.now()
     const settings = modelSettings(variant)
+    const deterministic = { ...f }
+    const settle = scope?.budget.reserve(settings, signal)
     invocation = {
+      cost: null,
+      tokens: null,
+      configuration: modelSnapshot(variant).fingerprint,
+      mode: process.env.GENIE_HINT_MODE === 'function' ? 'function' : 'structured',
       inputTokens: null as number | null,
       outputTokens: null as number | null,
       invocationId: randomUUID(),
@@ -268,12 +283,13 @@ export async function interpret(
       endedAt: 0,
       failureReason: null as string | null,
       provider: instruments[variant].provider,
-      model: settings.model,
+      model: safeModelId(settings.model),
       promptVersion: hash(instruments[variant].prompt),
       retries: 0,
       validated: false,
       fallback: true,
     }
+    if (scope) startInvocation(scope, invocation)
     try {
       tokens = null
       cost = null
@@ -289,14 +305,17 @@ export async function interpret(
       invocation.fallback = false
       tokens = result.tokens
       cost = result.cost
-      model = modelSettings(variant).model!
+      model = safeModelId(settings.model)
       if (h?.food) f.query = h.food
       if (h?.cuisine && !/^(?:any|none|unknown|null)$/i.test(h.cuisine)) f.cuisine = h.cuisine
       // Model-generated numbers and spice levels can be plausible inventions.
       // Only the user's parsed declarations and prior filters can set those limits.
     } catch (error) {
+      if (signal?.aborted) invocation.fallback = false
       invocation.failureReason = signal?.aborted
-        ? 'CANCELLED'
+        ? signal.reason?.name === 'TimeoutError'
+          ? 'DEADLINE'
+          : 'CANCELLED'
         : error instanceof SyntaxError || error instanceof z.ZodError
           ? 'INVALID_OUTPUT'
           : error instanceof Error &&
@@ -305,7 +324,20 @@ export async function interpret(
             : 'PROVIDER_FAILURE'
       model = 'fallback'
     } finally {
+      invocation.tokens = tokens
+      invocation.cost = cost
       invocation.endedAt = Date.now()
+      if (settle && !settle(cost)) {
+        invocation.failureReason ??= cost === null ? 'UNMEASURED_USAGE' : 'MODEL_BUDGET'
+        invocation.validated = false
+        invocation.fallback = true
+        model = 'fallback'
+        if (deterministic.query) f.query = deterministic.query
+        else delete f.query
+        if (deterministic.cuisine) f.cuisine = deterministic.cuisine
+        else delete f.cuisine
+      }
+      if (scope) recordInvocation(invocation)
       modelMs = performance.now() - hintStart
     }
   }

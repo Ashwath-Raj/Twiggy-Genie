@@ -6,7 +6,7 @@ import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
 import type { Express } from 'express'
 import { rateLimit } from 'express-rate-limit'
-import { all, db, log, one, run } from './db.ts'
+import { all, db, hash, log, one, run } from './db.ts'
 import { buildVersion, datasetVersion } from './control-runtime.ts'
 import { isPlatformOperator, requireOperator } from './roles.ts'
 import { fail, Fault } from './schema.ts'
@@ -418,9 +418,10 @@ export function mountSimulation(app: Express) {
                 !one(
                   `SELECT 1 FROM workflow_owners w JOIN control_steps s ON s.flow=w.flow,
               json_each(s.details,'$.candidates') c
-              WHERE w.uid=? AND w.flow=? AND s.stage='discovery' AND c.value=?`,
+              WHERE w.uid=? AND w.flow=? AND w.session_tag=? AND s.stage='discovery' AND c.value=?`,
                   uid,
                   inputs.sourceWorkflow,
+                  hash('trace:' + res.locals.session).slice(0, 20),
                   inputs.dish,
                 ))
             )

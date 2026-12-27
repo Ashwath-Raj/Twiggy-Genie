@@ -262,8 +262,52 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                     <details>
                       <summary>Investigate this session</summary>
                       <p>
-                        Session {report.session} · Experiment {report.experiment ?? 'None'}
+                        Account {report.account} · Session {report.session} ·{' '}
+                        {report.execution.variant} · {report.execution.status}
+                        {report.execution.reason && ' · ' + report.execution.reason}
                       </p>
+                      {report.request && <p>Chat request {report.request}</p>}
+                      <p>
+                        Experiment {report.experiment ?? 'None'}
+                        {report.comparison
+                          ? ' · ' +
+                            report.comparison.baseline +
+                            ' → ' +
+                            report.comparison.candidate +
+                            ' · revision ' +
+                            report.comparison.build
+                          : report.experiment
+                            ? ' · comparison unavailable'
+                            : ''}
+                      </p>
+                      {report.invocations.map((call) => (
+                        <details key={call.invocationId}>
+                          <summary>
+                            {call.model} · {call.failureReason ?? 'Validated'} ·{' '}
+                            {call.endedAt - call.startedAt} ms
+                          </summary>
+                          <p>
+                            Invocation {call.invocationId} · {call.provider} · {call.mode} ·{' '}
+                            {call.retries} retries{call.fallback ? ' · Used fallback' : ''}
+                          </p>
+                          <p>
+                            {call.inputTokens ?? 'Unknown'} input tokens ·{' '}
+                            {call.outputTokens ?? 'Unknown'} output tokens ·{' '}
+                            {call.cost === null ? 'Cost unknown' : '$' + call.cost}
+                          </p>
+                          <p>
+                            Prompt {call.promptVersion} · Configuration {call.configuration}
+                          </p>
+                        </details>
+                      ))}
+                      {report.receipt && (
+                        <p>
+                          Receipt {report.receipt.id} · {report.receipt.status} ·{' '}
+                          {report.receipt.remembered
+                            ? 'Linked to preference history'
+                            : 'No memory link'}
+                        </p>
+                      )}
                       <h4>Linked Digital Twin runs</h4>
                       {!report.twins.length && <p>No linked simulations.</p>}
                       {report.twins.map((t) => (
@@ -312,12 +356,16 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                         </>
                       )}
                       <h4>Requests</h4>
+                      {!report.requests.length && (
+                        <p>Request events have not arrived or have expired.</p>
+                      )}
                       {report.requests.map((r) => (
                         <p key={r.id}>
                           {r.method} {r.route} · {r.status} · {r.id}
                         </p>
                       ))}
                       <h4>Tasks</h4>
+                      {!report.tasks.length && <p>No saved task records.</p>}
                       {report.tasks.map((t) => (
                         <p key={t.id}>
                           {t.id}. {t.specialist} · {t.status}
