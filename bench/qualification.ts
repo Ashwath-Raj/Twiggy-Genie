@@ -3,6 +3,8 @@ import {
   componentVersions,
   datasetVersion,
   modelSnapshot,
+  modelSettings,
+  budgets,
   type ProfileKey,
 } from '../server/control-runtime.ts'
 import { hash } from '../server/db.ts'
@@ -11,13 +13,56 @@ import { readFileSync } from 'node:fs'
 export function configuration(variant: ProfileKey = activeVariant()) {
   const snapshot = modelSnapshot(variant)
   const runner = hash(
-    ['evaluate.ts', 'module-runner.ts', 'comparison.ts', 'qualification.ts', 'run.ts']
+    [
+      'evaluate.ts',
+      'module-runner.ts',
+      'comparison.ts',
+      'qualification.ts',
+      'recheck.ts',
+      'recheck-worker.ts',
+      'recheck-local.ts',
+      'run.ts',
+    ]
       .map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
       .join('\0'),
   )
   const components = componentVersions(variant)
+  const settings = modelSettings(variant)
+  const local = snapshot.provider === 'local'
+  // Non-secret facets explain a change without serializing the endpoint, raw
+  // prompt or keys. Credentials do not participate in configuration identity.
+  const facets = {
+    prompt: hash(snapshot.prompt),
+    model: hash(local ? 'deterministic' : (settings.model ?? 'missing')),
+    provider: hash(
+      JSON.stringify([snapshot.provider, local ? '' : (settings.baseURL ?? 'primary')]),
+    ),
+    parameters: hash(
+      JSON.stringify([
+        budgets,
+        local
+          ? null
+          : [
+              settings.reasoning,
+              settings.rateIn,
+              settings.rateOut,
+              settings.priced,
+              settings.available,
+              process.env.GENIE_HINT_MODE,
+              process.env.GENIE_MAX_HINT_USD,
+            ],
+      ]),
+    ),
+    runtime: hash(
+      JSON.stringify([
+        process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1',
+        process.env.FOOD_KNOWLEDGE_SYNTHETIC === '1',
+      ]),
+    ),
+  }
   return {
     runner,
+    ...facets,
     variant,
     dataset: datasetVersion(),
     fingerprint: hash(
@@ -29,6 +74,7 @@ export function configuration(variant: ProfileKey = activeVariant()) {
             .join('\0'),
         ),
         components,
+        facets,
         snapshot.fingerprint,
         process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1',
         process.env.FOOD_KNOWLEDGE_SYNTHETIC === '1',

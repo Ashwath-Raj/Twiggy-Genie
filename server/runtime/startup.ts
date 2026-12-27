@@ -1,3 +1,4 @@
+import { localEvaluation } from '../../bench/recheck-local.ts'
 // Imported before modules that initialize persistent stores. Never print configuration values.
 export function validateStartup(env: NodeJS.ProcessEnv) {
   if (env.NODE_ENV !== 'production') return
@@ -23,6 +24,8 @@ export function validateStartup(env: NodeJS.ProcessEnv) {
   for (const field of ['OPENAI_BASE_URL', 'GENIE_SECONDARY_BASE_URL', 'PUBLIC_ORIGIN']) {
     const value = env[field]
     if (!value) continue
+    if (field === 'OPENAI_BASE_URL' && localEvaluation('assisted', env)) continue
+    if (field === 'GENIE_SECONDARY_BASE_URL' && localEvaluation('secondary', env)) continue
     if (!URL.canParse(value)) invalid(field)
     const url = new URL(value)
     if (
