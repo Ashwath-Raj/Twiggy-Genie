@@ -624,9 +624,39 @@ export function rollback(uid: number, expected: number, key?: string) {
       variant: z.infer<typeof variant>
       previous: z.infer<typeof variant>
       reason: string
+      experiment: string | null
     }>('SELECT * FROM control_versions ORDER BY id DESC LIMIT 1')
     if (last?.id !== expected || last.reason !== 'promotion')
       fail('STALE', 'Refresh the registry and choose an active promotion.')
+    // Rollback must return to the measured baseline. A mutable slot may
+    // point at a new model or prompt since promotion. Never activate that
+    // replacement with the older comparison's approval.
+    const original =
+      last.experiment &&
+      one<RecordRow & { digest: string; baseline: string; candidate: string }>(
+        'SELECT c.*,e.digest FROM control_experiments c JOIN control_evidence e ON e.experiment=c.id WHERE c.id=?',
+        last.experiment,
+      )
+    if (
+      !original ||
+      original.digest !== hash(original.result) ||
+      original.build !== buildVersion() ||
+      original.dataset !== datasetVersion() ||
+      original.baseline !== last.previous ||
+      original.candidate !== last.variant
+    )
+      fail('REGRESSION', 'The prior release evidence changed. Run a new comparison.')
+    const measured = (JSON.parse(original.result) as ExperimentResult).baseline
+    if (
+      measured?.configuration.variant !== last.previous ||
+      measured.snapshot?.fingerprint !== modelSnapshot(last.previous).fingerprint ||
+      JSON.stringify(measured.components) !== JSON.stringify(componentVersions(last.previous)) ||
+      !modelSettings(last.previous).available
+    )
+      fail(
+        'REGRESSION',
+        'The previous model configuration changed. Compare it again before activation.',
+      )
     run(
       'INSERT INTO control_versions(variant,previous,reason,created) VALUES(?,?,?,?)',
       last.previous,

@@ -212,6 +212,16 @@ test('operator experiment executes paired read plans and supports gated promotio
     assert.equal(activeVariant(), 'classic')
     const id = one<{ id: number }>('select max(id) id from control_versions')!.id
     const rollback = () => request('control/rollback', operator, { version: id }, 'rollback-retry')
+    const originalLimit = budgets.modelOutputTokens
+    try {
+      budgets.modelOutputTokens++
+      const stale = await rollback()
+      assert.equal(stale.status, 409)
+      assert.equal(stale.value.error.code, 'REGRESSION')
+      assert.equal(activeVariant(), 'classic')
+    } finally {
+      budgets.modelOutputTokens = originalLimit
+    }
     assert.equal((await rollback()).status, 200)
     assert.equal((await rollback()).status, 200)
     assert.equal((await promote()).status, 200)
