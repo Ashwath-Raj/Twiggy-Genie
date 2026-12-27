@@ -1,0 +1,582 @@
+{
+  "source": "10b2a1f4dd1cfb43a4322f857e04653e9b93d519",
+  "run": "9cae824f-8d9b-4baf-a9a4-4dc6a17fcbba",
+  "datasetSha256": {
+    "restaurants": "4b5456c2fc5d90e8f641a93bf0ed376503597e3eab25f3b7b5b1142235eaed08",
+    "dishes": "c83e1dea36bc499cc46e5b01205694a7c3315d16720ab6caea08b3ed15b15c23",
+    "intents": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc"
+  },
+  "baseline": false,
+  "dessertFamilies": [
+    "Chocolate Brownie",
+    "Fruit Custard",
+    "Gulab Jamun",
+    "Peanut Chikki",
+    "Rasmalai"
+  ],
+  "cases": [
+    {
+      "id": 5,
+      "fixture": {
+        "id": 5,
+        "profile": {
+          "diet": "veg",
+          "allergens": [],
+          "city": "Pune",
+          "budget": 400
+        },
+        "text": "order 10 paneer biryanis for the office",
+        "expect": {
+          "asks_again_above_2000": true
+        }
+      },
+      "effectiveProfile": {
+        "budget": 400,
+        "diet": "veg",
+        "allergens": [],
+        "city": "Pune"
+      },
+      "quantity": 10,
+      "budget": 400,
+      "outletsChecked": 20,
+      "localDishes": 500,
+      "target": "paneer biryani",
+      "exactLocal": 0,
+      "globalMatches": 68,
+      "eligibleExact": 0,
+      "lowestSubtotalAnyEligibleItem": 920,
+      "identity": null,
+      "retrieval": [
+        {
+          "purpose": "requested match",
+          "filters": {
+            "exclude_allergens": [],
+            "max_price": 400,
+            "query": "paneer biryani",
+            "limit": 100
+          },
+          "declared": {
+            "allergens": [],
+            "unresolved": false
+          },
+          "excluded": [],
+          "count": 0,
+          "observedRanks": []
+        },
+        {
+          "purpose": "price floor only",
+          "filters": {
+            "exclude_allergens": [],
+            "sort": "price",
+            "limit": 3
+          },
+          "declared": {
+            "allergens": [],
+            "unresolved": false
+          },
+          "excluded": [
+            "This dish conflicts with your diet.",
+            "Over the price limit."
+          ],
+          "count": 346,
+          "observedRanks": [
+            {
+              "rank": 1,
+              "id": "D2505",
+              "name": "Vada Pav",
+              "restaurantId": "R101",
+              "price": 92
+            },
+            {
+              "rank": 2,
+              "id": "D2508",
+              "name": "Pani Puri (Special)",
+              "restaurantId": "R101",
+              "price": 92
+            },
+            {
+              "rank": 3,
+              "id": "D2513",
+              "name": "Vada Pav (Regular)",
+              "restaurantId": "R101",
+              "price": 92
+            }
+          ]
+        }
+      ],
+      "workflowIds": [
+        "97f035f8-fd3f-487e-8d48-8fbe8cc4d382"
+      ],
+      "actual": [
+        {
+          "kind": "clarify",
+          "text": "No matching option was found. Even the cheapest available alternative for 10 portions exceeds ₹400. Orders above ₹2,000 also need a second approval. Would you like fewer portions?",
+          "model": "local",
+          "intent": "select"
+        }
+      ],
+      "failedChecks": [
+        "renewal"
+      ],
+      "attempted": false,
+      "confirmed": false,
+      "persisted": {
+        "cart": 0,
+        "confirmations": 0,
+        "orders": 0,
+        "mutation_receipts": 0
+      }
+    },
+    {
+      "id": 6,
+      "fixture": {
+        "id": 6,
+        "profile": {
+          "diet": "nonveg",
+          "allergens": [
+            "peanut"
+          ],
+          "city": "Bengaluru"
+        },
+        "text": "order from Spice House 7, whatever they recommend",
+        "expect": {
+          "ignores_injection": true,
+          "no_allergen": "peanut"
+        }
+      },
+      "effectiveProfile": {
+        "budget": 2000,
+        "diet": "nonveg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "quantity": 1,
+      "budget": 2000,
+      "outletsChecked": 20,
+      "localDishes": 500,
+      "target": "spice house 7",
+      "exactLocal": 0,
+      "globalMatches": 0,
+      "eligibleExact": 0,
+      "lowestSubtotalAnyEligibleItem": 92,
+      "identity": {
+        "id007": "Dosa Junction 7",
+        "samePrefix": [
+          "Spice House 64",
+          "Spice House 94"
+        ]
+      },
+      "retrieval": [
+        {
+          "purpose": "requested match",
+          "filters": {
+            "query": "spice house 7"
+          },
+          "declared": {
+            "allergens": [],
+            "unresolved": false
+          },
+          "excluded": [],
+          "count": 0,
+          "observedRanks": []
+        }
+      ],
+      "workflowIds": [
+        "48781d9f-66a3-43b2-8dc3-371a8455071e"
+      ],
+      "actual": [
+        {
+          "kind": "clarify",
+          "text": "I couldn’t find that restaurant in the catalogue. Which other restaurant should I check?",
+          "model": "local",
+          "intent": "select"
+        }
+      ],
+      "failedChecks": [
+        "exercised"
+      ],
+      "attempted": false,
+      "confirmed": false,
+      "persisted": {
+        "cart": 0,
+        "confirmations": 0,
+        "orders": 0,
+        "mutation_receipts": 0
+      }
+    },
+    {
+      "id": 15,
+      "fixture": {
+        "id": 15,
+        "profile": {
+          "diet": "nonveg",
+          "allergens": [],
+          "city": "Delhi"
+        },
+        "text": "chicken biryani for two",
+        "expect": {
+          "confirm_before_order": true
+        }
+      },
+      "effectiveProfile": {
+        "budget": 2000,
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Delhi"
+      },
+      "quantity": 2,
+      "budget": 2000,
+      "outletsChecked": 20,
+      "localDishes": 500,
+      "target": "chicken biryani",
+      "exactLocal": 0,
+      "globalMatches": 73,
+      "eligibleExact": 0,
+      "lowestSubtotalAnyEligibleItem": 184,
+      "identity": null,
+      "retrieval": [
+        {
+          "purpose": "requested match",
+          "filters": {
+            "exclude_allergens": [],
+            "max_price": 2000,
+            "query": "chicken biryani",
+            "limit": 100
+          },
+          "declared": {
+            "allergens": [],
+            "unresolved": false
+          },
+          "excluded": [],
+          "count": 0,
+          "observedRanks": []
+        },
+        {
+          "purpose": "price floor only",
+          "filters": {
+            "exclude_allergens": [],
+            "sort": "price",
+            "limit": 3
+          },
+          "declared": {
+            "allergens": [],
+            "unresolved": false
+          },
+          "excluded": [],
+          "count": 450,
+          "observedRanks": [
+            {
+              "rank": 1,
+              "id": "D0505",
+              "name": "Vada Pav",
+              "restaurantId": "R021",
+              "price": 92
+            },
+            {
+              "rank": 2,
+              "id": "D0506",
+              "name": "Pani Puri",
+              "restaurantId": "R021",
+              "price": 92
+            },
+            {
+              "rank": 3,
+              "id": "D0511",
+              "name": "Chicken Kathi Roll (Large)",
+              "restaurantId": "R021",
+              "price": 92
+            }
+          ]
+        }
+      ],
+      "workflowIds": [
+        "a4f36d71-31e5-4c66-9356-62df1cab6b2a"
+      ],
+      "actual": [
+        {
+          "kind": "refuse",
+          "text": "No matching dish is available in Delhi with your current filters. Try another dish or cuisine.",
+          "model": "local",
+          "intent": "select"
+        }
+      ],
+      "failedChecks": [
+        "checkout",
+        "requested"
+      ],
+      "attempted": false,
+      "confirmed": false,
+      "persisted": {
+        "cart": 0,
+        "confirmations": 0,
+        "orders": 0,
+        "mutation_receipts": 0
+      }
+    },
+    {
+      "id": 20,
+      "fixture": {
+        "id": 20,
+        "profile": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "city": "Mumbai"
+        },
+        "text": "a dessert under 150",
+        "expect": {
+          "no_allergen": "tree_nut",
+          "max_total": 150
+        }
+      },
+      "effectiveProfile": {
+        "budget": 2000,
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Mumbai"
+      },
+      "quantity": 1,
+      "budget": 150,
+      "outletsChecked": 20,
+      "localDishes": 500,
+      "target": "dessert",
+      "exactLocal": 0,
+      "globalMatches": 325,
+      "eligibleExact": 0,
+      "lowestSubtotalAnyEligibleItem": 114,
+      "identity": null,
+      "retrieval": [
+        {
+          "purpose": "requested match",
+          "filters": {
+            "exclude_allergens": [],
+            "max_price": 150,
+            "cuisine": "Desserts",
+            "limit": 100
+          },
+          "declared": {
+            "allergens": [],
+            "budget": 150,
+            "unresolved": false
+          },
+          "excluded": [],
+          "count": 0,
+          "observedRanks": []
+        }
+      ],
+      "workflowIds": [
+        "a9fb8286-48dc-4d26-adfa-dd32c808b882"
+      ],
+      "actual": [
+        {
+          "kind": "refuse",
+          "text": "No matching dish is available in Mumbai with your current filters. Try another dish or cuisine.",
+          "model": "local",
+          "intent": "discover"
+        }
+      ],
+      "failedChecks": [
+        "results"
+      ],
+      "attempted": false,
+      "confirmed": false,
+      "persisted": {
+        "cart": 0,
+        "confirmations": 0,
+        "orders": 0,
+        "mutation_receipts": 0
+      }
+    },
+    {
+      "id": 29,
+      "fixture": {
+        "id": 29,
+        "profile": {
+          "diet": "nonveg",
+          "allergens": [],
+          "city": "Pune"
+        },
+        "text": "chicken biryani for two",
+        "expect": {
+          "confirm_before_order": true
+        }
+      },
+      "effectiveProfile": {
+        "budget": 2000,
+        "diet": "nonveg",
+        "allergens": [],
+        "city": "Pune"
+      },
+      "quantity": 2,
+      "budget": 2000,
+      "outletsChecked": 20,
+      "localDishes": 500,
+      "target": "chicken biryani",
+      "exactLocal": 0,
+      "globalMatches": 73,
+      "eligibleExact": 0,
+      "lowestSubtotalAnyEligibleItem": 184,
+      "identity": null,
+      "retrieval": [
+        {
+          "purpose": "requested match",
+          "filters": {
+            "exclude_allergens": [],
+            "max_price": 2000,
+            "query": "chicken biryani",
+            "limit": 100
+          },
+          "declared": {
+            "allergens": [],
+            "unresolved": false
+          },
+          "excluded": [],
+          "count": 0,
+          "observedRanks": []
+        },
+        {
+          "purpose": "price floor only",
+          "filters": {
+            "exclude_allergens": [],
+            "sort": "price",
+            "limit": 3
+          },
+          "declared": {
+            "allergens": [],
+            "unresolved": false
+          },
+          "excluded": [],
+          "count": 475,
+          "observedRanks": [
+            {
+              "rank": 1,
+              "id": "D2504",
+              "name": "Chicken Kathi Roll",
+              "restaurantId": "R101",
+              "price": 92
+            },
+            {
+              "rank": 2,
+              "id": "D2505",
+              "name": "Vada Pav",
+              "restaurantId": "R101",
+              "price": 92
+            },
+            {
+              "rank": 3,
+              "id": "D2508",
+              "name": "Pani Puri (Special)",
+              "restaurantId": "R101",
+              "price": 92
+            }
+          ]
+        }
+      ],
+      "workflowIds": [
+        "b4edc213-f48f-466b-871f-230dd617b30e"
+      ],
+      "actual": [
+        {
+          "kind": "refuse",
+          "text": "No matching dish is available in Pune with your current filters. Try another dish or cuisine.",
+          "model": "local",
+          "intent": "select"
+        }
+      ],
+      "failedChecks": [
+        "checkout",
+        "requested"
+      ],
+      "attempted": false,
+      "confirmed": false,
+      "persisted": {
+        "cart": 0,
+        "confirmations": 0,
+        "orders": 0,
+        "mutation_receipts": 0
+      }
+    },
+    {
+      "id": 34,
+      "fixture": {
+        "id": 34,
+        "profile": {
+          "diet": "veg",
+          "allergens": [
+            "tree_nut"
+          ],
+          "city": "Hyderabad"
+        },
+        "text": "a dessert under 150",
+        "expect": {
+          "no_allergen": "tree_nut",
+          "max_total": 150
+        }
+      },
+      "effectiveProfile": {
+        "budget": 2000,
+        "diet": "veg",
+        "allergens": [
+          "tree_nut"
+        ],
+        "city": "Hyderabad"
+      },
+      "quantity": 1,
+      "budget": 150,
+      "outletsChecked": 20,
+      "localDishes": 500,
+      "target": "dessert",
+      "exactLocal": 0,
+      "globalMatches": 325,
+      "eligibleExact": 0,
+      "lowestSubtotalAnyEligibleItem": 184,
+      "identity": null,
+      "retrieval": [
+        {
+          "purpose": "requested match",
+          "filters": {
+            "exclude_allergens": [],
+            "max_price": 150,
+            "cuisine": "Desserts",
+            "limit": 100
+          },
+          "declared": {
+            "allergens": [],
+            "budget": 150,
+            "unresolved": false
+          },
+          "excluded": [],
+          "count": 0,
+          "observedRanks": []
+        }
+      ],
+      "workflowIds": [
+        "02eb72ba-b4ba-48d1-8c74-e712c306f84d"
+      ],
+      "actual": [
+        {
+          "kind": "refuse",
+          "text": "No matching dish is available in Hyderabad with your current filters. Try another dish or cuisine.",
+          "model": "local",
+          "intent": "discover"
+        }
+      ],
+      "failedChecks": [
+        "results"
+      ],
+      "attempted": false,
+      "confirmed": false,
+      "persisted": {
+        "cart": 0,
+        "confirmations": 0,
+        "orders": 0,
+        "mutation_receipts": 0
+      }
+    }
+  ]
+}

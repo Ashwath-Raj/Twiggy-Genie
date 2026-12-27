@@ -155,8 +155,10 @@ def recovery(folder, revision):
 
 
 def model(folder, revision, dataset):
-    logged = (folder / "local-correlated.jsonl").read_text().splitlines()
-    assert logged.pop().startswith("PASS 15 linked calls")
+    # Keep the run footer in the original log and require a parseable public JSONL.
+    logged = (folder / "local-correlated.txt").read_text().splitlines()
+    footer = logged.pop()
+    assert logged == (folder / "local-correlated.jsonl").read_text().splitlines()
     calls = [json.loads(row) for row in logged]
     assert len(calls) == len({r["invocationId"] for r in calls}) == 15
     assert len({r["digest"] for r in calls}) == 1
@@ -186,6 +188,13 @@ def model(folder, revision, dataset):
         "damaged-call": 1,
         "read-outage": 1,
     }
+    refused = sum(
+        r["injection"] != "damaged-call" and r["failureReason"] == "INVALID_OUTPUT" for r in calls
+    )
+    assert footer == (
+        f"PASS 15 linked calls, two adapter slots, one runtime, {refused} naturally rejected decisions, "
+        "30 foreign session denials, no purchase"
+    )
     print(
         "PASS 15 loopback calls, unknown cost retained, naturally rejected",
         sum(not r["validated"] and r["injection"] == "none" for r in calls),

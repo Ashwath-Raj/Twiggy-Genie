@@ -1,13 +1,13 @@
 # Single-instance deployment
 
-Use the [release runbook](../operations/RELEASE.md) for exact build, image loading, backup and restore commands. Public hosting is deferred. Compose exposes loopback only.
+Use the [Ubuntu self-hosted guide](SELF_HOSTED.md) for clean installation, private access, separate-volume recovery and rollback. The [release runbook](../operations/RELEASE.md) describes package provenance and backup limits. Public hosting is deferred. Compose exposes loopback only.
 
 ## Candidate gate
 
 1. Use a clean checkout and the pinned Dockerfile. Build with the full Git revision. Keep provider credentials out of build arguments and logs.
-2. Run the Verify ordering workflow. It starts the candidate as `twiggy-ci`, runs the official benchmark on isolated storage and exports the reconciled report. [Packaging](../../scripts/ci/release.sh) requires matching checkout and image identities. [Preflight](../../scripts/ci/preflight.mjs) checks the results against the running configuration before export. Inspect verification/preflight.json and the release smoke log. A raw Docker build alone skips this gate.
+2. Run the Verify ordering workflow. It starts the candidate as `twiggy-ci`, runs the official benchmark on isolated storage and exports the reconciled report. [Packaging](../../scripts/ci/release.sh) requires matching checkout and image identities. [Preflight](../../scripts/ci/preflight.mjs) checks the results against the running configuration before export. Inspect verification/preflight.json and the release smoke log. An unqualified revisioned image refuses normal startup. Source Compose works only with the default local development revision.
 3. Verify the package checksum, revision and image ID. Use the bundled Compose manifest with a persistent writable /data volume and a single writer. Check /health, register a disposable account, test authenticated MCP discovery and verify receipt persistence across restart. Restrict operator credentials separately from shopper access.
-4. Preserve a verified encrypted backup off-volume before upgrades. Rehearse restore on disposable storage. For rollback, stop writes, save the failed state, restore the compatible backup into a separate volume, start the previous verified image and check health and stored receipts before routing traffic. Never remove the original volume during recovery.
+4. Preserve a verified encrypted backup off-volume before upgrades. Rehearse restore on disposable storage. For rollback, stop writes, save the failed state, place the latest independent erasure journal in a separate volume and restore the compatible backup there, start the previous verified image and check health and stored receipts before routing traffic. Never remove the original volume during recovery.
 
 ## Operating boundary
 

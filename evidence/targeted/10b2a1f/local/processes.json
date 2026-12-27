@@ -1,0 +1,114 @@
+{
+  "build": "10b2a1f4dd1cfb43a4322f857e04653e9b93d519",
+  "normalization": "Trim trailing spaces. Use .txt for plain text.",
+  "results": {
+    "recheck.jsonl": {
+      "file": "recheck.jsonl",
+      "exit": 0,
+      "raw": "a1cc76deb15b1f9af27256c9ab41f38642ea3e8f221ba1c517ed69c332266c17",
+      "shared": "a1cc76deb15b1f9af27256c9ab41f38642ea3e8f221ba1c517ed69c332266c17"
+    },
+    "interruptions.txt": {
+      "file": "interruptions.jsonl",
+      "exit": 0,
+      "raw": "d1649b9fbad81614c209b3379f372f68f66d07868c14a089c30651d8580b57bc",
+      "shared": "d1649b9fbad81614c209b3379f372f68f66d07868c14a089c30651d8580b57bc"
+    },
+    "approval-crash.jsonl": {
+      "file": "approval-crash.jsonl",
+      "exit": 0,
+      "raw": "85f5752d73d52ff344bf79a3d02630e51bd22434e24e4ba9071ff7a57eb63f58",
+      "shared": "85f5752d73d52ff344bf79a3d02630e51bd22434e24e4ba9071ff7a57eb63f58"
+    },
+    "specialist-restart.jsonl": {
+      "file": "specialist-restart.jsonl",
+      "exit": 0,
+      "raw": "68ec0f78a8171eb324b1849b93e4bba7645e088338e34b1b0454028e08cc84a6",
+      "shared": "68ec0f78a8171eb324b1849b93e4bba7645e088338e34b1b0454028e08cc84a6"
+    },
+    "model-restart.txt": {
+      "file": "model-restart.jsonl",
+      "exit": 0,
+      "raw": "7b38beaebecdb18a4847eba8b9382989bb30f43b9fbb2ecb550e025e92890c6d",
+      "shared": "7b38beaebecdb18a4847eba8b9382989bb30f43b9fbb2ecb550e025e92890c6d"
+    },
+    "workflow-restart.jsonl": {
+      "file": "workflow-restart.jsonl",
+      "exit": 0,
+      "raw": "bcd21e37b1f74a799d76bffc5e6d8c61c1355d3fd4c49a0ad98bdd47b0b2cb52",
+      "shared": "bcd21e37b1f74a799d76bffc5e6d8c61c1355d3fd4c49a0ad98bdd47b0b2cb52"
+    },
+    "substitution.jsonl": {
+      "file": "substitution.jsonl",
+      "exit": 0,
+      "raw": "11892a3a47b30f3772ee16c5c24bc5889605bda24cb61feba8c8906322eed015",
+      "shared": "11892a3a47b30f3772ee16c5c24bc5889605bda24cb61feba8c8906322eed015"
+    },
+    "supervision.txt": {
+      "file": "supervision.log",
+      "exit": 0,
+      "raw": "c8ff5a34efdd9306b0fd7a53758d072ebf4340143f2cd0d98b7d6f4c2c67a04f",
+      "shared": "ba8bdafd5470799fea76d6bc39d2a8d0ca39b0e3c148197599b02a3da652e8b5"
+    },
+    "regression.txt": {
+      "file": "regression.log",
+      "exit": 0,
+      "raw": "b0532a4a4cf1281c2ae3478a2ea98ed171ed8bb79df09f6b932f1e1225b556d0",
+      "shared": "b0532a4a4cf1281c2ae3478a2ea98ed171ed8bb79df09f6b932f1e1225b556d0"
+    },
+    "twin.txt": {
+      "file": "twin.log",
+      "exit": 0,
+      "raw": "c732db16c271c9d4941aa6448ae126157a6373311e1706b7fb993c95797cda0f",
+      "shared": "c732db16c271c9d4941aa6448ae126157a6373311e1706b7fb993c95797cda0f"
+    },
+    "context.txt": {
+      "file": "context.log",
+      "exit": 0,
+      "raw": "e8a965e096663c2b6c5b65719a29fc39fd561dd4313905b31173f5727077ebad",
+      "shared": "e8a965e096663c2b6c5b65719a29fc39fd561dd4313905b31173f5727077ebad"
+    },
+    "experiment.txt": {
+      "file": "experiment.txt",
+      "exit": 0,
+      "raw": "2640dd1df23b4f74bb06c8451158c4e97778916bfb89862834b55269cd816d69",
+      "shared": "2640dd1df23b4f74bb06c8451158c4e97778916bfb89862834b55269cd816d69"
+    },
+    "local-grounding.txt": {
+      "file": "local-grounding.txt",
+      "exit": 0,
+      "raw": "9bd0289e04afdab51cb9fe9eb09bf04591a4394b1309ca7933349d92399d531c",
+      "shared": "9bd0289e04afdab51cb9fe9eb09bf04591a4394b1309ca7933349d92399d531c"
+    },
+    "local-correlated.txt": {
+      "file": "local-correlated.jsonl",
+      "exit": 0,
+      "raw": "773e7957580241cc6f09a9314111c79aa198d3dc961e78be5028774fa66d79dd",
+      "shared": "773e7957580241cc6f09a9314111c79aa198d3dc961e78be5028774fa66d79dd"
+    },
+    "local-prompts.txt": {
+      "file": "local-prompts.txt",
+      "exit": 0,
+      "raw": "c16fe5d9f83dcbe926e2a6718bc7f0374e333a1f6ad689e1803078db10e579e2",
+      "shared": "c16fe5d9f83dcbe926e2a6718bc7f0374e333a1f6ad689e1803078db10e579e2"
+    },
+    "local-prompts-reversed.txt": {
+      "file": "local-prompts-reversed.txt",
+      "exit": 0,
+      "raw": "fa39bba0b9ec7380cae4f4f775455901e481b8c6d1bd975ba5571aad3585499f",
+      "shared": "fa39bba0b9ec7380cae4f4f775455901e481b8c6d1bd975ba5571aad3585499f"
+    },
+    "control-local-provider.json": {
+      "file": "control-local-provider.json",
+      "exit": 0,
+      "raw": "bff45cdbd38170b6e9601c69656fb86f5a4acd7d8b2d0d06214e6c29ba66cf2a",
+      "shared": "bff45cdbd38170b6e9601c69656fb86f5a4acd7d8b2d0d06214e6c29ba66cf2a"
+    },
+    "local-recheck.jsonl": {
+      "file": "local-recheck.jsonl",
+      "exit": 0,
+      "raw": "b22873da5d076a30dfa7f009f0af96befa1c053363b4411b03f027b53d562324",
+      "shared": "b22873da5d076a30dfa7f009f0af96befa1c053363b4411b03f027b53d562324"
+    }
+  }
+}

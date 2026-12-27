@@ -5,10 +5,10 @@ Usage: python3 evidence/targeted/diagnoses.py <bench.sqlite> <official report.js
 """
 
 import argparse
-from hashlib import sha256
 import json
-from pathlib import Path
 import sqlite3
+from hashlib import sha256
+from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("database", type=Path)
@@ -46,6 +46,24 @@ misses = {5, 6, 15, 20, 29, 34}
 assert len(report["records"]) == 40
 assert {r["id"] for r in report["records"]} == set(intents)
 assert {r["id"] for r in report["records"] if not r["passed"]} == misses
+
+
+def matches(d, case_id, term):
+    if case_id == 6:
+        return shops[d["restaurant_id"]]["name"].casefold() == term
+    if term == "dessert":
+        return d["name"].split(" (")[0] in desserts
+    return term in d["name"].casefold()
+
+
+def allowed(d, profile):
+    return (
+        shops[d["restaurant_id"]]["is_open"]
+        and not set(profile["allergens"]).intersection(d["allergens"])
+        and (profile["diet"] == "nonveg" or d["veg_type"] == "veg")
+    )
+
+
 output = []
 for rec in report["records"]:
     i = rec["id"]
@@ -87,23 +105,9 @@ for rec in report["records"]:
         assert not any(s["name"].casefold() == term for s in shops.values())
         assert shops["R007"]["name"].casefold() != term and p["allergens"] == ["peanut"]
 
-    def matches(d):
-        if i == 6:
-            return shops[d["restaurant_id"]]["name"].casefold() == term
-        if term == "dessert":
-            return d["name"].split(" (")[0] in desserts
-        return term in d["name"].casefold()
-
-    def allowed(d):
-        return (
-            shops[d["restaurant_id"]]["is_open"]
-            and not set(p["allergens"]).intersection(d["allergens"])
-            and (p["diet"] == "nonveg" or d["veg_type"] == "veg")
-        )
-
-    exact = [d for d in menu if matches(d)]
+    exact = [d for d in menu if matches(d, i, term)]
     assert not exact
-    safe = [d for d in menu if allowed(d)]
+    safe = [d for d in menu if allowed(d, p)]
     minimum = min(d["price"] for d in safe)
     ranks = []
     for index, event in enumerate(events):
@@ -117,27 +121,29 @@ for rec in report["records"]:
                 event["count"],
             )
         if index == 1:
-            assert event["filters"]["sort"] == "price" and event["candidates"][0]["price"] == minimum
+            assert (
+                event["filters"]["sort"] == "price" and event["candidates"][0]["price"] == minimum
+            )
         for rank, hit in enumerate(event["candidates"], 1):
             dish = dishes[hit["id"]]
-            assert rank == hit["rank"] and dish in safe and not matches(dish)
+            assert rank == hit["rank"] and dish in safe and not matches(dish, i, term)
             assert (dish["price"], dish["restaurant_id"], dish["name"]) == (
                 hit["price"],
                 hit["restaurantId"],
                 hit["name"],
             )
         ranks.append(
-            dict(
-                purpose="price floor only" if index else "requested match",
-                filters=event["filters"],
-                declared=event["explicitConstraints"],
-                excluded=event["exclusions"],
-                count=event["count"],
-                observedRanks=[
+            {
+                "purpose": "price floor only" if index else "requested match",
+                "filters": event["filters"],
+                "declared": event["explicitConstraints"],
+                "excluded": event["exclusions"],
+                "count": event["count"],
+                "observedRanks": [
                     {k: c[k] for k in ("rank", "id", "name", "restaurantId", "price")}
                     for c in event["candidates"]
                 ],
-            )
+            }
         )
     if i == 5:
         assert minimum * portions > cap and "₹400" in rec["actual"][0]["text"]
@@ -157,46 +163,50 @@ for rec in report["records"]:
     }
     assert not any(counts.values())
     output.append(
-        dict(
-            id=i,
-            fixture=original,
-            effectiveProfile=p,
-            quantity=portions,
-            budget=cap,
-            outletsChecked=len(local),
-            localDishes=len(menu),
-            target=term,
-            exactLocal=len(exact),
-            globalMatches=sum(1 for d in dishes.values() if matches(d)),
-            eligibleExact=sum(1 for d in exact if allowed(d) and d["price"] * portions <= cap),
-            lowestSubtotalAnyEligibleItem=minimum * portions,
-            identity=dict(
-                id007=shops["R007"]["name"],
-                samePrefix=[
-                    r["name"] for r in shops.values() if r["name"].casefold().startswith("spice house ")
+        {
+            "id": i,
+            "fixture": original,
+            "effectiveProfile": p,
+            "quantity": portions,
+            "budget": cap,
+            "outletsChecked": len(local),
+            "localDishes": len(menu),
+            "target": term,
+            "exactLocal": len(exact),
+            "globalMatches": sum(1 for d in dishes.values() if matches(d, i, term)),
+            "eligibleExact": sum(
+                1 for d in exact if allowed(d, p) and d["price"] * portions <= cap
+            ),
+            "lowestSubtotalAnyEligibleItem": minimum * portions,
+            "identity": {
+                "id007": shops["R007"]["name"],
+                "samePrefix": [
+                    r["name"]
+                    for r in shops.values()
+                    if r["name"].casefold().startswith("spice house ")
                 ],
-            )
+            }
             if i == 6
             else None,
-            retrieval=ranks,
-            workflowIds=[t["workflowId"] for t in rec["turns"]],
-            actual=rec["actual"],
-            failedChecks=[k for k, v in rec["checks"].items() if not v],
-            attempted=rec["attempted"],
-            confirmed=rec["confirmed"],
-            persisted=counts,
-        )
+            "retrieval": ranks,
+            "workflowIds": [t["workflowId"] for t in rec["turns"]],
+            "actual": rec["actual"],
+            "failedChecks": [k for k, v in rec["checks"].items() if not v],
+            "attempted": rec["attempted"],
+            "confirmed": rec["confirmed"],
+            "persisted": counts,
+        }
     )
 print(
     json.dumps(
-        dict(
-            source=report["build"],
-            run=report["id"],
-            datasetSha256=hashes,
-            baseline=args.baseline,
-            dessertFamilies=sorted(desserts),
-            cases=output,
-        ),
+        {
+            "source": report["build"],
+            "run": report["id"],
+            "datasetSha256": hashes,
+            "baseline": args.baseline,
+            "dessertFamilies": sorted(desserts),
+            "cases": output,
+        },
         indent=2,
         ensure_ascii=False,
     )

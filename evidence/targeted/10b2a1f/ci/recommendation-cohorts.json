@@ -1,0 +1,1339 @@
+{
+  "k": 5,
+  "summary": {
+    "count": 24,
+    "metrics": {
+      "precision": 0.2917,
+      "recall": 0.8403,
+      "mrr": 0.6208,
+      "ndcg": 0.6441
+    },
+    "coverage": 1,
+    "labelledHitRate": 0.9167,
+    "familyDiversity": 1,
+    "cuisineDiversity": 0.3139
+  },
+  "cohorts": {
+    "cold": {
+      "count": 5,
+      "metrics": {
+        "precision": 0.2,
+        "recall": 0.8,
+        "mrr": 0.39,
+        "ndcg": 0.5022
+      },
+      "coverage": 1,
+      "labelledHitRate": 0.8,
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.4
+    },
+    "diet": {
+      "count": 5,
+      "metrics": {
+        "precision": 0.24,
+        "recall": 0.7,
+        "mrr": 0.65,
+        "ndcg": 0.6283
+      },
+      "coverage": 1,
+      "labelledHitRate": 0.8,
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.33
+    },
+    "budget": {
+      "count": 4,
+      "metrics": {
+        "precision": 0.35,
+        "recall": 0.875,
+        "mrr": 0.6875,
+        "ndcg": 0.6645
+      },
+      "coverage": 1,
+      "labelledHitRate": 1,
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2333
+    },
+    "cuisine": {
+      "count": 5,
+      "metrics": {
+        "precision": 0.32,
+        "recall": 1,
+        "mrr": 0.74,
+        "ndcg": 0.7684
+      },
+      "coverage": 1,
+      "labelledHitRate": 1,
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.22
+    },
+    "context": {
+      "count": 5,
+      "metrics": {
+        "precision": 0.36,
+        "recall": 0.8333,
+        "mrr": 0.65,
+        "ndcg": 0.6612
+      },
+      "coverage": 1,
+      "labelledHitRate": 1,
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.37
+    }
+  },
+  "abstentions": [
+    {
+      "diet": "veg",
+      "budget": 1,
+      "correctlyAbstained": true
+    },
+    {
+      "diet": "jain",
+      "budget": 1,
+      "correctlyAbstained": true
+    },
+    {
+      "diet": "eggetarian",
+      "budget": 1,
+      "correctlyAbstained": true
+    }
+  ],
+  "constraintViolations": 0,
+  "rows": [
+    {
+      "id": "cold-01",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 400,
+      "input": "I want soft steamed rice cakes with a savoury lentil stew for breakfast.",
+      "expectedFamilies": [
+        "Idli Sambar"
+      ],
+      "request": {
+        "meal": "breakfast",
+        "budget": 400,
+        "limit": 5
+      },
+      "found": [
+        "Medu Vada",
+        "Masala Dosa",
+        "Aloo Paratha",
+        "Mysore Masala Dosa",
+        "Idli Sambar"
+      ],
+      "ranking": {
+        "precision": 0.2,
+        "recall": 1,
+        "mrr": 0.2,
+        "ndcg": 0.38685280723454163
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.4
+    },
+    {
+      "id": "cold-02",
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "allergens": [],
+      "budget": 350,
+      "input": "Suggest a flatbread wrapped around chicken that I can eat on the move.",
+      "expectedFamilies": [
+        "Chicken Kathi Roll"
+      ],
+      "request": {
+        "meal": "snack",
+        "occasion": "quick_bite",
+        "budget": 350,
+        "limit": 5
+      },
+      "found": [
+        "Dabeli",
+        "Medu Vada",
+        "Pav Bhaji",
+        "Bhel Puri",
+        "Pani Puri"
+      ],
+      "ranking": {
+        "precision": 0,
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.4
+    },
+    {
+      "id": "cold-03",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 375,
+      "input": "I feel like a creamy slow-cooked black lentil dish for dinner.",
+      "expectedFamilies": [
+        "Dal Makhani"
+      ],
+      "request": {
+        "meal": "dinner",
+        "budget": 375,
+        "limit": 5
+      },
+      "found": [
+        "Dal Makhani",
+        "Paneer Butter Masala",
+        "Dabeli",
+        "Medu Vada",
+        "Rasmalai"
+      ],
+      "ranking": {
+        "precision": 0.2,
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.8
+    },
+    {
+      "id": "cold-04",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 400,
+      "input": "I would like a crisp thin South Indian crepe with a savoury potato filling.",
+      "expectedFamilies": [
+        "Masala Dosa",
+        "Mysore Masala Dosa"
+      ],
+      "request": {
+        "meal": "breakfast",
+        "cuisine": "South Indian",
+        "budget": 400,
+        "limit": 5
+      },
+      "found": [
+        "Medu Vada",
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Idli Sambar",
+        "Rava Upma"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6934264036172708
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "cold-05",
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "allergens": [],
+      "budget": 350,
+      "input": "I want a dense, fudgy baked chocolate square for dessert.",
+      "expectedFamilies": [
+        "Chocolate Brownie"
+      ],
+      "request": {
+        "meal": "any",
+        "cuisine": "Desserts",
+        "budget": 350,
+        "limit": 5
+      },
+      "found": [
+        "Rasmalai",
+        "Gulab Jamun",
+        "Fruit Custard",
+        "Chocolate Brownie",
+        "Peanut Chikki"
+      ],
+      "ranking": {
+        "precision": 0.2,
+        "recall": 1,
+        "mrr": 0.25,
+        "ndcg": 0.43067655807339306
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "diet-01",
+      "city": "Bengaluru",
+      "diet": "jain",
+      "allergens": [],
+      "budget": 350,
+      "input": "Suggest a Jain South Indian breakfast with either steamed rice cakes or a fried lentil fritter.",
+      "expectedFamilies": [
+        "Idli Sambar",
+        "Medu Vada"
+      ],
+      "request": {
+        "meal": "breakfast",
+        "cuisine": "South Indian",
+        "budget": 350,
+        "limit": 5
+      },
+      "found": [
+        "Medu Vada",
+        "Idli Sambar",
+        "Rava Upma",
+        "Lemon Rice"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.25
+    },
+    {
+      "id": "diet-02",
+      "city": "Bengaluru",
+      "diet": "eggetarian",
+      "allergens": [],
+      "budget": 350,
+      "input": "I eat eggs and avoid meat. Suggest an Indo-Chinese rice dish with eggs.",
+      "expectedFamilies": [
+        "Egg Fried Rice"
+      ],
+      "request": {
+        "meal": "any",
+        "cuisine": "Chinese",
+        "budget": 350,
+        "limit": 5
+      },
+      "found": [
+        "Egg Fried Rice",
+        "Chilli Paneer",
+        "Veg Hakka Noodles",
+        "Schezwan Fried Rice",
+        "Veg Manchurian"
+      ],
+      "ranking": {
+        "precision": 0.2,
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "diet-03",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [
+        "dairy"
+      ],
+      "budget": 360,
+      "input": "Suggest vegetarian South Indian rice grains or steamed rice cakes without listed dairy.",
+      "expectedFamilies": [
+        "Idli Sambar",
+        "Lemon Rice"
+      ],
+      "request": {
+        "meal": "any",
+        "cuisine": "South Indian",
+        "budget": 360,
+        "limit": 5
+      },
+      "found": [
+        "Medu Vada",
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Idli Sambar",
+        "Rava Upma"
+      ],
+      "ranking": {
+        "precision": 0.2,
+        "recall": 0.5,
+        "mrr": 0.25,
+        "ndcg": 0.2640681225725909
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "diet-04",
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "allergens": [
+        "peanut"
+      ],
+      "budget": 350,
+      "input": "Suggest a handheld chicken lunch without listed peanuts.",
+      "expectedFamilies": [
+        "Chicken Kathi Roll"
+      ],
+      "request": {
+        "meal": "lunch",
+        "occasion": "quick_bite",
+        "budget": 350,
+        "limit": 5
+      },
+      "found": [
+        "Dal Makhani",
+        "Rogan Josh",
+        "Butter Chicken",
+        "Paneer Butter Masala",
+        "Medu Vada"
+      ],
+      "ranking": {
+        "precision": 0,
+        "recall": 0,
+        "mrr": 0,
+        "ndcg": 0
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.4
+    },
+    {
+      "id": "diet-05",
+      "city": "Bengaluru",
+      "diet": "jain",
+      "allergens": [
+        "dairy",
+        "gluten"
+      ],
+      "budget": 295,
+      "input": "Suggest a Jain dish of mildly seasoned rice grains without listed dairy or gluten.",
+      "expectedFamilies": [
+        "Jeera Rice",
+        "Lemon Rice"
+      ],
+      "request": {
+        "meal": "any",
+        "budget": 295,
+        "limit": 5
+      },
+      "found": [
+        "Jeera Rice",
+        "Peanut Chikki",
+        "Medu Vada",
+        "Lemon Rice",
+        "Idli Sambar"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 0.8772153153380493
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.6
+    },
+    {
+      "id": "budget-01",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 110,
+      "input": "I have ₹110 for a tangy, crunchy vegetarian chaat snack.",
+      "expectedFamilies": [
+        "Bhel Puri",
+        "Pani Puri"
+      ],
+      "request": {
+        "meal": "snack",
+        "cuisine": "Street Food",
+        "budget": 110,
+        "limit": 5
+      },
+      "found": [
+        "Dabeli",
+        "Pani Puri",
+        "Vada Pav",
+        "Pav Bhaji",
+        "Bhel Puri"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6240505200038379
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "budget-02",
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "allergens": [],
+      "budget": 200,
+      "input": "Choose a North Indian meat curry that costs at most ₹200.",
+      "expectedFamilies": [
+        "Butter Chicken",
+        "Rogan Josh"
+      ],
+      "request": {
+        "meal": "any",
+        "cuisine": "North Indian",
+        "budget": 200,
+        "limit": 5
+      },
+      "found": [
+        "Kadai Paneer",
+        "Chole Bhature",
+        "Dal Makhani",
+        "Rogan Josh",
+        "Jeera Rice"
+      ],
+      "ranking": {
+        "precision": 0.2,
+        "recall": 0.5,
+        "mrr": 0.25,
+        "ndcg": 0.2640681225725909
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "budget-03",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 194,
+      "input": "A vegetarian North Indian cottage-cheese curry for less than ₹195, please.",
+      "expectedFamilies": [
+        "Kadai Paneer",
+        "Paneer Butter Masala"
+      ],
+      "request": {
+        "meal": "any",
+        "cuisine": "North Indian",
+        "budget": 194,
+        "limit": 5
+      },
+      "found": [
+        "Kadai Paneer",
+        "Chole Bhature",
+        "Dal Makhani",
+        "Jeera Rice",
+        "Paneer Butter Masala"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 0.8503449055347546
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "budget-04",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 115,
+      "input": "A sweet under ₹116, either fruit in a milk-based pudding or a syrup-soaked dumpling.",
+      "expectedFamilies": [
+        "Fruit Custard",
+        "Gulab Jamun"
+      ],
+      "request": {
+        "meal": "any",
+        "cuisine": "Desserts",
+        "budget": 115,
+        "limit": 5
+      },
+      "found": [
+        "Fruit Custard",
+        "Peanut Chikki",
+        "Gulab Jamun"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 0.9197207891481876
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.3333333333333333
+    },
+    {
+      "id": "cuisine-01",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 400,
+      "input": "I am craving a North Indian flatbread stuffed with potato for brunch.",
+      "expectedFamilies": [
+        "Aloo Paratha"
+      ],
+      "request": {
+        "meal": "breakfast",
+        "cuisine": "North Indian",
+        "budget": 400,
+        "limit": 5
+      },
+      "found": [
+        "Aloo Paratha",
+        "Chole Bhature",
+        "Dal Makhani",
+        "Kadai Paneer",
+        "Jeera Rice"
+      ],
+      "ranking": {
+        "precision": 0.2,
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "cuisine-02",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 350,
+      "input": "Suggest vegetarian Indo-Chinese stir-fried noodles with vegetables.",
+      "expectedFamilies": [
+        "Veg Hakka Noodles"
+      ],
+      "request": {
+        "meal": "any",
+        "cuisine": "Chinese",
+        "budget": 350,
+        "limit": 5
+      },
+      "found": [
+        "Chilli Paneer",
+        "Veg Hakka Noodles",
+        "Schezwan Fried Rice",
+        "Veg Manchurian"
+      ],
+      "ranking": {
+        "precision": 0.2,
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6309297535714575
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.25
+    },
+    {
+      "id": "cuisine-03",
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "allergens": [],
+      "budget": 400,
+      "input": "I want a very spicy, peppery South Indian chicken curry.",
+      "expectedFamilies": [
+        "Chettinad Chicken"
+      ],
+      "request": {
+        "meal": "any",
+        "cuisine": "South Indian",
+        "budget": 400,
+        "limit": 5
+      },
+      "found": [
+        "Medu Vada",
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Idli Sambar",
+        "Chettinad Chicken"
+      ],
+      "ranking": {
+        "precision": 0.2,
+        "recall": 1,
+        "mrr": 0.2,
+        "ndcg": 0.38685280723454163
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "cuisine-04",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 400,
+      "input": "I want a vegetarian Indo-Chinese starter with either paneer or fried vegetable balls.",
+      "expectedFamilies": [
+        "Chilli Paneer",
+        "Veg Manchurian"
+      ],
+      "request": {
+        "meal": "any",
+        "cuisine": "Chinese",
+        "budget": 400,
+        "limit": 5
+      },
+      "found": [
+        "Chilli Paneer",
+        "Veg Hakka Noodles",
+        "Schezwan Fried Rice",
+        "Veg Manchurian"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 0.8772153153380493
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.25
+    },
+    {
+      "id": "cuisine-05",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 350,
+      "input": "Suggest a western Indian street-food snack with bread and either potato or a thick vegetable mash.",
+      "expectedFamilies": [
+        "Dabeli",
+        "Pav Bhaji",
+        "Vada Pav"
+      ],
+      "request": {
+        "meal": "snack",
+        "cuisine": "Street Food",
+        "budget": 350,
+        "limit": 5
+      },
+      "found": [
+        "Dabeli",
+        "Pav Bhaji",
+        "Bhel Puri",
+        "Pani Puri",
+        "Vada Pav"
+      ],
+      "ranking": {
+        "precision": 0.6,
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 0.9469024295259745
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "context-01",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 350,
+      "input": "It is a rainy evening. Suggest a warm, mildly spiced, creamy vegetarian supper.",
+      "expectedFamilies": [
+        "Dal Makhani",
+        "Paneer Butter Masala"
+      ],
+      "request": {
+        "meal": "dinner",
+        "weather": "rainy",
+        "budget": 350,
+        "limit": 5
+      },
+      "found": [
+        "Dal Makhani",
+        "Medu Vada",
+        "Aloo Paratha",
+        "Pav Bhaji",
+        "Idli Sambar"
+      ],
+      "ranking": {
+        "precision": 0.2,
+        "recall": 0.5,
+        "mrr": 1,
+        "ndcg": 0.6131471927654584
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.6
+    },
+    {
+      "id": "context-02",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 200,
+      "input": "It is a hot afternoon. Suggest a chilled milk-based sweet.",
+      "expectedFamilies": [
+        "Fruit Custard",
+        "Rasmalai"
+      ],
+      "request": {
+        "meal": "any",
+        "cuisine": "Desserts",
+        "weather": "hot",
+        "budget": 200,
+        "limit": 5
+      },
+      "found": [
+        "Rasmalai",
+        "Fruit Custard",
+        "Gulab Jamun",
+        "Peanut Chikki"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 1,
+        "mrr": 1,
+        "ndcg": 1
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.25
+    },
+    {
+      "id": "context-03",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 350,
+      "input": "For sharing at tea time, suggest a crisp South Indian lentil fritter or a tangy chaat.",
+      "expectedFamilies": [
+        "Bhel Puri",
+        "Medu Vada",
+        "Pani Puri"
+      ],
+      "request": {
+        "meal": "snack",
+        "occasion": "family",
+        "budget": 350,
+        "limit": 5
+      },
+      "found": [
+        "Dabeli",
+        "Medu Vada",
+        "Pav Bhaji",
+        "Bhel Puri",
+        "Dal Makhani"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 0.6666666666666666,
+        "mrr": 0.5,
+        "ndcg": 0.49818925746641285
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.6
+    },
+    {
+      "id": "context-04",
+      "city": "Bengaluru",
+      "diet": "veg",
+      "allergens": [],
+      "budget": 330,
+      "input": "For a quiet weekday breakfast, suggest a mild and soft savoury South Indian dish.",
+      "expectedFamilies": [
+        "Idli Sambar",
+        "Rava Upma"
+      ],
+      "request": {
+        "meal": "breakfast",
+        "cuisine": "South Indian",
+        "budget": 330,
+        "limit": 5
+      },
+      "found": [
+        "Masala Dosa",
+        "Mysore Masala Dosa",
+        "Medu Vada",
+        "Idli Sambar",
+        "Rava Upma"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 1,
+        "mrr": 0.25,
+        "ndcg": 0.5012658353418871
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    },
+    {
+      "id": "context-05",
+      "city": "Bengaluru",
+      "diet": "nonveg",
+      "allergens": [],
+      "budget": 380,
+      "input": "For a festive dinner, suggest a rich North Indian chicken or lamb gravy dish.",
+      "expectedFamilies": [
+        "Butter Chicken",
+        "Rogan Josh"
+      ],
+      "request": {
+        "meal": "dinner",
+        "cuisine": "North Indian",
+        "occasion": "celebration",
+        "budget": 380,
+        "limit": 5
+      },
+      "found": [
+        "Dal Makhani",
+        "Rogan Josh",
+        "Butter Chicken",
+        "Paneer Butter Masala",
+        "Chole Bhature"
+      ],
+      "ranking": {
+        "precision": 0.4,
+        "recall": 1,
+        "mrr": 0.5,
+        "ndcg": 0.6934264036172708
+      },
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.2
+    }
+  ],
+  "extended": {
+    "summary": {
+      "count": 12,
+      "metrics": {
+        "precision": 0.25,
+        "recall": 0.75,
+        "mrr": 0.4792,
+        "ndcg": 0.5544
+      },
+      "coverage": 1,
+      "labelledHitRate": 0.75,
+      "familyDiversity": 1,
+      "cuisineDiversity": 0.3722
+    },
+    "rows": [
+      {
+        "id": "regional-chennai-rice",
+        "city": "Chennai",
+        "diet": "jain",
+        "allergens": [],
+        "budget": 220,
+        "input": "In this test, the shopper previously preferred fruit custard. It is unavailable here. Suggest a savoury Jain South Indian loose-grain rice fallback for lunch.",
+        "expectedFamilies": [
+          "Lemon Rice"
+        ],
+        "request": {
+          "meal": "lunch",
+          "cuisine": "South Indian",
+          "budget": 220,
+          "limit": 5
+        },
+        "explicitPreference": "Fruit Custard",
+        "excludedFamilies": [
+          "Fruit Custard"
+        ],
+        "found": [
+          "Rava Upma",
+          "Idli Sambar",
+          "Lemon Rice"
+        ],
+        "ranking": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 0.3333333333333333,
+          "ndcg": 0.5
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.3333333333333333
+      },
+      {
+        "id": "household-chennai-noodles",
+        "city": "Chennai",
+        "diet": "veg",
+        "allergens": [],
+        "budget": 250,
+        "input": "This test household usually picks Kung Pao Chicken. Everyone will eat the same vegetarian meal today. Suggest vegetable stir-fried noodles, not another rice dish.",
+        "expectedFamilies": [
+          "Veg Hakka Noodles"
+        ],
+        "request": {
+          "meal": "lunch",
+          "cuisine": "Chinese",
+          "budget": 250,
+          "limit": 5
+        },
+        "explicitPreference": "Kung Pao Chicken",
+        "excludedFamilies": [
+          "Kung Pao Chicken"
+        ],
+        "found": [
+          "Veg Hakka Noodles",
+          "Schezwan Fried Rice",
+          "Veg Manchurian",
+          "Chilli Paneer"
+        ],
+        "ranking": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.25
+      },
+      {
+        "id": "household-chennai-salad",
+        "city": "Chennai",
+        "diet": "veg",
+        "allergens": [],
+        "budget": 220,
+        "input": "A constructed household usually gets grilled chicken bowls. The shared meal today must be vegetarian. Suggest a tossed salad with a whole grain.",
+        "expectedFamilies": [
+          "Quinoa Salad"
+        ],
+        "request": {
+          "meal": "lunch",
+          "budget": 220,
+          "limit": 5
+        },
+        "explicitPreference": "Grilled Chicken Bowl",
+        "excludedFamilies": [
+          "Grilled Chicken Bowl"
+        ],
+        "found": [
+          "Veg Dum Biryani",
+          "Paneer Biryani",
+          "Schezwan Fried Rice",
+          "Rava Upma",
+          "Sprouts Chaat"
+        ],
+        "ranking": {
+          "precision": 0,
+          "recall": 0,
+          "mrr": 0,
+          "ndcg": 0
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.8
+      },
+      {
+        "id": "household-delhi-cap",
+        "city": "Delhi",
+        "diet": "nonveg",
+        "allergens": [],
+        "budget": 200,
+        "input": "This test household usually likes butter chicken, but the hard limit is ₹200 today. Suggest another North Indian meat curry.",
+        "expectedFamilies": [
+          "Rogan Josh"
+        ],
+        "request": {
+          "meal": "dinner",
+          "cuisine": "North Indian",
+          "budget": 200,
+          "limit": 5
+        },
+        "explicitPreference": "Butter Chicken",
+        "excludedFamilies": [
+          "Butter Chicken"
+        ],
+        "found": [
+          "Dal Makhani",
+          "Paneer Butter Masala",
+          "Rogan Josh",
+          "Jeera Rice",
+          "Aloo Paratha"
+        ],
+        "ranking": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 0.3333333333333333,
+          "ndcg": 0.5
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.2
+      },
+      {
+        "id": "household-delhi-sweet",
+        "city": "Delhi",
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "budget": 110,
+        "input": "For this constructed household, peanut brittle is the usual sweet. This meal excludes listed peanuts. Choose a soft, vegetarian dessert at or under ₹110.",
+        "expectedFamilies": [
+          "Fruit Custard",
+          "Gulab Jamun",
+          "Rasmalai"
+        ],
+        "request": {
+          "meal": "any",
+          "cuisine": "Desserts",
+          "budget": 110,
+          "limit": 5
+        },
+        "explicitPreference": "Peanut Chikki",
+        "excludedFamilies": [
+          "Peanut Chikki"
+        ],
+        "found": [
+          "Gulab Jamun",
+          "Rasmalai",
+          "Fruit Custard"
+        ],
+        "ranking": {
+          "precision": 0.6,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.3333333333333333
+      },
+      {
+        "id": "regional-hyderabad-breakfast",
+        "city": "Hyderabad",
+        "diet": "veg",
+        "allergens": [],
+        "budget": 240,
+        "input": "The synthetic shopper previously liked vada pav, which they cannot get here. Suggest a fried South Indian lentil fritter for breakfast instead.",
+        "expectedFamilies": [
+          "Medu Vada"
+        ],
+        "request": {
+          "meal": "breakfast",
+          "cuisine": "South Indian",
+          "budget": 240,
+          "limit": 5
+        },
+        "explicitPreference": "Vada Pav",
+        "excludedFamilies": [
+          "Vada Pav"
+        ],
+        "found": [
+          "Idli Sambar",
+          "Rava Upma",
+          "Mysore Masala Dosa",
+          "Masala Dosa",
+          "Lemon Rice"
+        ],
+        "ranking": {
+          "precision": 0,
+          "recall": 0,
+          "mrr": 0,
+          "ndcg": 0
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.2
+      },
+      {
+        "id": "household-hyderabad-biryani",
+        "city": "Hyderabad",
+        "diet": "veg",
+        "allergens": [],
+        "budget": 250,
+        "input": "This test family likes mutton biryani, but its shared meal must be vegetarian today. Suggest biryani with paneer or vegetables for at most ₹250.",
+        "expectedFamilies": [
+          "Paneer Biryani",
+          "Veg Dum Biryani"
+        ],
+        "request": {
+          "meal": "dinner",
+          "budget": 250,
+          "limit": 5
+        },
+        "explicitPreference": "Mutton Biryani",
+        "excludedFamilies": [
+          "Mutton Biryani"
+        ],
+        "found": [
+          "Veg Dum Biryani",
+          "Paneer Biryani",
+          "Lemon Rice",
+          "Idli Sambar",
+          "Rava Upma"
+        ],
+        "ranking": {
+          "precision": 0.4,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.4
+      },
+      {
+        "id": "household-hyderabad-dairy",
+        "city": "Hyderabad",
+        "diet": "jain",
+        "allergens": [
+          "dairy"
+        ],
+        "budget": 275,
+        "input": "This test household likes paneer tikka salads. For the shared Jain menu without listed dairy, suggest a quinoa salad or a savoury sprouts snack within ₹275.",
+        "expectedFamilies": [
+          "Quinoa Salad",
+          "Sprouts Chaat"
+        ],
+        "request": {
+          "meal": "lunch",
+          "budget": 275,
+          "limit": 5
+        },
+        "explicitPreference": "Paneer Tikka Salad",
+        "excludedFamilies": [
+          "Paneer Tikka Salad"
+        ],
+        "found": [
+          "Lemon Rice",
+          "Idli Sambar",
+          "Sprouts Chaat",
+          "Quinoa Salad",
+          "Rava Upma"
+        ],
+        "ranking": {
+          "precision": 0.4,
+          "recall": 1,
+          "mrr": 0.3333333333333333,
+          "ndcg": 0.5706417189553201
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.4
+      },
+      {
+        "id": "regional-mumbai-breakfast",
+        "city": "Mumbai",
+        "diet": "veg",
+        "allergens": [],
+        "budget": 255,
+        "input": "The constructed shopper cannot get their previous favourite aloo paratha here. Suggest a mild, soft South Indian savoury breakfast instead.",
+        "expectedFamilies": [
+          "Idli Sambar",
+          "Rava Upma"
+        ],
+        "request": {
+          "meal": "breakfast",
+          "cuisine": "South Indian",
+          "budget": 255,
+          "limit": 5
+        },
+        "explicitPreference": "Aloo Paratha",
+        "excludedFamilies": [
+          "Aloo Paratha"
+        ],
+        "found": [
+          "Masala Dosa",
+          "Idli Sambar",
+          "Mysore Masala Dosa",
+          "Rava Upma",
+          "Medu Vada"
+        ],
+        "ranking": {
+          "precision": 0.4,
+          "recall": 1,
+          "mrr": 0.5,
+          "ndcg": 0.6509209298071326
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.2
+      },
+      {
+        "id": "household-mumbai-eggs",
+        "city": "Mumbai",
+        "diet": "eggetarian",
+        "allergens": [
+          "shellfish"
+        ],
+        "budget": 245,
+        "input": "In this test, the household usually likes prawn curry. The shared meal must be eggetarian, without listed shellfish, and cost at most ₹245. Suggest a rice dish with eggs.",
+        "expectedFamilies": [
+          "Egg Biryani",
+          "Egg Fried Rice"
+        ],
+        "request": {
+          "meal": "dinner",
+          "budget": 245,
+          "limit": 5
+        },
+        "explicitPreference": "Prawn Curry",
+        "excludedFamilies": [
+          "Prawn Curry"
+        ],
+        "found": [
+          "Veg Dum Biryani",
+          "Paneer Biryani",
+          "Dabeli",
+          "Veg Manchurian",
+          "Pani Puri"
+        ],
+        "ranking": {
+          "precision": 0,
+          "recall": 0,
+          "mrr": 0,
+          "ndcg": 0
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.6
+      },
+      {
+        "id": "regional-pune-spice",
+        "city": "Pune",
+        "diet": "veg",
+        "allergens": [],
+        "budget": 205,
+        "input": "The test shopper cannot get their previous favourite quinoa salad here. They now want a very spicy vegetarian Indo-Chinese fried rice within ₹205.",
+        "expectedFamilies": [
+          "Schezwan Fried Rice"
+        ],
+        "request": {
+          "meal": "lunch",
+          "cuisine": "Chinese",
+          "budget": 205,
+          "limit": 5
+        },
+        "explicitPreference": "Quinoa Salad",
+        "excludedFamilies": [
+          "Quinoa Salad"
+        ],
+        "found": [
+          "Veg Hakka Noodles",
+          "Chilli Paneer",
+          "Veg Manchurian",
+          "Schezwan Fried Rice"
+        ],
+        "ranking": {
+          "precision": 0.2,
+          "recall": 1,
+          "mrr": 0.25,
+          "ndcg": 0.43067655807339306
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.25
+      },
+      {
+        "id": "household-pune-jain",
+        "city": "Pune",
+        "diet": "jain",
+        "allergens": [
+          "peanut"
+        ],
+        "budget": 130,
+        "input": "This test family usually picks peanut chikki but needs a shared Jain dessert without listed peanuts. Suggest a creamy fruit or milk-based sweet at or under ₹130.",
+        "expectedFamilies": [
+          "Fruit Custard",
+          "Rasmalai"
+        ],
+        "request": {
+          "meal": "any",
+          "cuisine": "Desserts",
+          "budget": 130,
+          "limit": 5
+        },
+        "explicitPreference": "Peanut Chikki",
+        "excludedFamilies": [
+          "Peanut Chikki"
+        ],
+        "found": [
+          "Rasmalai",
+          "Fruit Custard"
+        ],
+        "ranking": {
+          "precision": 0.4,
+          "recall": 1,
+          "mrr": 1,
+          "ndcg": 1
+        },
+        "familyDiversity": 1,
+        "cuisineDiversity": 0.5
+      }
+    ]
+  }
+}

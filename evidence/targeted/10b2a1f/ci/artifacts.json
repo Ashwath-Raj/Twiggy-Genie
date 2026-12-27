@@ -1,0 +1,26 @@
+[
+  {
+    "digest": "sha256:3489e7dc006cfa1bd1c08b3df55e41dc8100bc5d1050164d05bf2d3661e5c873",
+    "id": 17966385255,
+    "name": "verification-evidence",
+    "size_in_bytes": 1279506
+  },
+  {
+    "digest": "sha256:cb79b56681293305d4de70b3aa6ef0d463bb48fba5090458ea09ab045e8d1362",
+    "id": 17966315484,
+    "name": "twiggy-local-candidate-10b2a1f4dd1cfb43a4322f857e04653e9b93d519",
+    "size_in_bytes": 581863070
+  },
+  {
+    "digest": "sha256:d57fc7bb3eadea493a3fa3cb0720bc0a5a94cd186d7b8667345f4b35b8c65d1c",
+    "id": 17966165708,
+    "name": "crash-recovery-evidence",
+    "size_in_bytes": 34916
+  },
+  {
+    "digest": "sha256:f3800f33f9befb6e9ce818101904fca46d8cb4d2b59715487a970985154ac7f0",
+    "id": 17964913364,
+    "name": "integrity-evidence",
+    "size_in_bytes": 30736
+  }
+]

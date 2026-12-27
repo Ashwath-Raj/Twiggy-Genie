@@ -42,4 +42,6 @@ Codex reorganized server modules, changed policy and provider handling, added ev
 
 ## Targeted acceptance checks after e19066f
 
+Codex reconciled the downloaded 10b2a1f Actions artifacts and exercised the image in an isolated Linux mount and a fresh Ubuntu Compose guest. SkyDive independently reviewed the source, crashes, archive and security evidence. The original bundled verifier rejected Docker 29's manifest identity. Direct inspection of the checksum-authenticated OCI blob established its relation to the configuration digest. A focused repair and independent fixture and guest checks cover the two identity formats. [Measured closeout](../../evidence/targeted/10b2a1f/REPORT.md)
+
 Codex implemented additional owner-scoped investigation, output validation, experiment interruption, restore, release and recovery checks. The delegated SkyDive agent examined an independent starting archive and identified four weak value checks and a release identity gap. Its [technical review](../../evidence/targeted/opening.md) is scoped to that source. No paid inference, human certification or public hosting is claimed.

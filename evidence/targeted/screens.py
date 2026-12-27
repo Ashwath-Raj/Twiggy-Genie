@@ -1,10 +1,10 @@
 """Verify the observed UI inventory against this checkout, then render its evidence table."""
 
 import argparse
-from hashlib import sha256
 import json
-from pathlib import Path
 import re
+from hashlib import sha256
+from pathlib import Path
 
 # Every responsive observation has one stable navigation target. These names
 # describe actual browser assertions. A tab title alone is insufficient proof.
@@ -62,7 +62,10 @@ def inventory():
     names = re.findall(r"'([^']+)'", declaration)
     assert set(names) == set(panels) - {"home"} and len(names) == len(set(names)), names
     planning = (
-        Path("web/Planning.tsx").read_text().split("export type PlanningTab =", 1)[1].splitlines()[0]
+        Path("web/Planning.tsx")
+        .read_text()
+        .split("export type PlanningTab =", 1)[1]
+        .splitlines()[0]
     )
     tabs = set(re.findall(r"'([^']+)'", planning))
     assert len(tabs) == 4 and tabs <= set(panels["planning"])
@@ -76,14 +79,14 @@ def inventory():
             continue
         text = path.read_text()
         calls = list(re.finditer(r"\buseRead(?:<|\()", text))
-        assert len(calls) == len(re.findall(r"\buseRead\b", text)) - int("import { useRead" in text), (
-            path
-        )
+        assert len(calls) == len(re.findall(r"\buseRead\b", text)) - int(
+            "import { useRead" in text
+        ), path
         for call in calls:
             m = re.match(
                 r"useRead(?:<.*?>)?\(.{1,230}?,\s*'([a-z ]+)'",
                 text[call.start() : call.start() + 1200],
-                re.S,
+                re.DOTALL,
             )
             assert m and m[1] not in reads, (path, text[call.start() : call.start() + 70])
             reads[m[1]] = str(path) + "#L" + str(text.count("\n", 0, call.start()) + 1)
@@ -112,7 +115,9 @@ def validate(log, revision, output):
     }
     assert len(observed) == sum("widths" in row for row in rows)
     for name, record in observed.items():
-        assert record["widths"] == widths and record["axeByWidth"] == {str(w): 0 for w in widths}, name
+        assert record["widths"] == widths and record["axeByWidth"] == {str(w): 0 for w in widths}, (
+            name
+        )
         assert record["axeViolations"] == 0 and record["assertions"]
         assert record["keyboard"] == ("page" if expected[name] == "home" else "Tab"), name
     origin = {

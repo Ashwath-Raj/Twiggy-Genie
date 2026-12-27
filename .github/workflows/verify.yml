@@ -38,6 +38,7 @@ jobs:
           npm ci --no-fund --no-audit
           npm run lint
           npm run check
+          python3 tests/release_image_identity.py
           git diff --exit-code -- package.json package-lock.json
       - name: Check workflow, source and dependency integrity
         env:

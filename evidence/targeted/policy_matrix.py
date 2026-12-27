@@ -6,10 +6,10 @@ Only disposable copies are modified. No session or confirmation leaves that dire
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 prepare = """
 import assert from 'node:assert/strict'
@@ -86,20 +86,20 @@ with tempfile.TemporaryDirectory(prefix="twiggy-limits-") as tmp:
                     assert audit["receipt"] == "absent" and not audit["changes"]
             print(
                 json.dumps(
-                    dict(
-                        build=build,
-                        i=row["i"],
-                        route=row["route"],
-                        point=row.get("point", "first"),
-                        budget=135,
-                        perItemPrice=115,
-                        allergens=["dairy", "egg", "soy"],
-                        diet="veg",
-                        unresolved=False,
-                        receiptTotal=92,
-                        states=[audit["receipt"] for audit in checks],
-                        passed=True,
-                    )
+                    {
+                        "build": build,
+                        "i": row["i"],
+                        "route": row["route"],
+                        "point": row.get("point", "first"),
+                        "budget": 135,
+                        "perItemPrice": 115,
+                        "allergens": ["dairy", "egg", "soy"],
+                        "diet": "veg",
+                        "unresolved": False,
+                        "receiptTotal": 92,
+                        "states": [audit["receipt"] for audit in checks],
+                        "passed": True,
+                    }
                 ),
                 flush=True,
             )

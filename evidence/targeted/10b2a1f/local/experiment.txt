@@ -1,0 +1,6 @@
+PASS five registry entries, isolated prompt/provider fingerprints and MCP schema digest, unconfigured profiles unavailable
+PASS baseline 15 calls 4174 ms 7 hits 0 violations
+PASS baseline 15 calls 449 ms 7 hits 0 violations
+PASS candidate 15 calls 515 ms 7 hits 0 violations
+PASS candidate 15 calls 460 ms 7 hits 0 violations
+PASS repeated four-suite comparison, matching samples, isolation, missing evidence rejection, durable promotion, rollback and stale baseline rejection

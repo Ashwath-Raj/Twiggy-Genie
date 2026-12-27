@@ -328,6 +328,11 @@ console.log('PASS isolated image, bundled Node runtime and built storefront',pro
                             proc.wait()
                         raise
 
+    if args.browser:
+        from shopper_browser import run as exercise_browser
+
+        with running("browser.sqlite"):
+            exercise_browser(base, data / "browser.sqlite")
     if args.assistant:
         with running("assistant.sqlite"):
             subprocess.run(
@@ -405,6 +410,9 @@ if __name__ == "__main__":
     parser.add_argument("revision")
     parser.add_argument("--port", type=int, default=3976)
     parser.add_argument("--assistant", action="store_true")
+    parser.add_argument(
+        "--browser", action="store_true", help="requires Python Playwright and Chromium"
+    )
     args = parser.parse_args()
     assert re.fullmatch("[0-9a-f]{40}", args.revision)
     assert re.fullmatch("[0-9a-f]{64}", args.digest)

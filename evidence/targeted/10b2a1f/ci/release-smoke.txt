@@ -1,0 +1,73 @@
+PASS mismatched release identity rejected
+PASS changed packaged speech weights rejected
+PASS overridden source revision rejected
+PASS substituted preflight rejected before storage
+PASS versioned image rejects development Compose mode
+PASS blocked del(.security.scanSha256)
+PASS blocked del(.security.sbomSha256)
+PASS blocked .security.releaseFindings=1
+PASS blocked .instance="different-build"
+PASS blocked .contract.schema="obsolete"
+PASS blocked .contract.content="different"
+PASS blocked .revision="different"
+PASS blocked .metrics.violations=1
+PASS blocked .configuration.dataset="unknown"
+PASS blocked .configuration.fingerprint="obsolete"
+PASS obsolete evaluation switch cannot bypass production preflight
+PASS an environment override alone cannot bypass production preflight
+PASS ephemeral production database rejected
+twiggy-image.tar.gz: OK
+sbom.cdx.json: OK
+vulnerabilities.json: OK
+scanner.json: OK
+build.json: OK
+preflight.json: OK
+compose.yaml: OK
+RELEASE.md: OK
+verify-image.sh: OK
+.env: OK
+twiggy-image.tar.gz: OK
+sbom.cdx.json: OK
+vulnerabilities.json: OK
+scanner.json: OK
+build.json: OK
+preflight.json: OK
+compose.yaml: OK
+RELEASE.md: OK
+verify-image.sh: OK
+.env: OK
+PASS verified package checksums, loaded Docker image ID, source, evaluation, scan and SBOM
+{"ready":true}PASS tools/list
+PASS tools/list
+PASS get_user_preferences
+PASS get_recommendations
+PASS generate_meal_plan
+PASS add_to_cart
+PASS add_to_cart
+PASS preview_order
+PASS add_to_cart
+PASS synthetic shopper approves the verified one-line preview after two denials
+PASS place_order
+PASS place_order
+PASS get_order_history
+PASS view_cart
+PASS Inspector package seed one matching order, saved plan, cleared cart
+Clean Compose package verified phase seed
+Backup operation completed.
+Backup operation completed.
+Backup operation completed.
+{"ready":true}PASS get_order_history
+PASS view_cart
+PASS Inspector package restart one matching order, saved plan, cleared cart
+PASS independent MCP receipt after restart
+Clean Compose package verified phase restart
+{"ready":true}PASS get_order_history
+PASS view_cart
+PASS Inspector package replacement one matching order, saved plan, cleared cart
+PASS independent MCP receipt after replacement
+Clean Compose package verified phase replacement
+{"ready":true}PASS get_order_history
+PASS view_cart
+PASS Inspector package restore one matching order, saved plan, cleared cart
+PASS independent MCP receipt after restore
+Clean Compose package verified phase restore

@@ -1,0 +1,64 @@
+PASS release archive SHA-256 4011c31eeecf22f31fdf95b2080c5b53bcf513bdc9ff1124752478e751ae418f
+PASS internal checksums, security, SBOM, image configuration and 22 ordered layer digests sha256:cb89c7065f8992a3088655fe61b0ca8e9aa6e8445470c8be10cc7a87bfee0a0e
+PASS isolated image, bundled Node runtime and built storefront v24.21.0
+PASS packaged browser 320 venue and total exclusions, reload, no cart, approval or order
+PASS packaged browser 390 venue and total exclusions, reload, no cart, approval or order
+PASS packaged browser 1280 venue and total exclusions, reload, no cart, approval or order
+PASS packaged browser tightened approval denied, keyboard consent, one isolated ₹544 receipt, reloaded history
+{"model":"gemma4:e2b-it-q4_K_M","name":"get_user_preferences","ms":10123,"input":133,"output":11,"cost":null}
+{"model":"gemma4:e2b-it-q4_K_M","name":"search_restaurants","ms":942,"input":629,"output":50,"cost":null}
+{"model":"gemma4:e2b-it-q4_K_M","name":"generate_meal_plan","ms":541,"input":456,"output":48,"cost":null}
+{"model":"gemma4:e2b-it-q4_K_M","name":"add_to_cart","ms":352,"input":380,"output":27,"cost":null}
+{"model":"gemma4:e2b-it-q4_K_M","name":"preview_order","ms":205,"input":230,"output":9,"cost":null}
+PREVIEW Masala Dosa (Large) 272
+Synthetic shopper approves the displayed preview
+{"model":"gemma4:e2b-it-q4_K_M","name":"place_order","ms":224,"input":225,"output":17,"cost":null}
+PASS independently selected MCP tools, one safe plan, synthetic approval, matching receipt and isolated peer
+PASS independent SQLite plan, owner, total, one receipt, cleared cart
+PASS tools/list
+PASS tools/list
+PASS get_user_preferences
+PASS get_recommendations
+PASS generate_meal_plan
+PASS add_to_cart
+PASS add_to_cart
+PASS preview_order
+PASS add_to_cart
+PASS synthetic shopper approves the verified one-line preview after two denials
+PASS place_order
+PASS place_order
+PASS get_order_history
+PASS view_cart
+PASS Inspector package seed one matching order, saved plan, cleared cart
+Clean Compose package verified phase seed
+PASS packaged preference isolation before-backup erased 0 receipts 2
+Backup operation completed.
+Backup operation completed.
+PASS packaged preference isolation first-erasure erased 1 receipts 2
+Backup operation completed.
+PASS packaged preference isolation published-copy erased 1 receipts 2
+PASS isolated Linux filesystem seed two owners and clean shutdown
+PASS get_order_history
+PASS view_cart
+PASS Inspector package restart one matching order, saved plan, cleared cart
+PASS independent MCP receipt after restart
+Clean Compose package verified phase restart
+PASS packaged preference isolation restart erased 1 receipts 2
+PASS packaged preference isolation offline-erasure erased 2 receipts 2
+PASS isolated Linux filesystem restart two owners and clean shutdown
+PASS release archive SHA-256 4011c31eeecf22f31fdf95b2080c5b53bcf513bdc9ff1124752478e751ae418f
+PASS internal checksums, security, SBOM, image configuration and 22 ordered layer digests sha256:cb89c7065f8992a3088655fe61b0ca8e9aa6e8445470c8be10cc7a87bfee0a0e
+PASS get_order_history
+PASS view_cart
+PASS Inspector package replacement one matching order, saved plan, cleared cart
+PASS independent MCP receipt after replacement
+Clean Compose package verified phase replacement
+PASS packaged preference isolation replacement erased 2 receipts 2
+PASS isolated Linux filesystem replacement two owners and clean shutdown
+PASS get_order_history
+PASS view_cart
+PASS Inspector package restore one matching order, saved plan, cleared cart
+PASS independent MCP receipt after restore
+Clean Compose package verified phase restore
+PASS packaged preference isolation restore erased 2 receipts 2
+PASS isolated Linux filesystem restore two owners and clean shutdown

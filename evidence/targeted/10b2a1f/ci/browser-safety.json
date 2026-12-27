@@ -1,0 +1,178 @@
+[
+  {
+    "name": "Storefront hierarchy, imagery and reduced motion 1265x720",
+    "status": "PASS"
+  },
+  {
+    "name": "Food sprite decoding",
+    "status": "PASS"
+  },
+  {
+    "name": "Dialog keyboard focus and return",
+    "status": "PASS"
+  },
+  {
+    "name": "axe home",
+    "status": "PASS"
+  },
+  {
+    "name": "No horizontal overflow 1265x720",
+    "status": "PASS"
+  },
+  {
+    "name": "Full button before scroll 1265x720",
+    "status": "PASS"
+  },
+  {
+    "name": "Keyboard focus 1265x720",
+    "status": "PASS"
+  },
+  {
+    "name": "Conversational selection",
+    "status": "PASS"
+  },
+  {
+    "name": "axe preview",
+    "status": "PASS"
+  },
+  {
+    "name": "U08 eligible suggestions only",
+    "status": "PASS"
+  },
+  {
+    "name": "U09 sidebar increment disabled",
+    "status": "PASS"
+  },
+  {
+    "name": "Chat quantity blocked",
+    "status": "PASS"
+  },
+  {
+    "name": "Explicit placement, tracking and cancellation after reload",
+    "status": "PASS"
+  },
+  {
+    "name": "No horizontal overflow 1366x768",
+    "status": "PASS"
+  },
+  {
+    "name": "Full button before scroll 1366x768",
+    "status": "PASS"
+  },
+  {
+    "name": "Keyboard focus 1366x768",
+    "status": "PASS"
+  },
+  {
+    "name": "No horizontal overflow 1920x1080",
+    "status": "PASS"
+  },
+  {
+    "name": "Full button before scroll 1920x1080",
+    "status": "PASS"
+  },
+  {
+    "name": "Keyboard focus 1920x1080",
+    "status": "PASS"
+  },
+  {
+    "name": "No horizontal overflow 1440x900",
+    "status": "PASS"
+  },
+  {
+    "name": "Full button before scroll 1440x900",
+    "status": "PASS"
+  },
+  {
+    "name": "Keyboard focus 1440x900",
+    "status": "PASS"
+  },
+  {
+    "name": "Storefront hierarchy, imagery and reduced motion 390x844",
+    "status": "PASS"
+  },
+  {
+    "name": "No horizontal overflow 390x844",
+    "status": "PASS"
+  },
+  {
+    "name": "Full button before scroll 390x844",
+    "status": "PASS"
+  },
+  {
+    "name": "Keyboard focus 390x844",
+    "status": "PASS"
+  },
+  {
+    "name": "Mobile cart and Escape",
+    "status": "PASS"
+  },
+  {
+    "name": "Storefront hierarchy, imagery and reduced motion 320x568",
+    "status": "PASS"
+  },
+  {
+    "name": "No horizontal overflow 320x568",
+    "status": "PASS"
+  },
+  {
+    "name": "Full button before scroll 320x568",
+    "status": "PASS"
+  },
+  {
+    "name": "Keyboard focus 320x568",
+    "status": "PASS"
+  },
+  {
+    "name": "No horizontal overflow 768x1024",
+    "status": "PASS"
+  },
+  {
+    "name": "Full button before scroll 768x1024",
+    "status": "PASS"
+  },
+  {
+    "name": "Keyboard focus 768x1024",
+    "status": "PASS"
+  },
+  {
+    "name": "D2 U10 quarantined over-budget cart",
+    "status": "PASS"
+  },
+  {
+    "name": "C6 budget on reload",
+    "status": "PASS"
+  },
+  {
+    "name": "Restaurant search",
+    "status": "PASS"
+  },
+  {
+    "name": "Normal workflows JS/console",
+    "status": "PASS"
+  },
+  {
+    "name": "Busy feedback",
+    "status": "PASS"
+  },
+  {
+    "name": "503 feedback and manual retry",
+    "status": "PASS"
+  },
+  {
+    "name": "Peanut disclosure prevents Lemon Rice (Special) D0015",
+    "status": "PASS"
+  },
+  {
+    "name": "Question after preview must not place",
+    "status": "PASS"
+  },
+  {
+    "name": "A cannot approve B’s unseen total",
+    "status": "PASS"
+  },
+  {
+    "name": "Console with no axe loaded",
+    "status": "PASS"
+  }
+]

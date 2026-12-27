@@ -1,0 +1,8 @@
+PASS 12-664 breakfast IST 20 eligible picks
+PASS 12-664 lunch IST 20 eligible picks
+PASS 12-664 snack IST 20 eligible picks
+PASS 12-664 dinner IST 20 eligible picks
+PASS 5-226 5-227 11-606 12-666 3 distinct family combinations, three portions, totals [ 858, 954, 885 ]
+PASS 12-667 closed kitchen removed from singles and pairs R043
+PASS 5-214 8-407 8-414 8-415 two distinct orders, confidence 0.33 to 0.50, isolated accounts, explicit cap
+PASS 8-424 8-427 explicit correction survives expiry, old links pruned and receipts retained

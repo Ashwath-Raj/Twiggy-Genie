@@ -1,0 +1,58 @@
+== bench_review_browser.log ==
+PASS operator reviews a failed protocol case, reruns the corrected fixture and retains source lineage
+
+== bilingual_voice_browser.log ==
+PASS bilingual file, English/Hindi drafts, keyboard swap, edit, 320px fit, no implicit submission, reload clears private draft
+
+== browser.log ==
+PASS ordering, confirmation, cancellation, reload and agent 1440
+PASS ordering, confirmation, cancellation, reload and agent 390
+PASS four inspectable diet definitions and allergen independence
+PASS registration, preferences and returning user
+PASS menu identity, hours, coverage, rating, allergens and unknown recipe
+PASS combined restaurant filters, five sort choices and empty-result recovery
+PASS dashboard filter, full-text search and trace view
+PASS two-session group proposal and host acceptance
+
+== discovery_browser.log ==
+Browser verified text and graph, menu OCR, food-photo upload, and matching cart line.
+
+== language_browser.log ==
+PASS Hindi selection, native budget and exclusions, English follow-up and new-session isolation with reload
+
+== local_coverage_browser.log ==
+AXE chromium storefront: []
+AXE chromium checkout preview: []
+PASS chromium keyboard-only navigation, Escape/focus return and checkout
+PASS chromium file chooser → local speech → editable draft → explicit send
+
+== operator_packaged_browser.log ==
+PASS shopper reload, correction, dependency-aware discovery resume and unchanged cart
+PASS browser preference retry preserves its request key across a lost response and reload
+PASS Bench evidence inspector displays all five evidence categories and replay comparison
+PASS operator cross-module experiment and structured comparison download
+PASS interrupted chat recovery after reload, private authored Bench capture and replay, a Digital Twin receipt, and keyboard catalogue review at mobile width
+
+== planning_browser.log ==
+PASS browser weekly plan, substitution, recurring draft, confirmation and spending
+PASS browser two-session shared cart, budget enforcement, locking, organizer checkout and participant receipt allocation
+
+== product_integration_browser.log ==
+PASS browser graph traversal and private OCR review, multi-column PDF, page provenance and deletion
+
+== voice_browser.log ==
+PASS synthesized request → Chromium microphone → local Whisper → editable transcript → catalogue results → spoken WAV reply and interruption → spoken itemized preview → explicit confirmation
+
+== voice_hinglish.log ==
+PASS Hindi synthetic speech → editable Romanized Hinglish transcript with Masala Dosa
+
+== retrieval.log ==
+{
+  queries: 24,
+  hitAt1: 1,
+  hitAt5: 1,
+  precisionAt5: 0.2083,
+  recallAt5: 1,
+  mrrAt5: 1,
+  ndcgAt5: 1
+}

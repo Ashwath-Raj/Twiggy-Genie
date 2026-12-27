@@ -1,0 +1,74 @@
+{
+  "revision": "10b2a1f4dd1cfb43a4322f857e04653e9b93d519",
+  "scanner": "8.30.1",
+  "args": [
+    "git",
+    "--redact",
+    "--ignore-gitleaks-allow",
+    "--log-opts=--all --full-history --root -m",
+    "--report-format=json",
+    "--report-path=private.json",
+    "candidate.git"
+  ],
+  "commits": 159,
+  "findings": 8,
+  "reviewed": [
+    {
+      "revision": "d3a78b35c42e8cf0fc7efba259e2c413e0dd698a",
+      "file": "tests/commerce-extensions.test.ts",
+      "line": 77,
+      "rule": "generic-api-key",
+      "explanation": "Placement idempotency fixture, no credential"
+    },
+    {
+      "revision": "d3a78b35c42e8cf0fc7efba259e2c413e0dd698a",
+      "file": "tests/run-crash-matrix.sh",
+      "line": 9,
+      "rule": "generic-api-key",
+      "explanation": "Both provider credentials set to empty strings for offline tests"
+    },
+    {
+      "revision": "5e862a5c39f22d1970d7844519c00acf7870e511",
+      "file": "tests/bench-inspection.test.ts",
+      "line": 181,
+      "rule": "generic-api-key",
+      "explanation": "Synthetic redaction canary used in policy assertions"
+    },
+    {
+      "revision": "a60a76c8fb467ed67a84e878e18f20cd03763fb9",
+      "file": "scripts/voice-model.mjs",
+      "line": 63,
+      "rule": "generic-api-key",
+      "explanation": "Pinned tokenizer_config.json SHA-256 recomputed from both installed model trees"
+    },
+    {
+      "revision": "a60a76c8fb467ed67a84e878e18f20cd03763fb9",
+      "file": "scripts/voice-model.mjs",
+      "line": 64,
+      "rule": "generic-api-key",
+      "explanation": "Pinned tokenizer.json SHA-256 recomputed from both installed model trees"
+    },
+    {
+      "revision": "39fc453eff76805ae29c7cd08644c3114c248b2e",
+      "file": "scripts/voice-model.mjs",
+      "line": 10,
+      "rule": "generic-api-key",
+      "explanation": "Pinned tokenizer.json SHA-256 recomputed from both installed model trees"
+    },
+    {
+      "revision": "39fc453eff76805ae29c7cd08644c3114c248b2e",
+      "file": "scripts/voice-model.mjs",
+      "line": 11,
+      "rule": "generic-api-key",
+      "explanation": "Pinned tokenizer_config.json SHA-256 recomputed from both installed model trees"
+    },
+    {
+      "revision": "c109786be61faba1b5813f3102fbd71f51933299",
+      "file": "evidence/skydive-ab93275/evidence/build-comparison.json",
+      "line": 29,
+      "rule": "generic-api-key",
+      "explanation": "File digest recomputed from the recorded Git revision of server/auth.ts"
+    }
+  ],
+  "unresolved": 0
+}

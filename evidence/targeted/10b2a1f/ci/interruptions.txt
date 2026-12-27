@@ -1,0 +1,24 @@
+model 1 true CANCELLED interrupted
+PASS model no late mutation or retry
+tool 1 true CANCELLED interrupted
+PASS tool no late mutation or retry
+retry 1 false CANCELLED interrupted
+PASS retry no late mutation or retry
+shutdown 1 true CANCELLED interrupted
+PASS shutdown no late mutation or retry
+initialization 1 true CANCELLED interrupted
+PASS initialization no late mutation or retry
+shutdown-model 1 true CANCELLED interrupted
+PASS shutdown-model no late mutation or retry
+partial 1 true CANCELLED interrupted
+PASS partial no late mutation or retry
+write 1 true CANCELLED interrupted
+PASS write no late mutation or retry
+preview 1 true CANCELLED interrupted
+PASS preview no late mutation or retry
+weather 1 true CANCELLED interrupted
+PASS weather no late mutation or retry
+deadline 1 true DEADLINE interrupted
+PASS deadline no late mutation or retry
+PASS SIGTERM one correlated model invocation CANCELLED provider disconnected, usage unknown, no replay or late effects
+PASS SIGKILL one correlated model invocation INTERRUPTED provider disconnected, usage unknown, no replay or late effects

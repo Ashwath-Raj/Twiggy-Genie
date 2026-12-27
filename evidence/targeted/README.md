@@ -1,5 +1,7 @@
 # Targeted acceptance checks
 
+[Source, package, independent review and exact evidence for 10b2a1f](10b2a1f/REPORT.md) record the completed regression checks and the release verifier repair. The [Ubuntu guide](../../docs/deployment/SELF_HOSTED.md) explains verification, installation, private access and recovery from the released package. Use the run and archive associated with the exact release SHA.
+
 The [opening review](opening.md) used e19066f, whose last application change was f5ae47e. The [ledger](../../docs/quality/SPECIFICATION_LEDGER.md) remains conservative. The [prior report](../closure/README.md) and its observed counts describe earlier commits.
 
 ## Reproduction

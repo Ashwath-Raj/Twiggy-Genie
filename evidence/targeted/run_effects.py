@@ -4,11 +4,11 @@ Usage: python3 evidence/targeted/run_effects.py output-directory crash-matrix.js
 Set BUILD_REVISION and MATRIX_TMP to the candidate SHA and disposable capture.
 """
 
-from concurrent.futures import ThreadPoolExecutor
 import os
-from pathlib import Path
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from verify_matrix import check
 

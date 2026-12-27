@@ -1,0 +1,29 @@
+{
+  "imageId": "sha256:cb89c7065f8992a3088655fe61b0ca8e9aa6e8445470c8be10cc7a87bfee0a0e",
+  "counts": {
+    "image_entries": 50,
+    "layers": 22,
+    "regular_layer_files": 18177
+  },
+  "reviewed": [
+    {
+      "path": "app/node_modules/jose/dist/webapi/key/import.js",
+      "sha256": "bc81b4854abd43d638b341c62218868da86db74f806e0975b4faeabc1870a4bd",
+      "headers": 1,
+      "observation": "Identical installed library. Every marker ends immediately with a closing quote or NUL."
+    },
+    {
+      "path": "app/node_modules/onnxruntime-node/bin/napi-v6/linux/arm64/libonnxruntime.so.1",
+      "sha256": "1f549d46250b005580b597f4164984aaf75b3bcb9f3aeb07c7f8a8fe60b23c76",
+      "headers": 4,
+      "observation": "Identical installed library. Every marker ends immediately with a closing quote or NUL."
+    },
+    {
+      "path": "app/node_modules/onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime.so.1",
+      "sha256": "ffb75a925ba05e47b235bb66e3e3911714a80b328a9c9425539feb204aa32a23",
+      "headers": 4,
+      "observation": "Identical installed library. Every marker ends immediately with a closing quote or NUL."
+    }
+  ],
+  "findings": []
+}

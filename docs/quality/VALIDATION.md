@@ -1,5 +1,5 @@
 # Candidate verification
-> [Final review and evidence](../../evidence/final/REPORT.md) supersede earlier candidate counts. The following sections retain the historical procedures and results.
+> The [targeted closeout evidence](../../evidence/targeted/10b2a1f/REPORT.md) records 236 application tests, 42 acceptance checks, the complete operation-specific crash matrix and the qualifying image identity. The sections below retain earlier procedures and results.
 
 The product remains incomplete. The authoritative [ledger](SPECIFICATION_LEDGER.md) tracks 609 product clauses and ten supplemental criteria. The [Pass 2 report](../../evidence/pass2/REPORT.md) records the additional tests, exact candidate and per-row reconciliation. CI writes `requirement-evidence.json` alongside the exact ledger and handoff. It matches unique test-title prefixes and browser markers to that revision's logs. A match establishes execution of the cited test only. Unmatched entries, older line references, and titles that cover only part of a requirement require independent review.
 

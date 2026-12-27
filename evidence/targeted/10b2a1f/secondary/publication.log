@@ -1,0 +1,4 @@
+PASS before-move two complete projections, 46 families, matching full vectors, same key stays uncertain over two restarts, live projection available after explicit recovery 989f3fe7951cfbf952a265c87ab7f7c423645d47f907f22bc8490d098f0c11ee
+PASS after-move two complete projections, 46 families, matching full vectors, same key stays uncertain over two restarts, live projection available after explicit recovery 989f3fe7951cfbf952a265c87ab7f7c423645d47f907f22bc8490d098f0c11ee
+PASS before-install two complete projections, 46 families, matching full vectors, same key stays uncertain over two restarts, live projection available after explicit recovery 989f3fe7951cfbf952a265c87ab7f7c423645d47f907f22bc8490d098f0c11ee
+PASS after-install two complete projections, 46 families, matching full vectors, same key stays uncertain over two restarts, live projection available after explicit recovery 989f3fe7951cfbf952a265c87ab7f7c423645d47f907f22bc8490d098f0c11ee

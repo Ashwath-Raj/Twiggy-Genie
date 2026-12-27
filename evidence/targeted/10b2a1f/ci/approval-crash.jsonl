@@ -1,0 +1,15 @@
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"http","point":"before-receipt","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"http","point":"before-commit","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"http","point":"after-commit","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"mcp","point":"before-receipt","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"mcp","point":"before-commit","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"mcp","point":"after-commit","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"http-renew","point":"before-receipt","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"http-renew","point":"before-commit","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"http-renew","point":"after-commit","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"mcp-renew","point":"before-receipt","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"mcp-renew","point":"before-commit","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"mcp-renew","point":"after-commit","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"selection","point":"before-receipt","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"selection","point":"before-commit","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","protocol":"selection","point":"after-commit","signal":"SIGKILL","receipt":"one","restarts":2,"orders":0,"passed":true}

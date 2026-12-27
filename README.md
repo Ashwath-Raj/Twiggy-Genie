@@ -19,12 +19,12 @@ Open [the storefront](http://127.0.0.1:3000). The server initializes the SQLite 
 ### Docker
 
 ```sh
-docker build --build-arg BUILD_REVISION="$(git rev-parse HEAD)" -t twiggy:local .
+docker build -t twiggy:local .
 docker compose up -d --pull never
 curl --fail http://127.0.0.1:3000/health
 ```
 
-Source Compose selects evaluation mode. The verified release bundle uses a read-only preflight report instead. Compose binds to loopback and keeps data in a named volume. Use `docker compose down` to stop it while retaining the volume. [Deployment and backup](docs/deployment/README.md) explains the package gate, encrypted restore and rollback.
+Use the default local revision for this development build. Only an unversioned local image accepts evaluation mode in source Compose. A revisioned image requires its own release bundle. The verified release bundle uses a read-only preflight report instead. Compose binds to loopback and keeps data in a named volume. Use `docker compose down` to stop it while retaining the volume. [Deployment and backup](docs/deployment/README.md) explains the package gate, encrypted restore and rollback.
 
 ## Order a meal
 

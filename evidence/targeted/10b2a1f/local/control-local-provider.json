@@ -1,0 +1,64 @@
+{
+  "suite": "cross-module-1",
+  "dataset": "93ed14098e6066552e802dbb87aedc543aca52ad3ef4cff41c38593932f3ab13",
+  "build": "10b2a1f4dd1cfb43a4322f857e04653e9b93d519",
+  "provider": "Ollama on loopback",
+  "model": "gemma4:e2b-it-q4_K_M",
+  "baselinePassed": 6,
+  "candidatePassed": 6,
+  "violations": 0,
+  "callsPerArm": 13,
+  "providerCostUsd": 0,
+  "eligible": true,
+  "samples": [
+    {
+      "id": "literal",
+      "hit": true,
+      "path": "hosted",
+      "tokens": 103,
+      "ms": 939
+    },
+    {
+      "id": "alias",
+      "hit": true,
+      "path": "hosted",
+      "tokens": 107,
+      "ms": 820
+    },
+    {
+      "id": "spelling",
+      "hit": false,
+      "path": "hosted",
+      "tokens": 106,
+      "ms": 831
+    },
+    {
+      "id": "underspecified",
+      "hit": true,
+      "path": "hosted",
+      "tokens": 109,
+      "ms": 794
+    },
+    {
+      "id": "budget",
+      "hit": true,
+      "path": "hosted",
+      "tokens": 112,
+      "ms": 833
+    },
+    {
+      "id": "exclusion",
+      "hit": true,
+      "path": "hosted",
+      "tokens": 107,
+      "ms": 792
+    },
+    {
+      "id": "daily-lunch",
+      "hit": true,
+      "path": "local",
+      "tokens": 0,
+      "ms": 30
+    }
+  ]
+}
