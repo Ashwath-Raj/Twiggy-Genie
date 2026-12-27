@@ -1,0 +1,86 @@
+{
+  "revision": "10b2a1f4dd1cfb43a4322f857e04653e9b93d519",
+  "tar_sha256": "4011c31eeecf22f31fdf95b2080c5b53bcf513bdc9ff1124752478e751ae418f",
+  "tar_bytes": 581862697,
+  "image": "sha256:cb89c7065f8992a3088655fe61b0ca8e9aa6e8445470c8be10cc7a87bfee0a0e",
+  "tag": "twiggy:10b2a1f4dd1cfb43a4322f857e04653e9b93d519",
+  "checked_files": {
+    ".env": {
+      "bytes": 78,
+      "mode": "0o644",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "f7823c865939a64d032b868d88aca824dd1746ced21381a3845863b01a9ae1fe"
+    },
+    "RELEASE.md": {
+      "bytes": 9303,
+      "mode": "0o644",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "1e4dc8448655595741504b2c7fbbd14ec0ec67bad412674cd95689f5f960c776"
+    },
+    "SHA256SUMS": {
+      "bytes": 799,
+      "mode": "0o644",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "976493ada38c8974295a61e03f984e992289b75b0dc323ff10d6c61aa77d213d"
+    },
+    "build.json": {
+      "bytes": 579,
+      "mode": "0o644",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "75b77f1db5aa81f45bd9dcf68648b13741488b785ea95cb275022e3b0af729ff"
+    },
+    "compose.yaml": {
+      "bytes": 534,
+      "mode": "0o644",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "46d444a2703a1965b802d1edc261d4e22efcd5e368d6c002a00c1b6e1d1cee39"
+    },
+    "preflight.json": {
+      "bytes": 2963,
+      "mode": "0o644",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "5cd3c3b10c6b373bf6f8bab7c016ff39730f4d1e9448ae8b3fbf1e8a94b6eb04"
+    },
+    "sbom.cdx.json": {
+      "bytes": 340210,
+      "mode": "0o644",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "567e0941c4c74df6b81b5b6c1055b2fe83f78beeee270917d4df647c03ed4211"
+    },
+    "scanner.json": {
+      "bytes": 190,
+      "mode": "0o644",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "80822a66eae033add680054f0cbf0b73e798b5441f9da3aa6c45ad4f88127954"
+    },
+    "twiggy-image.tar.gz": {
+      "bytes": 583210500,
+      "mode": "0o644",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "92cb276e5255af35ac3a415e783d50205674d3f0c8af5c5bb518caf82c350c87"
+    },
+    "verify-image.sh": {
+      "bytes": 1989,
+      "mode": "0o755",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "4e5fa11a9ddb2e861495ec92ada77e1da26f478c346b52f55dcf6899cf797ecd"
+    },
+    "vulnerabilities.json": {
+      "bytes": 240757,
+      "mode": "0o644",
+      "uid": 0,
+      "gid": 0,
+      "sha256": "82a690423a1794d9637594017460cc22e956225fde9a62a8ca22697c50412a63"
+    }
+  }
+}

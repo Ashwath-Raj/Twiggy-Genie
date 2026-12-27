@@ -26,6 +26,11 @@ COPY tsconfig.json ./
 RUN npm run build && npm test && npm prune --omit=dev --no-audit --no-fund \
     && mkdir -p /runtime-data
 
+ARG BUILD_INSTANCE
+ARG BUILD_REVISION=local
+RUN node -e "require('node:fs').writeFileSync('/app/source-revision',process.env.BUILD_REVISION)"
+RUN node -e "require('node:fs').writeFileSync('/app/build-instance',process.env.BUILD_INSTANCE||crypto.randomUUID())"
+
 FROM ${RUNTIME_IMAGE}
 ARG BUILD_REVISION=local
 LABEL org.opencontainers.image.revision="${BUILD_REVISION}"
@@ -35,6 +40,8 @@ WORKDIR /app
 ENV PATH="/usr/local/bin:/usr/bin:/bin"
 COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 COPY --from=speech /speech/ /usr/local/
+COPY --from=builder /app/build-instance ./build-instance
+COPY --from=builder /app/source-revision ./source-revision
 COPY --chown=1000:1000 --from=builder /runtime-data/ /data/
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/server ./server
@@ -50,5 +57,5 @@ COPY --chown=1000:1000 --from=builder /app/var/voice-small ./var/voice-small
 USER 1000:1000
 VOLUME ["/data"]
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["node","-e","fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1))"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s CMD ["node","-e","fetch('http://127.0.0.1:'+process.env.PORT+'/ready').then(r=>process.exit(r.ok?0:1))"]
 CMD ["node","server/main.ts"]

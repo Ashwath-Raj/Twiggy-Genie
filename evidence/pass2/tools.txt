@@ -1,0 +1,90 @@
+DESCRIPTION search_restaurants Find matching restaurants and eligible dishes in the delivery city. Prices in INR, times in minutes. Use open_only false to include closed restaurants.
+DESCRIPTION get_menu Read restaurant details and eligible dishes in the delivery city. Account and current-order restrictions still apply.
+DESCRIPTION add_to_cart Add units, set an absolute quantity with mode set (zero removes), or atomically substitute using replace_dish_id. Optional also lines are added in the same transaction. Use an Idempotency-Key HTTP header for safe retries.
+DESCRIPTION view_cart Read your cart, including any blocked lines, server totals and simulated ETA. This does not authorize checkout.
+DESCRIPTION preview_order Creates a single-use, five-minute preview tied to this login and exact cart, replacing earlier previews. Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.
+DESCRIPTION place_order Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once, reserves stock and clears the cart. Retry with the original Idempotency-Key.
+DESCRIPTION track_order Read the current simulated status of your order.
+DESCRIPTION cancel_order Cancel your own PLACED or ACCEPTED order after explicit approval. Restores its reserved inventory. Retry with the original Idempotency-Key.
+DESCRIPTION create_group_order Create a separate shared cart for an open restaurant. Send an Idempotency-Key to avoid duplicate groups. The invitation is returned only on creation. Share it only with intended participants.
+DESCRIPTION join_group_order Join an open group with its invitation and your personal contribution limit in INR.
+DESCRIPTION get_group_cart Read contributions and the lock state of a shared group you belong to.
+DESCRIPTION generate_meal_plan Save a draft plan for up to two weeks using eligible catalogue dishes and an allocated total budget in INR. Use an Idempotency-Key for safe retries. Checkout requires a separate cart and approval.
+DESCRIPTION remove_from_cart Remove an item from your cart. This changes cart contents and invalidates any preview.
+DESCRIPTION update_cart_item Set the absolute quantity of a cart item. Zero removes it. The cart is revalidated before saving.
+DESCRIPTION get_user_preferences Read current account preferences and saved delivery locations.
+DESCRIPTION update_user_preferences After the user asks to update their saved preferences, apply only the supplied fields. Validates the cart against the new profile, and revokes earlier previews.
+DESCRIPTION get_order_history Read the current account’s 100 most recent simulated orders.
+DESCRIPTION get_recommendations Get policy-filtered recommendations with contextual explanations. Read-only.
+DESCRIPTION get_delivery_estimate Read a simulated ETA range for a dish or the current cart, with preparation and straight-line travel assumptions.
+DESCRIPTION get_restaurant_availability Read a restaurant’s open status, listed hours and delivery-city coverage.
+DESCRIPTION get_order_receipt Read a simulated receipt and the recorded status history for one of your own orders.
+PASS SDK rejected malformed service output search_restaurants
+PASS search_restaurants input/output schema, JSON text parity, malformed outputs rejected 12 read or consent
+PASS SDK rejected malformed service output get_menu
+PASS get_menu input/output schema, JSON text parity, malformed outputs rejected 14 read or consent
+PASS SDK rejected malformed service output get_restaurant_availability
+PASS get_restaurant_availability input/output schema, JSON text parity, malformed outputs rejected 10 read or consent
+PASS SDK rejected malformed service output get_delivery_estimate
+PASS get_delivery_estimate input/output schema, JSON text parity, malformed outputs rejected 8 read or consent
+PASS SDK rejected malformed service output get_recommendations
+PASS get_recommendations input/output schema, JSON text parity, malformed outputs rejected 8 read or consent
+PASS denial add_to_cart RESTRICTED
+PASS SDK rejected malformed service output view_cart
+PASS view_cart input/output schema, JSON text parity, malformed outputs rejected 12 read or consent
+PASS SDK rejected malformed service output add_to_cart
+PASS add_to_cart input/output schema, JSON text parity, malformed outputs rejected 12 keyed replay
+PASS view_cart input/output schema, JSON text parity, malformed outputs rejected 12 read or consent
+PASS search_restaurants input/output schema, JSON text parity, malformed outputs rejected 12 read or consent
+PASS denial add_to_cart MIXED
+PASS SDK rejected malformed service output update_cart_item
+PASS update_cart_item input/output schema, JSON text parity, malformed outputs rejected 12 keyed replay
+PASS SDK rejected malformed service output remove_from_cart
+PASS remove_from_cart input/output schema, JSON text parity, malformed outputs rejected 12 keyed replay
+PASS SDK rejected malformed service output update_user_preferences
+PASS update_user_preferences input/output schema, JSON text parity, malformed outputs rejected 8 keyed replay
+PASS SDK rejected malformed service output get_user_preferences
+PASS get_user_preferences input/output schema, JSON text parity, malformed outputs rejected 20 read or consent
+PASS get_user_preferences input/output schema, JSON text parity, malformed outputs rejected 20 read or consent
+PASS SDK rejected malformed service output create_group_order
+PASS create_group_order input/output schema, JSON text parity, malformed outputs rejected 6 keyed replay
+PASS denial get_group_cart NOT_FOUND
+PASS SDK rejected malformed service output join_group_order
+PASS join_group_order input/output schema, JSON text parity, malformed outputs rejected 22 keyed replay
+PASS SDK rejected malformed service output get_group_cart
+PASS get_group_cart input/output schema, JSON text parity, malformed outputs rejected 22 read or consent
+PASS SDK rejected malformed service output generate_meal_plan
+PASS generate_meal_plan input/output schema, JSON text parity, malformed outputs rejected 22 keyed replay
+PASS add_to_cart input/output schema, JSON text parity, malformed outputs rejected 12 read or consent
+PASS SDK rejected malformed service output preview_order
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 18 read or consent
+PASS 12 distinct 32-byte preview IDs, sole active digest with five-minute expiry
+PASS denial place_order INVALID_CONFIRMATION
+PASS SDK rejected malformed service output place_order
+PASS place_order input/output schema, JSON text parity, malformed outputs rejected 20 keyed replay
+PASS denial place_order INVALID_CONFIRMATION
+PASS SDK rejected malformed service output track_order
+PASS track_order input/output schema, JSON text parity, malformed outputs rejected 20 read or consent
+PASS denial track_order NOT_FOUND
+PASS denial cancel_order NOT_FOUND
+PASS denial get_order_receipt NOT_FOUND
+PASS SDK rejected malformed service output cancel_order
+PASS cancel_order input/output schema, JSON text parity, malformed outputs rejected 20 keyed replay
+PASS SDK rejected malformed service output get_order_receipt
+PASS get_order_receipt input/output schema, JSON text parity, malformed outputs rejected 8 read or consent
+PASS SDK rejected malformed service output get_order_history
+PASS get_order_history input/output schema, JSON text parity, malformed outputs rejected 6 read or consent
+PASS get_order_history input/output schema, JSON text parity, malformed outputs rejected 6 read or consent
+PASS consumed preview digest linked to single stored order and two audit states
+PASS 21 output contracts, nine keyed writes, separate consent, persisted cancelled receipt, single plan and empty cart

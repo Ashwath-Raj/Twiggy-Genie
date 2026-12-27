@@ -1,0 +1,4 @@
+{"ready":true}phase 2 revision 10b2a1f4dd1cfb43a4322f857e04653e9b93d519 health true node v24.21.0 uid 1000
+PASS restarted policy, menu, exclusions, cap, all eight tools, cancellation, replay and six-way single checkout
+{"ready":true}phase 3 revision 10b2a1f4dd1cfb43a4322f857e04653e9b93d519 health true node v24.21.0 uid 1000
+PASS container replacement, cleared cart, isolated order history, delivery and late cancellation denial

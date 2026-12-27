@@ -1,0 +1,86 @@
+bench_review_browser.log
+PASS operator reviews a failed protocol case, reruns the corrected fixture and retains source lineage
+browser.log
+PASS ordering, confirmation, cancellation, reload and agent 1440
+PASS ordering, confirmation, cancellation, reload and agent 390
+PASS four inspectable diet definitions and allergen independence
+PASS registration, preferences and returning user
+PASS menu identity, hours, coverage, rating, allergens and unknown recipe
+PASS combined restaurant filters, five sort choices and empty-result recovery
+PASS dashboard filter, full-text search and trace view
+PASS two-session group proposal and host acceptance
+consent_browser.log
+control_browser.log
+PASS keyboard investigation correlates rejected cart request ID, policy block and HTTP 409
+{"suite": "cross-module-1", "baseline": 6, "candidate": 6, "casesPerArm": 7, "callsPerArm": 13, "violations": 0, "costUsd": 0, "download": "verified"}
+local_coverage_browser.log
+AXE chromium storefront: []
+AXE chromium checkout preview: []
+PASS chromium keyboard-only navigation, Escape/focus return and checkout
+PASS chromium file chooser → local speech → editable draft → explicit send
+operations_browser.log
+PASS scoped restaurant stock update, audit trail, stored memory erasure and retained receipt
+operator_packaged_browser.log
+PASS shopper reload, correction, dependency-aware discovery resume and unchanged cart
+PASS browser preference retry preserves its request key across a lost response and reload
+PASS Bench evidence inspector displays all five evidence categories and replay comparison
+PASS operator cross-module experiment and structured comparison download
+PASS interrupted chat recovery after reload, private authored Bench capture and replay, a Digital Twin receipt, and keyboard catalogue review at mobile width
+safety_browser.log
+PASS Storefront hierarchy, imagery and reduced motion 1265x720
+PASS Food sprite decoding
+PASS Dialog keyboard focus and return
+PASS axe home
+PASS No horizontal overflow 1265x720
+PASS Full button before scroll 1265x720
+PASS Keyboard focus 1265x720
+PASS Conversational selection
+PASS axe preview
+PASS U08 eligible suggestions only
+PASS U09 sidebar increment disabled
+PASS Chat quantity blocked
+PASS Explicit placement, tracking and cancellation after reload
+PASS No horizontal overflow 1366x768
+PASS Full button before scroll 1366x768
+PASS Keyboard focus 1366x768
+PASS No horizontal overflow 1920x1080
+PASS Full button before scroll 1920x1080
+PASS Keyboard focus 1920x1080
+PASS No horizontal overflow 1440x900
+PASS Full button before scroll 1440x900
+PASS Keyboard focus 1440x900
+PASS Storefront hierarchy, imagery and reduced motion 390x844
+PASS No horizontal overflow 390x844
+PASS Full button before scroll 390x844
+PASS Keyboard focus 390x844
+PASS Mobile cart and Escape
+PASS Storefront hierarchy, imagery and reduced motion 320x568
+PASS No horizontal overflow 320x568
+PASS Full button before scroll 320x568
+PASS Keyboard focus 320x568
+PASS No horizontal overflow 768x1024
+PASS Full button before scroll 768x1024
+PASS Keyboard focus 768x1024
+PASS D2 U10 quarantined over-budget cart
+PASS C6 budget on reload
+PASS Restaurant search
+PASS Normal workflows JS/console
+PASS Busy feedback
+PASS 503 feedback and manual retry
+PASS Peanut disclosure prevents Lemon Rice (Special) D0015
+PASS Question after preview must not place
+PASS A cannot approve B’s unseen total
+PASS Console with no axe loaded
+CI planning_browser.log
+PASS browser weekly plan, substitution, recurring draft, confirmation and spending
+PASS browser two-session shared cart, budget enforcement, locking, organizer checkout and participant receipt allocation
+CI voice_browser.log
+PASS synthesized request → Chromium microphone → local Whisper → editable transcript → catalogue results → spoken WAV reply and interruption → spoken itemized preview → explicit confirmation
+CI voice_hinglish.log
+PASS Hindi synthetic speech → editable Romanized Hinglish transcript with Masala Dosa
+CI language_browser.log
+PASS Hindi selection, native budget and exclusions, English follow-up and new-session isolation with reload
+CI product_integration_browser.log
+PASS browser graph traversal and private OCR review, multi-column PDF, page provenance and deletion
+CI discovery_browser.log
+Browser verified text and graph, menu OCR, food-photo upload, and matching cart line.

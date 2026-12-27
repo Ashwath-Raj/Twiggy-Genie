@@ -1,0 +1,5 @@
+PASS Hindi selection, native budget and exclusions, English follow-up and new-session isolation with server restart
+PASS 5-273 profile revision and restart preserve cart context, preview uses updated diet, allergen and budget without clarification
+PASS 5-276 reversible cart edits show both quantities and totals and invalidate the old approval
+PASS 2-030 pending request held at browser transport, no tracker or receipt until release, simulated payment in preview, cart and history
+PASS restored clarification and prevented stale consent after restart

@@ -155,7 +155,7 @@ test('every live HTTP write-capable route and MCP tool has an explicit retry cla
     }
   }
   assert.deepEqual([...registeredRoutes].sort(), Object.values(routes).flat().sort())
-  assert.ok(browserMutationRoutes.every((route) => routes.keyed.includes(route)))
+  assert.deepEqual([...browserMutationRoutes].sort(), [...routes.keyed].sort())
 
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -171,6 +171,18 @@ test('every live HTTP write-capable route and MCP tool has an explicit retry cla
       ),
     )
     const { tools } = await connection.listTools()
+    for (const name of mcp.keyed) {
+      const tool = tools.find((t) => t.name === name)!
+      assert.equal(tool.inputSchema.type, 'object')
+      assert.ok(tool.description?.trim())
+      const result = await connection.callTool({ name, arguments: { unknown_field: true } })
+      assert.equal(result.isError, true, name)
+      assert.ok(result.content && Array.isArray(result.content) && result.content.length > 0)
+    }
+    assert.match(
+      tools.find((t) => t.name === 'place_order')!.description!,
+      /explicit user approval/i,
+    )
     assert.deepEqual(tools.map(({ name }) => name).sort(), Object.values(mcp).flat().sort())
   } finally {
     await connection.close()

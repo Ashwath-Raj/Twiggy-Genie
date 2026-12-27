@@ -1,6 +1,8 @@
 """Verify authored Bench capture, replay, and Twin evidence in a running application."""
 import json
 import os
+import re
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -35,6 +37,41 @@ with sync_playwright() as pw:
     cart = page.request.get(base + "/api/cart", headers=headers).json()
     assert len(cart["items"]) == 1 and cart["items"][0]["quantity"] == 1
     assert page.request.get(base + "/api/orders", headers=headers).json() == []
+
+    interrupted_id = "41eae550-76d6-45a0-af53-fb929a8f6753"
+    page.evaluate("(id) => sessionStorage.setItem('twiggy-chat-request', id)", interrupted_id)
+    page.reload()
+    page.get_by_role("button", name="Check interrupted request").click()
+    tasks = page.get_by_role("region", name="Interrupted workflow tasks")
+    second = tasks.get_by_role("textbox", name="Correct task 2")
+    second.fill("dosa dikhao")
+    second.locator("xpath=ancestor::form").get_by_role("button", name="Save correction").click()
+    expect(tasks.get_by_text("Find dosa · Pending · Editable")).to_be_visible()
+    with page.expect_response(lambda response: response.url.endswith("/resume-reads")) as waiting:
+        tasks.get_by_role("button", name="Recover eligible tasks").click()
+    assert waiting.value.ok
+    expect(tasks.get_by_text("Find dosa · Pending · Editable")).to_be_visible()
+    first = tasks.get_by_role("textbox", name="Correct task 1")
+    first.fill("Find idli")
+    first.locator("xpath=ancestor::form").get_by_role("button", name="Save correction").click()
+    expect(first).to_have_value("Find idli")
+    page.wait_for_function(
+        """async (id) => {
+            const res = await fetch('/api/chat/requests/' + id, {
+                headers: {Authorization: 'Bearer ' + sessionStorage.getItem('twiggy')},
+            });
+            return res.ok && (await res.json()).tasks[0].revision === 1;
+        }""", arg=interrupted_id,
+    )
+    tasks.get_by_role("button", name="Recover eligible tasks").click()
+    expect(tasks.get_by_text("Find dosa · Committed · Protected from edits")).to_be_visible()
+    expect(tasks.get_by_text("Find idli · Committed · Protected from edits")).to_be_visible()
+    assert page.request.get(base + "/api/orders", headers=headers).json() == []
+    assert page.request.get(base + "/api/plans", headers=headers).json() == []
+    assert page.request.get(base + "/api/cart", headers=headers).json()["items"] == cart["items"]
+    print("PASS shopper reload, correction, dependency-aware discovery resume and unchanged cart")
+    page.evaluate("sessionStorage.removeItem('twiggy-chat-request')")
+    page.reload()
 
     tools = page.get_by_role("button", name="Workspace tools")
     received_keys = []
@@ -78,6 +115,24 @@ with sync_playwright() as pw:
     page.get_by_text("Configure evaluation suite", exact=True).click()
     page.get_by_label("Suite name").fill("Packaged synthetic consent suite")
     page.get_by_label("Dataset source").select_option("authored")
+    page.get_by_label("Authored dataset (JSON)").fill(json.dumps([
+        {
+            "text": "Find veg dosa in Bengaluru under 400",
+            "profile": {"city": "Bengaluru", "diet": "veg", "allergens": [], "budget": 600},
+            "followups": [
+                "Find dessert in Bengaluru under 300",
+                "Add the first one",
+                "Preview order",
+            ],
+            "assert": {"reply": "preview", "receipts": 0},
+        },
+        {
+            "text": "Find zzznonexistentdishxyz in Bengaluru under 10",
+            "profile": {"city": "Bengaluru", "diet": "veg", "allergens": [], "budget": 500},
+            "followups": [],
+            "assert": {"reply": "refuse", "receipts": 0},
+        },
+    ]))
     with page.expect_response(lambda r: r.url.endswith("/bench/suites/run"), timeout=90000) as started:
         page.get_by_role("button", name="Run evaluation suite").click()
     assert started.value.status == 201
@@ -91,6 +146,30 @@ with sync_playwright() as pw:
     replay = replayed.value.json()
     assert replay["context"]["fixtures"] == original["context"]["fixtures"]
     assert replay["context"]["replayOf"] == original["id"]
+    inspector = page.locator("[data-testid='bench-evidence-inspector']")
+    expect(inspector).to_be_visible(timeout=20000)
+    expect(inspector.get_by_text("Original vs Replay:", exact=False)).to_be_visible()
+    for heading in (
+        "Retrieval & Ranking",
+        "Agent Plan & State Transitions",
+        "MCP Calls & Outcomes",
+        "Policy Decisions",
+        "Cart Mutations & Transactions",
+    ):
+        expect(inspector.get_by_role("heading", name=heading)).to_be_visible()
+    expect(inspector.get_by_role("heading", name="Evaluation Assertions")).to_be_visible()
+    expect(inspector.locator("[data-testid='retrieval-event'][data-empty='false']")).to_have_count(2)
+    expect(inspector.locator("[data-testid='retrieval-event']").nth(0)).to_contain_text("Turn 1")
+    expect(inspector.locator("[data-testid='retrieval-event']").nth(1)).to_contain_text("Turn 2")
+    expect(inspector.locator("[data-testid='bench-policy-section']")).to_be_visible()
+    expect(inspector.locator("[data-testid='bench-transactions-section']")).to_contain_text("Cart before:")
+    inspector.get_by_label("Inspect case").select_option("1002")
+    expect(inspector.locator("[data-testid='retrieval-event'][data-empty='true']").first).to_be_visible()
+    expect(inspector.locator("[data-testid='bench-retrieval-section']")).to_contain_text("0 results")
+    expect(inspector.get_by_text("args:", exact=False).first).to_be_visible()
+    expect(inspector.get_by_text("result:", exact=False).first).to_be_visible()
+    assert token not in inspector.inner_text()
+    print("PASS Bench evidence inspector displays all five evidence categories and replay comparison")
     close = page.get_by_role("button", name="Close", exact=True)
     close.click()
 
@@ -133,6 +212,25 @@ with sync_playwright() as pw:
             page.evaluate("() => new Promise(requestAnimationFrame)")
             assert room.evaluate("view => view.scrollWidth <= view.clientWidth + 1"), (width, view)
     assert room.evaluate("view => view.scrollWidth <= view.clientWidth + 1")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    room.get_by_role("button", name="Experiments", exact=True).click()
+    room.get_by_role("button", name="Run comparison").click()
+    report_row = room.get_by_role("button", name=re.compile(r"catalogue .* → classic")).first
+    report_row.click(timeout=45000)
+    expect(report_row).to_have_attribute("aria-expanded", "true")
+    expect(room.get_by_text("planning v1 · baseline 1/1 · candidate 1/1 · pass")).to_be_visible()
+    with page.expect_download() as exported:
+        room.get_by_role("button", name="Export comparison").click()
+    comparison = json.loads(Path(exported.value.path()).read_text())
+    assert [suite["id"] for suite in comparison["manifest"]] == ["discovery", "constraints", "planning"]
+    assert comparison["eligible"] is False
+    for arm in (comparison["baseline"], comparison["candidate"]):
+        assert arm["calls"] == 13 and arm["components"]["planning"]
+        planning = next(sample for sample in arm["samples"] if sample["suiteId"] == "planning")
+        assert planning["evidence"]["initialPlans"] == 0 and planning["evidence"]["savedPlans"] == 1
+    print("PASS operator cross-module experiment and structured comparison download")
+    room.get_by_role("button", name="Workflows", exact=True).click()
+    page.set_viewport_size({"width": 390, "height": 844})
     page.get_by_text("Recent service requests", exact=True).click()
     evidence = page.get_by_role("region", name="Service request evidence")
     expect(evidence).to_be_visible()

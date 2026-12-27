@@ -17,7 +17,7 @@ const { makeApp } = await import('../server/app.ts')
 const { one, run } = await import('../server/db.ts')
 const { authenticate, evaluation } = await import('../server/auth.ts')
 const { transition } = await import('../server/commerce.ts')
-const { setRestaurantSimulation } = await import('../server/simulation-events.ts')
+const { setRestaurantSimulation } = await import('../server/simulation/simulation-events.ts')
 seed()
 const server = makeApp().listen(0, '127.0.0.1')
 await once(server, 'listening')
@@ -68,6 +68,25 @@ function resourceJson(response: ReadResourceResult) {
   assert.ok('text' in content)
   return JSON.parse(content.text)
 }
+
+test('fresh MCP placement followed by HTTP cancellation persists a single owned receipt', async () => {
+  const token = user()
+  const dish = await firstDish(token)
+  await result(token, 'cart/items', { dish_id: dish.id, quantity: 1, mode: 'add' })
+  const { confirmation_id } = await result(token, 'orders/preview', {})
+  const c = await client(token, '/mcp', { 'Idempotency-Key': crypto.randomUUID() })
+  try {
+    const call = () => c.callTool({ name: 'place_order', arguments: { confirmation_id } })
+    const { order_id } = payload(await call())
+    assert.equal(payload(await call()).order_id, order_id)
+    assert.equal((await result(token, 'orders/cancel', { order_id })).status, 'CANCELLED')
+    const orders = await result(token, 'orders')
+    assert.equal(orders.length, 1)
+    assert.equal(orders[0].status, 'CANCELLED')
+  } finally {
+    await c.close()
+  }
+})
 
 test('standard MCP retains eight typed tools; opted-in tools, resources and prompts are scoped', async () => {
   const token = user(),
@@ -159,6 +178,8 @@ test('standard MCP retains eight typed tools; opted-in tools, resources and prom
     )
     const policy = await read('twiggy://policy/diet')
     assert.equal(policy.diet, p.diet)
+    assert.match(policy.definitions.jain, /explicit Jain-friendly flag/)
+    assert.match(policy.definitions.eggetarian, /vegetarian and egg/)
     assert.deepEqual(policy.excluded_allergens, p.allergens)
     assert.match(policy.handling, /Missing information/)
     const catalogue = await read('twiggy://catalogue/restaurants')

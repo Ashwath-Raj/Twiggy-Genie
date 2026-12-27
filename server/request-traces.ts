@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import type { RequestHandler } from 'express'
 import { all, db, one, requestStorage, run } from './db.ts'
-import { redactSecretsAndPII } from './redaction.ts'
+import { redactSecretsAndPII, safePreferenceText } from './security/redaction.ts'
 
 export type TraceSpan = {
   spanId: string
@@ -33,16 +33,37 @@ try {
   // Existing installations already contain the spans column.
 }
 
+const pendingIds = new Set<string>()
+const requestUuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
+
 export const captureRequestTrace: RequestHandler = (req, res, next) => {
   const incoming = req.get('X-Request-Id')
-  const validIncoming = incoming && /^[A-Za-z0-9._-]{8,64}$/.test(incoming) ? incoming : undefined
+  const validIncoming =
+    incoming &&
+    requestUuid.test(incoming) &&
+    !pendingIds.has(incoming) &&
+    !one('SELECT 1 FROM request_traces WHERE id=?', incoming)
+      ? incoming
+      : undefined
+  const incomingWorkflow = req.get('X-Genie-Workflow-Id')
+  // Workflow keys are opaque correlation IDs, unlike the UUID lookup route.
+  const validWorkflow =
+    incomingWorkflow &&
+    /^[A-Za-z0-9._-]{8,64}$/.test(incomingWorkflow) &&
+    !/^[A-Za-z0-9_-]{43}$/.test(incomingWorkflow) &&
+    (requestUuid.test(incomingWorkflow) || safePreferenceText(incomingWorkflow))
+      ? incomingWorkflow
+      : undefined
   const trace = {
     id: validIncoming ?? randomUUID(),
-    workflow: undefined as string | undefined,
+    workflow: validWorkflow as string | undefined,
     spans: [] as TraceSpan[],
   }
   const operations = { reads: 0, writes: 0, transactions: 0, rollbacks: 0 }
   const started = Date.now()
+  // One trace per execution even when a client retries with the same ID.
+  pendingIds.add(trace.id)
+  res.once('close', () => pendingIds.delete(trace.id))
   res.set('X-Request-Id', trace.id)
   res.on('finish', () => {
     // A registered route pattern has no query string, credentials, IDs or user content.
@@ -53,7 +74,7 @@ export const captureRequestTrace: RequestHandler = (req, res, next) => {
       return
     try {
       run(
-        'INSERT OR REPLACE INTO request_traces VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT OR IGNORE INTO request_traces VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         trace.id,
         started,
         route,
@@ -81,6 +102,10 @@ export function currentTraceId(): string | undefined {
   return traces.getStore()?.id
 }
 
+export function currentWorkflowId(): string | undefined {
+  return traces.getStore()?.workflow
+}
+
 export function correlateWorkflow(workflow: string) {
   const context = traces.getStore()
   if (context) context.workflow = workflow
@@ -101,6 +126,20 @@ export function recordTraceSpan(
     outcome: span.outcome,
     errorCode: span.errorCode,
     meta: span.meta ? redactSecretsAndPII(span.meta) : undefined,
+  })
+}
+
+// All exposed MCP tool families share the same transport observation. Only the
+// server-registered name and normalized error code enter this span.
+export function recordMcpSpan(operation: string, start: number, errorCode?: string) {
+  const duration = performance.now() - start
+  recordTraceSpan({
+    component: 'mcp',
+    operation,
+    started: Date.now() - Math.round(duration),
+    duration,
+    outcome: errorCode ? 'error' : 'ok',
+    errorCode,
   })
 }
 

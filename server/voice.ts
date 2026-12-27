@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { rateLimit } from 'express-rate-limit'
 import { z } from 'zod'
 import { knownFamilies } from './retrieval-hybrid.ts'
-import { matchMenu } from './discovery-ocr.ts'
+import { matchMenu } from './discovery/discovery-ocr.ts'
 import { translate } from './retrieval-ontology.ts'
 import {
   voiceLanguages,
@@ -15,7 +15,7 @@ import {
   containsSpeech,
   type SpeechAdapter,
   type Transcript,
-} from './voice-sessions.ts'
+} from './providers/voice-sessions.ts'
 import { fail } from './schema.ts'
 
 const language = z.enum(voiceLanguages)
@@ -69,29 +69,37 @@ export async function transcribe(
       const output = await asr(pcm, { language, task: 'transcribe', max_new_tokens: 96 })
       return (Array.isArray(output) ? output[0].text : output.text).trim()
     }
-    const rawText = await decode(
-      lang === 'auto' ? undefined : lang === 'hi-IN' ? 'hindi' : 'english',
-    )
-    if (!rawText) fail('SILENCE', 'No speech detected. Record again.', 400)
-    const romanize = /[\u0900-\u0d7f]/u.test(rawText)
-    let text = romanize ? translate(rawText) : rawText
+    // In this runtime leaving the language unset forces English. In bilingual
+    // mode actually decode both readings. A catalogue hit can order the drafts,
+    // but it is never a purchase decision or a claim about language certainty.
+    const primary = await decode(lang === 'hi-IN' ? 'hindi' : 'english')
+    const render = (raw: string) => (/[\u0900-\u0d7f]/u.test(raw) ? translate(raw) : raw)
+    let rawText = primary
+    let text = render(primary)
     let alternate: string | undefined
-    // A mixed utterance can lose a catalogue name in the native-script pass.
-    // Offer an alternative only when it recovers an exact name from the live vocabulary.
-    if (lang === 'hi-IN' && !matchMenu(text, knownFamilies()).length) {
-      const latin = await decode('english')
-      if (matchMenu(latin, knownFamilies()).length) {
-        alternate = latin
-        text = latin
+    if (lang !== 'en-IN') {
+      const families = knownFamilies()
+      const matched = matchMenu(text, families).length
+      if (lang === 'auto' || !matched) {
+        const secondary = await decode(lang === 'auto' ? 'hindi' : 'english')
+        const other = render(secondary)
+        if (other && other.toLowerCase() !== text.toLowerCase()) {
+          if (!text || matchMenu(other, families).length > matched) {
+            alternate = text || undefined
+            text = other
+            if (lang === 'auto' || !primary) rawText = secondary
+          } else if (lang === 'auto') alternate = other
+        }
       }
     }
+    if (!text) fail('SILENCE', 'No speech detected. Record again.', 400)
     return {
       text,
       rawText,
       alternate,
       language: lang,
       translated: false,
-      script: romanize || lang === 'hi-IN' ? 'romanized' : 'latin',
+      script: /[\u0900-\u0d7f]/u.test(rawText) || lang === 'hi-IN' ? 'romanized' : 'latin',
     }
   } finally {
     busy = false
@@ -128,6 +136,8 @@ const voiceCapture = voiceSessions(whisper)
 setInterval(voiceCapture.prune, 15_000).unref()
 
 export function splitSpeakableSegments(input: string, maxSegmentChars = 180): string[] {
+  if (!Number.isSafeInteger(maxSegmentChars) || maxSegmentChars < 1)
+    throw new RangeError('Invalid segment length')
   const cleaned = input.replace(/\s+/g, ' ').trim()
   if (!cleaned) return []
   const sentences = cleaned.split(/(?<=[.!?।])\s+/)
@@ -144,7 +154,11 @@ export function splitSpeakableSegments(input: string, maxSegmentChars = 180): st
       for (const word of words) {
         if ((current + ' ' + word).trim().length > maxSegmentChars) {
           if (current) segments.push(current)
-          current = word.slice(0, maxSegmentChars)
+          // Keep long unbroken text intact across chunks, including surrogate pairs.
+          const chars = Array.from(word)
+          while (chars.length > maxSegmentChars)
+            segments.push(chars.splice(0, maxSegmentChars).join(''))
+          current = chars.join('')
         } else {
           current = (current + ' ' + word).trim()
         }
@@ -229,7 +243,7 @@ export function mountVoice(app: Express) {
       .parse(req.body)
     const segments = splitSpeakableSegments(text)
     let aborted = false
-    req.on('close', () => {
+    res.once('close', () => {
       aborted = true
     })
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8')

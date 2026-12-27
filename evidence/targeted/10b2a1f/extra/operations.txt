@@ -1,0 +1,1 @@
+PASS scoped restaurant stock update, audit trail, stored memory erasure and retained receipt

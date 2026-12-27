@@ -177,6 +177,7 @@ export function summarizeFood(knowledge: FoodEvidence) {
     return {
       state: knowledge.state,
       version: knowledge.state === 'stale' ? knowledge.version : null,
+      ingredientNames: null,
       crossContact: 'unknown',
       crossContactByAllergen,
       notice:
@@ -187,6 +188,7 @@ export function summarizeFood(knowledge: FoodEvidence) {
   return {
     state: knowledge.revision.kind === 'synthetic' ? 'synthetic' : 'reviewed',
     version: knowledge.revision.version,
+    ingredientNames: knowledge.ingredients.map(({ name }) => name),
     crossContactByAllergen,
     crossContact: knowledge.crossContact.some((row) => row.state === 'possible')
       ? 'possible'

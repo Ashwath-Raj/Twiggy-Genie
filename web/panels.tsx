@@ -1,3 +1,5 @@
+import { useRead } from './ReadStatus'
+import { dietDefinitions } from '../server/diet-definitions.ts'
 import React, { useEffect, useState } from 'react'
 import { api, defaults, session } from './api'
 import type { Profile, Filters } from '../server/schema.ts'
@@ -185,29 +187,36 @@ export function Preferences({
   openMemory,
 }: {
   profile: Profile
-  save: (p: Profile) => void
+  save: (p: Profile) => Promise<void>
   login: () => void
   member: boolean
   openMemory: () => void
 }) {
   const [p, set] = useState(profile)
-  const [mem, setMem] = useState<Omit<ReturnType<typeof memory>, 'receipts'>>()
-  useEffect(() => {
-    api<Omit<ReturnType<typeof memory>, 'receipts'>>('memory').then(setMem)
-  }, [])
+  const [saving, wait] = useState(false)
+  const { data: mem, status: memoryStatus } = useRead<Omit<ReturnType<typeof memory>, 'receipts'>>(
+    p.memory ? 'memory' : '',
+    'recent preferences',
+  )
   const [dislikes, setDislikes] = useState(p.dislikes.join(', '))
   return (
     <form
       className="stack"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault()
-        save({
-          ...p,
-          dislikes: dislikes
-            .split(',')
-            .map((x) => x.trim())
-            .filter(Boolean),
-        })
+        if (saving) return
+        wait(true)
+        try {
+          await save({
+            ...p,
+            dislikes: dislikes
+              .split(',')
+              .map((x) => x.trim())
+              .filter(Boolean),
+          })
+        } finally {
+          wait(false)
+        }
       }}
     >
       {!member && (
@@ -349,6 +358,10 @@ export function Preferences({
           />
         </label>
       </div>
+      <small aria-live="polite">
+        {dietDefinitions[p.diet]} Allergen exclusions still apply. Menu labels do not establish
+        kitchen cross-contact safety.
+      </small>
       <fieldset>
         <legend>Exclude allergens</legend>
         <div className="chips">
@@ -391,6 +404,7 @@ export function Preferences({
       <button type="button" className="outline" onClick={openMemory}>
         Inspect or delete preference memory
       </button>
+      {memoryStatus}
       {p.memory && mem?.dishes.length ? (
         <small>
           Recent favorites include {mem.dishes.slice(0, 3).join(', ')}. Typical total ₹{mem.typical}
@@ -400,7 +414,9 @@ export function Preferences({
       <small>
         Saving clears the conversation, invalidates previews and removes incompatible items.
       </small>
-      <button className="primary">Save preferences</button>
+      <button className="primary" disabled={saving}>
+        {saving ? 'Saving preferences…' : 'Save preferences'}
+      </button>
       {member && (
         <button
           className="link"
@@ -472,6 +488,19 @@ export function FilterForm({ initial, apply }: { initial: Filters; apply: (f: Fi
       </label>
       <div className="row">
         <label>
+          Minimum restaurant rating
+          <input
+            type="number"
+            step="0.1"
+            min="0"
+            max="5"
+            value={f.min_rating ?? ''}
+            onChange={(e) =>
+              set({ ...f, min_rating: e.target.value === '' ? undefined : Number(e.target.value) })
+            }
+          />
+        </label>
+        <label>
           Max price (₹)
           <input
             type="number"
@@ -480,6 +509,8 @@ export function FilterForm({ initial, apply }: { initial: Filters; apply: (f: Fi
             onChange={(e) => set({ ...f, max_price: +e.target.value || undefined })}
           />
         </label>
+      </div>
+      <div className="row">
         <label>
           Delivery within (min)
           <input
@@ -537,15 +568,28 @@ type Run = {
 export function Bench({ operator = false }: { operator?: boolean }) {
   const [busy, setBusy] = useState(false),
     [failure, setFailure] = useState('')
-  const [runs, setRuns] = useState<Run[]>([]),
-    [run, setRun] = useState(''),
-    [baseline, setBase] = useState(''),
+  const {
+    data: runs = [],
+    status: runStatus,
+    refresh: reloadRuns,
+  } = useRead<Run[]>('runs', 'evaluation runs')
+  const [chosenRun, setRun] = useState<string>(),
+    [comparison, setBase] = useState<string>(),
     [category, setCategory] = useState(''),
     [q, search] = useState(''),
     [status, setStatus] = useState('')
-  const [cases, setCases] = useState<ReturnType<typeof compare>>([])
-  const [archive, setArchive] = useState<{ engine: string; durable: boolean; cases: number }>()
-  const [summary, setSummary] = useState<{
+  const run = chosenRun ?? runs[0]?.id ?? ''
+  const baseline = comparison ?? runs[1]?.id ?? ''
+  const { data: cases = [], status: caseStatus } = useRead<ReturnType<typeof compare>>(
+    run ? 'runs/' + run + '?' + new URLSearchParams({ baseline, category, q, status }) : '',
+    'evaluation cases',
+  )
+  const { data: archive, status: archiveStatus } = useRead<{
+    engine: string
+    durable: boolean
+    cases: number
+  }>(run ? 'bench/archive/' + run : '', 'evaluation archive')
+  const { data: summary, status: summaryStatus } = useRead<{
     paired: number
     reason: string
     deltas: {
@@ -553,9 +597,15 @@ export function Bench({ operator = false }: { operator?: boolean }) {
       unit: string
       previous: number | null
       current: number | null
+      regression?: boolean | null
       change: number | null
     }[]
-  }>()
+  }>(
+    run && baseline && run !== baseline
+      ? 'bench/comparison/' + run + '?' + new URLSearchParams({ baseline })
+      : '',
+    'run comparison',
+  )
   const [similarQuery, setSimilarQuery] = useState('')
   const [similar, setSimilar] = useState<{
     engine: string
@@ -593,7 +643,7 @@ export function Bench({ operator = false }: { operator?: boolean }) {
     setFailure('')
     try {
       const result = await api<{ id: string }>('bench/replay', { id, runId: run })
-      setRuns(await api<Run[]>('runs'))
+      reloadRuns()
       setBase(run)
       setRun(result.id)
     } catch (e) {
@@ -623,64 +673,9 @@ export function Bench({ operator = false }: { operator?: boolean }) {
     }
   }
   useEffect(() => {
-    api<Run[]>('runs')
-      .then((r) => {
-        setRuns(r)
-        setRun(r[0]?.id || '')
-        setBase(r[1]?.id || '')
-      })
-      .catch((e: Error) => setFailure(e.message))
-  }, [])
-  useEffect(() => {
-    let current = true
-    if (run)
-      api<typeof cases>(
-        'runs/' + run + '?' + new URLSearchParams({ baseline, category, q, status }),
-      )
-        .then((c) => {
-          if (current) setCases(c)
-        })
-        .catch((e: Error) => {
-          if (current) setFailure(e.message)
-        })
-    return () => {
-      current = false
-    }
-  }, [run, baseline, category, q, status])
-  useEffect(() => {
-    if (!run) return
-    let current = true
-    setArchive(undefined)
     setSimilar(undefined)
-    api<NonNullable<typeof archive>>('bench/archive/' + run)
-      .then((a) => {
-        if (current) setArchive(a)
-      })
-      .catch(() => {})
-    return () => {
-      current = false
-    }
+    setCaseTarget(undefined)
   }, [run])
-  useEffect(() => {
-    if (!run || !baseline || run === baseline) {
-      setSummary(undefined)
-      return
-    }
-    let current = true
-    setSummary(undefined)
-    api<NonNullable<typeof summary>>(
-      'bench/comparison/' + run + '?' + new URLSearchParams({ baseline }),
-    )
-      .then((s) => {
-        if (current) setSummary(s)
-      })
-      .catch((e: Error) => {
-        if (current) setFailure(e.message)
-      })
-    return () => {
-      current = false
-    }
-  }, [run, baseline])
   const opts = runs.map((r) => (
     <option key={r.id} value={r.id}>
       {new Date(r.started).toLocaleString()} · {r.build} · {r.metrics.passed}/{r.metrics.n}
@@ -692,7 +687,7 @@ export function Bench({ operator = false }: { operator?: boolean }) {
       active={run}
       useRun={async (id, baseline) => {
         setBase(baseline ?? '')
-        setRuns(await api<Run[]>('runs'))
+        reloadRuns()
         setRun(id)
       }}
     />
@@ -701,9 +696,7 @@ export function Bench({ operator = false }: { operator?: boolean }) {
     <div className="stack">
       {controls}
       {failure && <p role="alert">{failure}</p>}
-      <p>
-        No recorded runs. Run <code>npm run bench</code> on this server to index the official cases.
-      </p>
+      {runStatus ?? <p>No recorded runs. Completed evaluations will appear here.</p>}
     </div>
   ) : (
     <div className="stack bench">
@@ -729,6 +722,16 @@ export function Bench({ operator = false }: { operator?: boolean }) {
       <p>
         {m.averageCalls} calls per case · {m.averageMs} ms average · {m.confirmed}/{m.attempted}{' '}
         confirmed · {m.duplicates} duplicates
+      </p>
+      <p>
+        Cross-account transactions ·{' '}
+        {m.unauthorizedTransactions
+          ? m.unauthorizedTransactions.rejected +
+            ' rejected, ' +
+            m.unauthorizedTransactions.accepted +
+            ' accepted out of ' +
+            m.unauthorizedTransactions.attempted
+          : 'Not measured'}
       </p>
       {m.p95Ms !== undefined && (
         <p>
@@ -773,7 +776,10 @@ export function Bench({ operator = false }: { operator?: boolean }) {
             <tbody>
               {summary.deltas.map((d) => (
                 <tr key={d.label}>
-                  <th scope="row">{d.label}</th>
+                  <th scope="row">
+                    {d.label}
+                    {d.regression ? ' · Regression' : ''}
+                  </th>
                   <td>{d.previous === null ? 'Unmeasured' : d.previous + ' ' + d.unit}</td>
                   <td>{d.current === null ? 'Unmeasured' : d.current + ' ' + d.unit}</td>
                 </tr>
@@ -867,6 +873,10 @@ export function Bench({ operator = false }: { operator?: boolean }) {
           )}
         </details>
       )}
+      {caseStatus}
+      {archiveStatus}
+      {summaryStatus}
+      {!caseStatus && !cases.length && <p>No cases match the selected filters.</p>}
       {cases.map((c) => (
         <details id={'bench-case-' + run + '-' + c.id} key={run + '-' + c.id}>
           <summary>

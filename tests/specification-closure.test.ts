@@ -1,3 +1,4 @@
+import './isolated-db.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -11,16 +12,16 @@ import {
   reconcileAgentRequest,
   correctWorkflowTask,
   recordRequestTask,
-} from '../server/agent-requests.ts'
-import { mutate, reconcileMutationReceipt } from '../server/mutation-receipts.ts'
-import { mutationJob, reconcileMutationJob } from '../server/mutation-jobs.ts'
+} from '../server/runtime/agent-requests.ts'
+import { mutate, reconcileMutationReceipt } from '../server/persistence/mutation-receipts.ts'
+import { mutationJob, reconcileMutationJob } from '../server/persistence/mutation-jobs.ts'
 import {
   detectPromptInjection,
   wrapUntrustedData,
   sanitizeModelHint,
   type DataOrigin,
-} from '../server/trust-boundary.ts'
-import { redactSecretsAndPII, redactText, findCanaries } from '../server/redaction.ts'
+} from '../server/security/trust-boundary.ts'
+import { redactSecretsAndPII, redactText, findCanaries } from '../server/security/redaction.ts'
 import {
   createSimulationJob,
   startSimulationJob,
@@ -29,7 +30,7 @@ import {
   completeSimulationEffect,
   failSimulationEffect,
   simulationEventEffects,
-} from '../server/simulation-journal.ts'
+} from '../server/simulation/simulation-journal.ts'
 import { componentVersions, buildVersion, datasetVersion } from '../server/control-runtime.ts'
 import { registerExperimentSuite, listExperimentSuites } from '../server/control-experiments.ts'
 import { splitSpeakableSegments } from '../server/voice.ts'
@@ -42,6 +43,16 @@ import { seed } from '../server/seed.ts'
 seed()
 
 test('Workstream A: structured constraints distinguish per-item price, total budget, Hinglish, and ambiguities', async () => {
+  for (const currency of ['rupees', 'Rs.', 'INR', 'rupaye', 'रुपये']) {
+    const query = 'find mild dosa in 25 minutes under 400 ' + currency + ' each'
+    const result = await interpret(query, {}, 'catalogue')
+    assert.equal(result.constraints.perItemPrice, 400)
+    assert.equal(result.f.max_price, 400)
+    assert.equal(result.constraints.totalBudget, null)
+    assert.equal(result.constraints.maxEta, 25)
+    assert.equal(result.constraints.spice, 'mild')
+    assert.equal(declaration(query + ', budget 650').totalBudget, 650)
+  }
   const mixed = declaration('Spicy veg dosa under 250 per dish, total budget 600, no peanuts')
   assert.equal(mixed.perItemPrice, 250)
   assert.equal(mixed.totalBudget, 600)
@@ -240,7 +251,7 @@ test('Workstream E: Digital Twin event-effect journal prevents duplicate effect 
       beforeState: { stock: 5 },
     })
     assert.equal(first.alreadyCompleted, false)
-    completeSimulationEffect(job.id, 0, eventId, effectId, { stock: 4 })
+    completeSimulationEffect(job.id, 0, eventId, effectId, { stock: 4 }, 'w-1')
     const replay = beginSimulationEffect({
       job: job.id,
       position: 0,
@@ -252,6 +263,11 @@ test('Workstream E: Digital Twin event-effect journal prevents duplicate effect 
       beforeState: { stock: 4 },
     })
     assert.equal(replay.alreadyCompleted, true)
+    assert.throws(
+      () => completeSimulationEffect(job.id, 0, eventId, effectId, { stock: 0 }, 'w-1'),
+      /no longer owns/,
+    )
+    assert.deepEqual(simulationEventEffects(job.id, 0).at(-1)?.after_state, { stock: 4 })
   }
   beginSimulationEffect({
     job: job.id,
@@ -263,11 +279,29 @@ test('Workstream E: Digital Twin event-effect journal prevents duplicate effect 
     attempt: 1,
     beforeState: { status: 'open' },
   })
-  failSimulationEffect(job.id, 0, 'evt-fail', 'eff-fail', 'Simulated dependency outage')
+  failSimulationEffect(job.id, 0, 'evt-fail', 'eff-fail', 'Simulated dependency outage', 'w-1')
   const effects = simulationEventEffects(job.id, 0)
   assert.equal(effects.length, 7)
   assert.equal(effects.at(-1)?.state, 'failed')
   assert.equal(effects.at(-1)?.failure_reason, 'Simulated dependency outage')
+  const retry = beginSimulationEffect({
+    job: job.id,
+    position: 0,
+    eventId: 'evt-fail',
+    tick: 9,
+    effectId: 'eff-fail',
+    workerId: 'w-2',
+    attempt: 2,
+    beforeState: { status: 'open' },
+  })
+  assert.equal(retry.record.attempt, 2)
+  assert.throws(
+    () => failSimulationEffect(job.id, 0, 'evt-fail', 'eff-fail', 'late', 'w-1'),
+    /no longer owns/,
+  )
+  completeSimulationEffect(job.id, 0, 'evt-fail', 'eff-fail', { status: 'closed' }, 'w-2')
+  // Release the single-worker slot so subsequent test suites sharing DB_PATH can run Digital Twin jobs.
+  run("UPDATE simulation_jobs SET status='complete' WHERE id=?", job.id)
 })
 
 test('Workstream F, G, H, I: trace correlation, component versions, suite registry, streaming TTS split, and redaction', async () => {
@@ -278,7 +312,14 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
     '+91 98765 43210',
     ['Bearer', 'abcdefghijklmnop'].join(' '),
   ]
+  // A valid v4 workflow ID can contain a digit sequence resembling a phone number.
+  const workflowId = '0abfd8c0-3c30-459a-b283-6582965613e9'
   const redacted = redactSecretsAndPII({
+    workflowId,
+    linked: [{ workflow_id: workflowId, orderId: workflowId }],
+    untrusted: { workflowId: canaries[3], orderId: canaries[2] },
+    comment: workflowId,
+
     authorization: 'Bearer abcdefghijklmnop',
     email: 'alice.canary@example.test',
     phone: '+91 98765 43210',
@@ -288,6 +329,10 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
   })
   assert.deepEqual(findCanaries(redacted, canaries), [])
   assert.equal(redacted.dishId, 'D0001')
+  assert.equal(redacted.workflowId, workflowId)
+  assert.equal(redacted.linked[0].workflow_id, workflowId)
+  assert.equal(redacted.linked[0].orderId, workflowId)
+  assert.match(redacted.comment, /REDACTED:PHONE/)
   assert.equal(redactText('Bearer abcdefghijklmnop'), 'Bearer [REDACTED:TOKEN]')
 
   const v1 = componentVersions('catalogue')
@@ -304,6 +349,11 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
   )
   assert.ok(segments.length >= 2)
   assert.ok(segments.every((s) => s.length <= 35))
+  const long = 'pav🍞'.repeat(90)
+  const full = splitSpeakableSegments(long, 35)
+  assert.equal(full.join(''), long)
+  assert.ok(full.every((s) => Array.from(s).length <= 35 && !/[\\uD800-\\uDBFF]$/.test(s)))
+  assert.throws(() => splitSpeakableSegments('test', 0), RangeError)
 
   const app = makeApp()
   const server = createServer(app)
@@ -325,6 +375,7 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
         'Content-Type': 'application/json',
         Authorization: 'Bearer ' + token,
         'X-Request-Id': traceId,
+        'X-Genie-Workflow-Id': 'storefront-review-01',
       },
       body: JSON.stringify({ query: 'dosa' }),
     })
@@ -340,6 +391,31 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
     const stored = requestTraceById(traceId)
     assert.ok(stored)
     assert.equal(stored.id, traceId)
+    assert.equal(stored.workflow, 'storefront-review-01')
+    const requests = await Promise.all(
+      ['shop-7660768469', 'shop-7660768469'].map((workflow) =>
+        fetch('http://127.0.0.1:' + port + '/api/restaurants/search', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + token,
+            'X-Request-Id': traceId,
+            'X-Genie-Workflow-Id': workflow,
+          },
+          body: JSON.stringify({ query: 'dosa' }),
+        }),
+      ),
+    )
+    const keys = new Set([traceId])
+    for (const response of requests) {
+      await response.text()
+      assert.equal(response.status, 200)
+      const key = response.headers.get('x-request-id')!
+      keys.add(key)
+      assert.equal(requestTraceById(key)?.workflow, null)
+    }
+    assert.equal(keys.size, 3)
+
     const opRes = await fetch(`http://127.0.0.1:${port}/api/control/traces/${traceId}`, {
       headers: { Authorization: 'Bearer ' + token },
     })
@@ -347,6 +423,42 @@ test('Workstream F, G, H, I: trace correlation, component versions, suite regist
     const opTrace = (await opRes.json()) as { id: string; spans: unknown[] }
     assert.equal(opTrace.id, traceId)
     assert.ok(Array.isArray(opTrace.spans))
+    const send = async (path: string, body: unknown, bearer = token) => {
+      const r = await fetch('http://127.0.0.1:' + port + '/api/' + path, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + bearer, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      await r.text()
+      const trace = requestTraceById(r.headers.get('x-request-id')!)!
+      assert.equal(trace.status, r.status)
+      assert.ok(trace.spans.every((s) => s.duration >= 0 && s.spanId))
+      assert.ok(!JSON.stringify(trace).includes(bearer))
+      return trace
+    }
+    const failure = await send('cart/items', { dish_id: 'D0002' })
+    assert.equal(failure.status, 409)
+    assert.ok(failure.spans.some((s) => s.component === 'policy' && s.outcome === 'blocked'))
+    const turn = await send('chat', { text: 'Find dosa' })
+    assert.ok(turn.workflow && turn.reads > 0 && turn.writes > 0)
+    for (const component of ['database', 'conversation', 'policy'])
+      assert.ok(
+        turn.spans.some((s) => s.component === component),
+        component,
+      )
+    const { recentRequestTraces } = await import('../server/request-traces.ts')
+    assert.ok(
+      recentRequestTraces().some(
+        (r) =>
+          r.workflow === turn.workflow &&
+          r.spans.some((s) => s.component === 'mcp' && s.operation === 'search_restaurants'),
+      ),
+    )
+    const peer = evaluation({ city: 'Bengaluru', diet: 'veg', budget: 800, allergens: [] })
+    const denied = await fetch('http://127.0.0.1:' + port + '/api/control/traces/' + failure.id, {
+      headers: { authorization: 'Bearer ' + peer.token },
+    })
+    assert.equal(denied.status, 403)
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }

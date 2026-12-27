@@ -1,0 +1,9 @@
+deadline error error DEADLINE 0 0 0
+limit error error LIMIT 1 0 0 search_restaurants
+invalid error error INVALID_TOOL_RESULT 1 0 0 search_restaurants
+down error error ERROR 2 1 0 search_restaurants,search_restaurants
+down error error LOOP 1 0 0 search_restaurants
+write error error ERROR 2 0 0 search_restaurants,add_to_cart
+underfunded results results null 1 0 0 search_restaurants
+eligible results results null 1 0 1 search_restaurants
+PASS supervisor persisted classified failures and denied excess spending, one authorized loopback model request, no commerce writes

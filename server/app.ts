@@ -1,4 +1,9 @@
-import { mutate } from './mutation-receipts.ts'
+import {
+  redactBenchMetadata,
+  redactSecretsAndPII,
+  safePreferenceText,
+} from './security/redaction.ts'
+import { mutate } from './persistence/mutation-receipts.ts'
 import { captureRequestTrace } from './request-traces.ts'
 import { mountCataloguePublication } from './catalogue-publication.ts'
 import { mountFoodKnowledge } from './food-knowledge-import.ts'
@@ -11,7 +16,7 @@ import {
   requireBenchVisibility,
   sameBenchDataset,
 } from './bench-replay.ts'
-import { episodes, forgetEpisode } from './episodes.ts'
+import { episodes, forgetEpisode } from './preferences/episodes.ts'
 import { mountDiscovery } from './discovery.ts'
 import { mountPlanning, dueReminders, reminderBrowserAlerts } from './planning.ts'
 import { recordSecurityEvent } from './control-runtime.ts'
@@ -23,10 +28,11 @@ import { effective, endOrder } from './policy.ts'
 import { compare } from '../bench/evaluate.ts'
 import {
   agentRequestProgress,
-  correctAgentPlanningRead,
+  correctWorkflowTask,
+  preparePendingSelection,
   resumeAgentReads,
   resumePendingMealDraft,
-} from './agent-requests.ts'
+} from './runtime/agent-requests.ts'
 import { chat, turns, reset } from './agent.ts'
 import express, { type Request, type Response, type NextFunction } from 'express'
 import { rateLimit } from 'express-rate-limit'
@@ -41,11 +47,13 @@ import {
 } from './auth.ts'
 import { serveMcp, tools } from './mcp.ts'
 import { profile, did, Fault, errorResult, fail } from './schema.ts'
-import { all, log, user, hash, run, one } from './db.ts'
+import { reconcileAtStartup } from './persistence/erasures.ts'
+import { db, all, log, user, hash, run, one } from './db.ts'
 import { history, updateProfile } from './commerce.ts'
 import { item, exclusion, memory } from './catalogue.ts'
 import { invite, group, propose, inbox, decide } from './groups.ts'
 export function makeApp() {
+  reconcileAtStartup(db)
   const app = express()
   app.disable('x-powered-by')
   if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1)
@@ -78,9 +86,12 @@ export function makeApp() {
     }
     next()
   })
-  const limiter = (limit: number) =>
+  const limiter = (limit: number, byAccount = false) =>
     rateLimit({
       windowMs: 60000,
+      ...(byAccount
+        ? { keyGenerator: (_req: express.Request, res: express.Response) => String(res.locals.uid) }
+        : {}),
       limit,
       standardHeaders: true,
       legacyHeaders: false,
@@ -92,6 +103,15 @@ export function makeApp() {
       dataset: one<{ value: string }>("SELECT value FROM meta WHERE key='dataset'")?.value,
     }),
   )
+  app.get('/ready', (_, res) => {
+    try {
+      const seeded = one("SELECT 1 FROM meta WHERE key='dataset' AND length(value)>0")
+      const available = !!seeded && !!one('SELECT 1 FROM dishes LIMIT 1')
+      res.status(available ? 200 : 503).json({ ready: available })
+    } catch {
+      res.status(503).json({ ready: false })
+    }
+  })
   app.use(['/api', '/mcp'], captureRequestTrace, limiter(1500))
   app.use('/api/bench/suites/run', limiter(20), express.json({ limit: '768kb' }))
   app.use(express.json({ limit: '24kb' }))
@@ -105,6 +125,21 @@ export function makeApp() {
   )
   app.use(['/api', '/mcp'], (req, res, next) => {
     Object.assign(res.locals, authenticate(req.get('Authorization')))
+    const flow = req.get('X-Genie-Workflow-Id')
+    if (
+      flow &&
+      one(
+        'SELECT 1 FROM workflow_owners WHERE flow=? AND (uid<>? OR session_tag<>?)',
+        flow,
+        res.locals.uid,
+        hash('trace:' + res.locals.session).slice(0, 20),
+      )
+    ) {
+      res
+        .status(403)
+        .json({ error: { code: 'SCOPE', message: 'Workflow belongs to another session.' } })
+      return
+    }
     next()
   })
   app.post('/api/recovery/code', recoveryLimit, async (req, res) =>
@@ -148,7 +183,7 @@ export function makeApp() {
     res.json({ ok: true })
   })
   app.all('/mcp', serveMcp)
-  app.get('/api/runs', (_, res) => res.json(listBenchRuns(res.locals.uid)))
+  app.get('/api/runs', (_, res) => res.json(listBenchRuns(res.locals.uid).map(redactBenchMetadata)))
   app.get('/api/runs/:id', (req, res) => {
     const { baseline, q, category, status } = z
       .strictObject({
@@ -163,27 +198,33 @@ export function makeApp() {
     requireBenchVisibility(res.locals.uid, runId)
     if (baseline) requireBenchVisibility(res.locals.uid, z.uuid().parse(baseline))
     res.json(
-      compare(
-        runId,
-        baseline && sameBenchDataset(runId, baseline) ? baseline : undefined,
-        q,
-        category,
-        status,
+      redactSecretsAndPII(
+        compare(
+          runId,
+          baseline && sameBenchDataset(runId, baseline) ? baseline : undefined,
+          q,
+          category,
+          status,
+        ),
       ),
     )
   })
-  app.post('/api/chat', limiter(90), chat)
+  app.post('/api/chat', limiter(90, true), chat)
   app.get('/api/chat/requests/:id', (req, res) => {
     res.json(
       agentRequestProgress(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)),
     )
   })
-  app.post('/api/chat/requests/:id/resume-reads', limiter(30), (req, res) => {
+  app.post('/api/chat/requests/:id/resume-reads', limiter(30, true), (req, res) => {
     res.json(resumeAgentReads(res.locals.uid, res.locals.session, z.uuid().parse(req.params.id)))
   })
-  app.post('/api/chat/requests/:id/resume-meal-draft', limiter(30), (req, res) => {
-    const { task } = z
-      .strictObject({ task: z.int().min(1).max(4), confirm: z.literal(true) })
+  app.post('/api/chat/requests/:id/resume-meal-draft', limiter(30, true), (req, res) => {
+    const { task, revision } = z
+      .strictObject({
+        task: z.int().min(1).max(4),
+        confirm: z.literal(true),
+        revision: z.int().nonnegative().default(0),
+      })
       .parse(req.body)
     res.json(
       resumePendingMealDraft(
@@ -191,13 +232,46 @@ export function makeApp() {
         res.locals.session,
         z.uuid().parse(req.params.id),
         task,
+        revision,
       ),
     )
   })
-  app.patch('/api/chat/requests/:id/tasks/:task', limiter(30), (req, res) => {
+  app.patch('/api/chat/requests/:id/tasks/:task', limiter(30, true), (req, res) => {
+    if (req.body?.action === 'prepare-selection') {
+      const { review, revision } = z
+        .strictObject({
+          action: z.literal('prepare-selection'),
+          confirm: z.literal(true),
+          revision: z.int().nonnegative(),
+          review: z.string().regex(/^[a-f0-9]{64}$/),
+        })
+        .parse(req.body)
+      const task = Number(
+        z
+          .string()
+          .regex(/^[1-4]$/)
+          .parse(req.params.task),
+      )
+      res.json(
+        preparePendingSelection(
+          res.locals.uid,
+          res.locals.session,
+          z.uuid().parse(req.params.id),
+          task,
+          revision,
+          review,
+        ),
+      )
+      return
+    }
     const { text, revision } = z
       .strictObject({
-        text: z.string().trim().min(1).max(300),
+        text: z
+          .string()
+          .trim()
+          .min(1)
+          .max(300)
+          .refine(safePreferenceText, 'Remove contact details and credentials from this request.'),
         revision: z.int().min(0),
       })
       .parse(req.body)
@@ -206,7 +280,7 @@ export function makeApp() {
       .regex(/^[1-4]$/)
       .parse(req.params.task)
     res.json(
-      correctAgentPlanningRead(
+      correctWorkflowTask(
         res.locals.uid,
         res.locals.session,
         z.uuid().parse(req.params.id),

@@ -1,15 +1,15 @@
-import { linkPlannedPurchase } from './planned-purchases.ts'
-import './order-audit.ts'
-import { initializeOrderSimulation, orderSimulation } from './simulation-events.ts'
+import { linkPlannedPurchase } from './planning/planned-purchases.ts'
+import './orders/order-audit.ts'
+import { initializeOrderSimulation, orderSimulation } from './simulation/simulation-events.ts'
 import { memory } from './memory.ts'
 import { manualFulfillment, checkStock, allocate, restoreStock } from './inventory.ts'
 import { verifyGroupCheckout, recordGroupOrder } from './groups.ts'
-import { changed, effective, restrictions } from './policy.ts'
+import { changed, clearOrderContext, effective, restrictions } from './policy.ts'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { all, db, run, one, user, tx, log, random, hash } from './db.ts'
 import { item, validate } from './catalogue.ts'
-import { mutationReceipt, mutationRequestKey } from './mutation-receipts.ts'
+import { mutationReceipt, mutationRequestKey } from './persistence/mutation-receipts.ts'
 import { edit, fail, profile, type Profile } from './schema.ts'
 const version = (uid: number) =>
   one<{ version: number }>('SELECT version FROM users WHERE id=?', uid)!.version
@@ -18,7 +18,8 @@ export function updateProfile(uid: number, input: Partial<Profile>, key?: string
     const { removed } = mutationReceipt(uid, 'profile', key, { input, partial }, () => {
       const p = profile.parse(partial ? { ...user(uid), ...input } : input)
       run('UPDATE users SET profile=? WHERE id=?', JSON.stringify(p), uid)
-      run('DELETE FROM dialogue WHERE uid=?', uid)
+      // Retain history while invalidating references, filters and approval from the previous profile.
+      clearOrderContext(uid)
       changed(uid)
       // Clear any items invalidated by stricter policy or a new delivery city.
       const removed: string[] = []
@@ -81,7 +82,13 @@ export function cart(uid: number, strict = false) {
     tax,
     discount,
     blocked,
-    limits: { diet: p.diet, allergens: p.allergens, budget: p.budget, unresolved: !!p.unresolved },
+    limits: {
+      diet: p.diet,
+      allergens: p.allergens,
+      budget: p.budget,
+      ...(p.perItemPrice !== undefined ? { perItemPrice: p.perItemPrice } : {}),
+      unresolved: !!p.unresolved,
+    },
     destination: p.addresses[0]?.label ?? p.city + ' centre',
     city: p.city,
   }
@@ -302,7 +309,7 @@ export function placeOrder(uid: number, session: string, confirmation: string, k
       recordGroupOrder(uid, id)
       run('DELETE FROM cart WHERE uid=?', uid)
       run('DELETE FROM order_policy WHERE uid=?', uid)
-      run('DELETE FROM dialogue WHERE uid=?', uid)
+      clearOrderContext(uid)
       run('DELETE FROM invitations WHERE uid=?', uid)
       run('DELETE FROM proposals WHERE uid=?', uid)
       changed(uid)
@@ -314,7 +321,7 @@ export function placeOrder(uid: number, session: string, confirmation: string, k
   return result
 }
 type Row = { id: string; receipt: string; status: Order['status']; created: number }
-function readOrder(uid: number, id: string): Order {
+export function readOrder(uid: number, id: string): Order {
   const row = one<Row>('SELECT * FROM orders WHERE uid=? AND id=?', uid, id)
   if (!row) fail('NOT_FOUND', 'Order not found.', 404)
   return {

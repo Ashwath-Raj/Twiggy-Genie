@@ -1,0 +1,4 @@
+PASS eSpeak e57a2c1a8d2389878f16c2ea04abb9261a7f021d2485a19ee3756337c3325bfc brownie 2 segments
+PASS Flite 5c9252c66587c2091b5200de940737e6516005bc4fd4811453e9cd8d4a811c1c brownie 2 segments
+PASS eSpeak e57a2c1a8d2389878f16c2ea04abb9261a7f021d2485a19ee3756337c3325bfc brownie 2 segments
+PASS two restarts, retained session, distinct PCM, Hindi refusal and recovery, no commerce writes

@@ -1,0 +1,10 @@
+{"model":"gemma4:e2b-it-q4_K_M","name":"get_user_preferences","ms":193,"input":133,"output":11,"cost":null}
+{"model":"gemma4:e2b-it-q4_K_M","name":"search_restaurants","ms":419,"input":629,"output":50,"cost":null}
+{"model":"gemma4:e2b-it-q4_K_M","name":"generate_meal_plan","ms":386,"input":456,"output":48,"cost":null}
+{"model":"gemma4:e2b-it-q4_K_M","name":"add_to_cart","ms":232,"input":380,"output":27,"cost":null}
+{"model":"gemma4:e2b-it-q4_K_M","name":"preview_order","ms":126,"input":230,"output":9,"cost":null}
+PREVIEW Masala Dosa (Large) 272
+Synthetic shopper approves the displayed preview
+{"model":"gemma4:e2b-it-q4_K_M","name":"place_order","ms":154,"input":225,"output":17,"cost":null}
+PASS independently selected MCP tools, one safe plan, synthetic approval, matching receipt and isolated peer
+PASS independent SQLite plan, owner, total, one receipt, cleared cart

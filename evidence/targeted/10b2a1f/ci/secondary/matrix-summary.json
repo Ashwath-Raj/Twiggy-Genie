@@ -1,0 +1,26 @@
+{
+  "revision": "10b2a1f4dd1cfb43a4322f857e04653e9b93d519",
+  "operations": 66,
+  "HTTP": 57,
+  "MCP": 9,
+  "firstCommits": 66,
+  "crashBoundaries": 216,
+  "competingRequests": 432,
+  "storedObservations": 864,
+  "roleDenials": 162,
+  "invalidSessions": 1296,
+  "publications": 4,
+  "vectorDigest": "989f3fe7951cfbf952a265c87ab7f7c423645d47f907f22bc8490d098f0c11ee",
+  "vectorObservations": 18,
+  "catalogueObservations": 36,
+  "sha256": {
+    "first.jsonl": "8df8252c9c7f5e94d56fe5117458943c5d18e2daf91ebaaf607682c81ad08903",
+    "effects.jsonl": "4871068b743f038b7512766a23193bfc62a8837b56ec7d35fa55b69d89213234",
+    "publication.log": "6ec5520651435a586430f5742f04f52d2f2966737c7007c3234525722014d093",
+    "policy.jsonl": "4d8b2917de4c9f1e89c8fc061ea462837a3b75f306e6162982500540535b24d1"
+  },
+  "ciMatrixSha256": "617ff092c6d8b5f1e7827bd3383b120967763964485ca8eaa820aeb3a6e65495",
+  "restrictedFirstCommits": 2,
+  "restrictedCrashBoundaries": 6,
+  "restrictedObservations": 26
+}

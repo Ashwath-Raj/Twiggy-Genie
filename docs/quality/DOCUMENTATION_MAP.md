@@ -1,4 +1,5 @@
 # Documentation reconciliation
+> Historical handoff. Use [current decisions](STATUS.md) and the [documentation index](../README.md) for current paths and release scope.
 
 Use [STATUS.md](STATUS.md) for current acceptance and [docs/README.md](../README.md) for the master documentation index. Dates, metrics, scans and reviewer decisions in archived checkpoint reports belong strictly to the candidates named there. All project-wide documentation has been organized under `docs/`, while root entry points (`README.md`, `AGENTS.md`) and co-located dataset, fixture, and evidence records remain in place.
 

@@ -38,7 +38,35 @@ const declarations = new RegExp(
 
 // Only the user's literal message reaches this parser. Model hints are search-only.
 export function declaration(input: string) {
-  const t = input.normalize('NFKC').toLowerCase().replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim()
+  const t = input
+    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 2406))
+    .replace(/मूंगफली|मूँगफली|\b(?:moongfali|mungfali)\b/giu, ' peanut ')
+    .replace(/दूध|\b(?:doodh|dudh)\b/giu, ' dairy ')
+    .replace(/अंडे?|अंडा|\b(?:anda|ande)\b/giu, ' egg ')
+    .replace(/काजू|\bkaju\b/giu, ' cashew ')
+    .replace(/शाकाहारी/gu, ' vegetarian ')
+    .replace(/जैन/gu, ' jain ')
+    .replace(/(?:प्रति|हर)\s*(?:डिश|आइटम|प्लेट|व्यक्ति|भोजन)/gu, ' per dish ')
+    .replace(/कुल|मिलाकर/gu, ' total ')
+    .replace(/एलर्जी/gu, ' allergy ')
+    .replace(/बिना|\bbina\b/giu, ' without ')
+    .replace(
+      /(\d+)\s*(?:रुपये|रुपए|rupees|rupaye|rs)?\s*(?:से कम|के अंदर|तक|se kam\b|ke andar\b|tak\b)/giu,
+      ' under $1 ',
+    )
+    .replace(/\s+/g, ' ')
+    .replace(/(peanuts?|dairy|eggs?|cashew) (?:से|se) allergy/giu, 'allergic to $1')
+    .replace(/(peanuts?|dairy|eggs?|cashew) (?:के|ke) without/giu, 'without $1')
+    .replace(/(peanuts?|dairy|eggs?|cashew) (?:और|aur) /giu, '$1 and ')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(
+      /\b(budget|limit|cap|total|overall|maximum|max)\s*(?:is\b|[:=])\s*(?=(?:₹|rs\.?|inr)?\s*\d)/g,
+      '$1 ',
+    )
+    .replace(/[-_]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
   const avoid = new Set<Allergen>()
   const stripped = t.replace(declarations, (_, a: string, b: string) => {
     for (const name of (a ?? b).split(new RegExp(sep)))
@@ -58,7 +86,8 @@ export function declaration(input: string) {
   )
   const unresolved =
     !relax &&
-    ((avoid.size > 0 && new RegExp('\\b(?:' + label + ')\\b').test(stripped)) ||
+    ((/(?:बिना|\bbina\b)/iu.test(input) && /\bwithout\b/.test(stripped)) ||
+      (avoid.size > 0 && new RegExp('\\b(?:' + label + ')\\b').test(stripped)) ||
       /@parsed@\s*(?:as well as|and|or|plus|except|including|along with|,|&|\/)\s*(?!(?:order|find|show|add|make|vegetarian|jain|under|please|i)\b)[a-z]/i.test(
         stripped,
       ) ||
@@ -72,30 +101,12 @@ export function declaration(input: string) {
       : /\beggetarian\b/.test(t)
         ? 'eggetarian'
         : undefined
-  const moneyPattern =
-    /(?:under|below|within|budget(?: of)?|up to|less than|at most|no more than|maximum(?: of)?|cap(?: of)?|not over|max|limit(?: of)?|₹)\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b(?!\s*min)/
-  const moneySuffixPattern = /(\d+(?:\.\d+)?)\s*(?:ke andar|rupees|rs\b|inr\b)/
-  const money = t.match(moneyPattern) ?? t.match(moneySuffixPattern)
-  const rawAmount = money ? Number(money[1].replaceAll(',', '')) : undefined
-  const perItemMatch = t.match(
-    /(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:per\s+(?:dish|item|plate|meal|person|serving)|each|apiece|har\s+dish|prati\s+dish)\b|(?:per\s+(?:dish|item|plate|meal|person|serving)|each\s+(?:dish|item))\s*(?:under|below|max|up to|within)?\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b/,
-  )
-  const totalMatch = t.match(
-    /(?:total|overall|whole order|entire order|combined|kul|milake)\s*(?:budget|under|below|within|up to|max|limit|cap)?\s*(?:of\s+)?(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b|(?:under|below|within|up to|max|budget(?: of)?)\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:total|overall|in total|kul|milake)\b/,
-  )
-  const perItemPrice = perItemMatch
-    ? Number((perItemMatch[1] ?? perItemMatch[2]).replaceAll(',', ''))
-    : undefined
-  const totalBudget = totalMatch
-    ? Number((totalMatch[1] ?? totalMatch[2]).replaceAll(',', ''))
-    : perItemPrice !== undefined
-      ? undefined
-      : rawAmount
-  const budget = totalBudget ?? (perItemPrice !== undefined ? undefined : rawAmount)
+  const { totalBudget, perItemPrice } = priceLimits(t)
   const restrictions: Restrictions = {
     allergens: [...avoid],
     diet: relax && !dietChange ? undefined : diet,
-    budget,
+    budget: totalBudget,
+    ...(perItemPrice !== undefined ? { perItemPrice } : {}),
     unresolved,
   }
   return {
@@ -104,6 +115,39 @@ export function declaration(input: string) {
     totalBudget,
     relax,
     dietChange,
-    declared: !!(diet || avoid.size || money || perItemPrice !== undefined || unresolved),
+    declared: !!(
+      diet ||
+      avoid.size ||
+      totalBudget !== undefined ||
+      perItemPrice !== undefined ||
+      unresolved
+    ),
+  }
+}
+
+// Scope the unit amounts first. Removing only the first one would turn a second
+// unit price into a whole-order limit. Preserve zero and the strictest ceiling.
+function priceLimits(text: string) {
+  const units: number[] = []
+  const numeric = (value: string) => Number(value.replaceAll(',', ''))
+  const rest = text.replace(
+    /(?<![\w.])(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:(?:rupees?|rs\.?|inr|rupaye|रुपये|रुपए)\s*)?(?:per\s+(?:dish|item|plate|meal|person|serving)|each|apiece|har\s+dish|prati\s+dish)\b|\b(?:per\s+(?:dish|item|plate|meal|person|serving)|each\s+(?:dish|item)|each(?=\s+(?:under|below|max|up to|within)))\s*(?:under|below|max|up to|within)?\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b/g,
+    (_, after: string, before: string) => {
+      units.push(numeric(after ?? before))
+      return ' [item] '
+    },
+  )
+  // Amount labels can appear on either side, with or without a currency mark.
+  // A dish quantity, a restaurant number and an ETA are not independent caps.
+  const totals: number[] = []
+  for (const pattern of [
+    /(?:\b(?:under|below|within|budget|up to|less than|at most|no more than|maximum|cap|not over|max|limit|total|overall|whole order|entire order|combined|kul|milake)(?: of)?|₹)\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b(?!\s*(?:min|hours?\b|km\b|people\b|persons?\b))/g,
+    /(?<![\w.])(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:rupees?\b|rs\b|inr\b|rupaye\b|रुपये|रुपए|(?:total|overall|in total|combined|altogether|kul|milake|for (?:the )?(?:whole |entire )?order|budget|cap|max|maximum|limit)\b(?!\s*(?:of\s+)?(?:₹|rs\.?|inr)?\s*\d))/g,
+  ]) {
+    for (const match of rest.matchAll(pattern)) totals.push(numeric(match[1]))
+  }
+  return {
+    totalBudget: totals.length ? Math.min(...totals) : undefined,
+    perItemPrice: units.length ? Math.min(...units) : undefined,
   }
 }

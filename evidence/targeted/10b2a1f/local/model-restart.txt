@@ -1,0 +1,2 @@
+PASS SIGTERM one correlated model invocation CANCELLED provider disconnected, usage unknown, no replay or late effects
+PASS SIGKILL one correlated model invocation INTERRUPTED provider disconnected, usage unknown, no replay or late effects

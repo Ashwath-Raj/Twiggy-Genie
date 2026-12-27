@@ -1,0 +1,21 @@
+PASS controlled 503 and visible operator alert
+PASS poll recovered from 503 and cleared alert
+PASS empty, filter reset, actual session investigation via keyboard, chat and MCP, no bearer
+PASS navigation 1280 Workflows visible alerts 0
+PASS navigation 1280 Policy decisions visible alerts 0
+PASS navigation 1280 Experiments visible alerts 0
+PASS navigation 1280 Model registry visible alerts 0
+PASS navigation 1280 Retrieval explorer visible alerts 0
+PASS navigation 1280 Knowledge graph visible alerts 0
+PASS navigation 1280 My memory visible alerts 0
+PASS navigation 1280 Evaluation centre visible alerts 0
+PASS navigation 1280 Storage and recovery visible alerts 0
+PASS navigation 390 Workflows visible alerts 0
+PASS navigation 390 Policy decisions visible alerts 0
+PASS navigation 390 Experiments visible alerts 0
+PASS navigation 390 Model registry visible alerts 0
+PASS navigation 390 Retrieval explorer visible alerts 0
+PASS navigation 390 Knowledge graph visible alerts 0
+PASS navigation 390 My memory visible alerts 0
+PASS navigation 390 Evaluation centre visible alerts 0
+PASS navigation 390 Storage and recovery visible alerts 0

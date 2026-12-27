@@ -1,0 +1,14 @@
+PASS 15-746 15-747 16-775 operator queue, revenue and dish demand matched placed order
+PASS retrieved restaurants 12 matching result and rendered score
+PASS retrieved terms 6 matching result and rendered score
+PASS retrieved preferences 4 matching result and rendered score
+PASS retrieved context 1 matching result and rendered score
+PASS retrieved evaluations 9 matching result and rendered score
+PASS retrieved dishes 3 matching result and rendered score
+PASS memory confidence, explicit and inferred sources, revision list and receipt provenance
+PASS 13-701 user correction and deletion visible, removed value absent from history
+PASS policy inspection includes preview and placement
+PASS 13-723 13-724 approved preview, consumed consent, rejected reuse and authorization event, no ticket displayed
+PASS 9-508 selected intent and explicit diet, allergen, budget and resolution state
+PASS 13-708 13-709 original report three failure groups and six case IDs
+PASS replay export retained failed case ID, expected classification, input and new run ID

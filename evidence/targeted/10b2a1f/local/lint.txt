@@ -1,0 +1,6 @@
+
+> twiggy-genie@1.0.0 lint
+> node node_modules/prettier/bin/prettier.cjs --check 'server/**/*.ts' 'bench/**/*.ts' 'web/**/*.{ts,tsx,css}' 'tests/**/*.ts' 'scripts/ci/*.mjs'
+
+Checking formatting...
+All matched files use Prettier code style!

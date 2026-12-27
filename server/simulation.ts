@@ -1,10 +1,13 @@
-import { mutate } from './mutation-receipts.ts'
+import { safePreferenceText } from './security/redaction.ts'
+import { mutate } from './persistence/mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { setTimeout as delay } from 'node:timers/promises'
 import { Worker } from 'node:worker_threads'
 import { z } from 'zod'
 import type { Express } from 'express'
 import { rateLimit } from 'express-rate-limit'
-import { all, db, log, one, run } from './db.ts'
+import { all, db, hash, log, one, run } from './db.ts'
 import { buildVersion, datasetVersion } from './control-runtime.ts'
 import { isPlatformOperator, requireOperator } from './roles.ts'
 import { fail, Fault } from './schema.ts'
@@ -15,9 +18,13 @@ import {
   type SimulationEventCheckpoint,
   type SimulationReport,
   type SavedSimulation,
-} from './simulation-contract.ts'
+} from './simulation/simulation-contract.ts'
 
 import {
+  beginSimulationEffect,
+  completeSimulationEffect,
+  failSimulationEffect,
+  simulationEventEffects,
   checkpointSimulationArm,
   checkpointSimulationEvent,
   simulationEventCheckpoint,
@@ -30,7 +37,7 @@ import {
   startSimulationJob,
   stopSimulationJob,
   unfinishedSimulation,
-} from './simulation-journal.ts'
+} from './simulation/simulation-journal.ts'
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS simulation_runs (
@@ -57,11 +64,21 @@ async function execute(
   signal: AbortSignal,
   job: string,
   position: number,
+  attempt: number,
 ) {
   signal.throwIfAborted()
   // Only isolated synthetic state enters the worker. Production rows and credentials stay in the parent.
+  const workerId = `${job}:${position}:${attempt}`
   const worker = new Worker(new URL('./simulation-worker.ts', import.meta.url), {
-    workerData: { inputs, ...unit, resume: simulationEventCheckpoint(job, position) },
+    workerData: {
+      inputs,
+      ...unit,
+      resume: simulationEventCheckpoint(job, position),
+      jobId: job,
+      position,
+      attempt,
+      workerId,
+    },
     env: {
       DB_PATH: ':memory:',
       STEP_MS: '30000',
@@ -81,9 +98,69 @@ async function execute(
         (message: {
           result?: SimulationArm
           event?: SimulationEventCheckpoint
+          effect?: {
+            seq: number
+            phase: 'begin' | 'complete' | 'fail'
+            eventId: string
+            tick: number
+            effectId: string
+            beforeState?: unknown
+            afterState?: unknown
+            reason?: string
+          }
           error?: 'NO_FIXTURE' | 'FAILED'
         }) => {
-          if (message.event) {
+          if (message.effect) {
+            try {
+              const eff = message.effect
+              if (eff.phase === 'begin') {
+                const begun = beginSimulationEffect({
+                  job,
+                  position,
+                  eventId: eff.eventId,
+                  tick: eff.tick,
+                  effectId: eff.effectId,
+                  workerId,
+                  attempt,
+                  beforeState: eff.beforeState ?? {},
+                })
+                worker.postMessage({
+                  effectAck: eff.seq,
+                  alreadyCompleted: begun.alreadyCompleted,
+                  state: begun.record.state,
+                  afterState: begun.record.after_state,
+                })
+              } else if (eff.phase === 'complete') {
+                completeSimulationEffect(
+                  job,
+                  position,
+                  eff.eventId,
+                  eff.effectId,
+                  eff.afterState ?? {},
+                  workerId,
+                )
+                // Deterministic test-only failpoint (disabled unless env var is explicitly set).
+                if (process.env.TWIGGY_TEST_SIM_EXIT_AFTER_EFFECT === eff.effectId) {
+                  process.stderr.write(`TWIGGY_EFFECT_COMMITTED:${job}:${eff.effectId}\n`)
+                  setTimeout(() => process.exit(137), 5000).unref()
+                  return
+                }
+                worker.postMessage({ effectAck: eff.seq, alreadyCompleted: false })
+              } else {
+                failSimulationEffect(
+                  job,
+                  position,
+                  eff.eventId,
+                  eff.effectId,
+                  eff.reason ?? 'Simulated effect failure',
+                  workerId,
+                )
+                worker.postMessage({ effectAck: eff.seq, alreadyCompleted: false })
+              }
+            } catch (error) {
+              reject(error)
+            }
+          } else if (message.event) {
             try {
               checkpointSimulationEvent(job, position, message.event)
               worker.postMessage(message.event.tick)
@@ -128,7 +205,14 @@ async function runJob(job: Job) {
           break
         }
         try {
-          const result = await execute(context.inputs, unit, controller.signal, job.id, position)
+          const result = await execute(
+            context.inputs,
+            unit,
+            controller.signal,
+            job.id,
+            position,
+            checkpoint.attempts,
+          )
           checkpointSimulationArm(job.id, position, result)
           results.push(result)
           break
@@ -156,6 +240,41 @@ const executions = new Map<string, Promise<SimulationReport>>()
 function runOrObserve(job: Job) {
   const existing = executions.get(job.id)
   if (existing) return existing
+  const result = coordinateJob(job).finally(() => executions.delete(job.id))
+  executions.set(job.id, result)
+  return result
+}
+
+// Hold an OS-backed SQLite write lock outside the commerce database while a
+// worker runs. SIGKILL releases it. No lease clock or stale PID can steal a job.
+async function coordinateJob(job: Job) {
+  const file = one<{ file: string }>(
+    "SELECT file FROM pragma_database_list WHERE name='main'",
+  )?.file
+  if (!file || !['pending', 'running'].includes(job.status)) return runOrRead(job)
+  const lock = new DatabaseSync(file + '.simulation-lock')
+  try {
+    const deadline = performance.now() + 120000
+    for (;;) {
+      try {
+        lock.exec('BEGIN IMMEDIATE')
+        break
+      } catch (error) {
+        if ((error as { errcode?: number }).errcode !== 5) throw error
+        if (performance.now() >= deadline)
+          fail('BUSY', 'The scenario is still running. Check its status.', 409)
+        await delay(75)
+      }
+    }
+    const fresh = one<Job>('SELECT * FROM simulation_jobs WHERE id=? AND uid=?', job.id, job.uid)
+    if (!fresh) fail('NOT_FOUND', 'Simulation job unavailable.', 404)
+    return await runOrRead(fresh)
+  } finally {
+    lock.close()
+  }
+}
+
+function runOrRead(job: Job) {
   if (job.status === 'complete') {
     const saved = one<{ report: string }>(
       'SELECT report FROM simulation_runs WHERE uid=? AND id=?',
@@ -168,9 +287,7 @@ function runOrObserve(job: Job) {
   if (job.status === 'cancelled') fail('CANCELLED', 'The operator cancelled the scenario.')
   if (job.status === 'failed')
     fail('SIMULATION_STOPPED', 'The original simulation already stopped. Start a new run.', 409)
-  const result = runJob(job).finally(() => executions.delete(job.id))
-  executions.set(job.id, result)
-  return result
+  return runJob(job)
 }
 
 // Shutdown leaves unfinished work in the journal. Startup resumes only an unchanged build and dataset.
@@ -190,6 +307,12 @@ export async function recoverUnfinishedSimulation() {
 export function mountSimulation(app: Express) {
   app.use('/api/simulation', requireOperator)
   app.get('/api/simulation/jobs', (_req, res) => res.json(listSimulationJobs(res.locals.uid)))
+  app.get('/api/simulation/jobs/:id/effects', (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    if (!one('SELECT 1 FROM simulation_jobs WHERE id=? AND uid=?', id, res.locals.uid))
+      fail('NOT_FOUND', 'Simulation job unavailable.', 404)
+    res.json(simulationEventEffects(id))
+  })
   app.get('/api/simulation/runs', (_req, res) => {
     const rows = all<{ report: string }>(
       'SELECT report FROM simulation_runs WHERE uid=? ORDER BY started DESC,rowid DESC LIMIT 12',
@@ -208,7 +331,7 @@ export function mountSimulation(app: Express) {
     const uid = res.locals.uid
     const { name, inputs } = z
       .strictObject({
-        name: z.string().trim().min(1).max(80),
+        name: z.string().trim().min(1).max(80).refine(safePreferenceText),
         inputs: simulationInput,
       })
       .parse(req.body)
@@ -254,9 +377,11 @@ export function mountSimulation(app: Express) {
   app.delete('/api/simulation/active', (req, res) => {
     const uid = res.locals.uid
     const { id } = mutate(uid, 'simulation:cancel', req.get('Idempotency-Key'), {}, () => {
-      if (!active || active.uid !== uid) fail('NOT_FOUND', 'No active run for this operator.', 404)
-      stopSimulationJob(active.id, 'cancelled')
-      return { id: active.id }
+      const current = unfinishedSimulation()
+      if (!current || current.uid !== uid)
+        fail('NOT_FOUND', 'No active run for this operator.', 404)
+      stopSimulationJob(current.id, 'cancelled')
+      return { id: current.id }
     })
     if (active?.id === id) active.controller.abort()
     res.json({ ok: true })
@@ -286,7 +411,24 @@ export function mountSimulation(app: Express) {
           if (active) fail('BUSY', 'Another scenario is running.')
           const build = buildVersion()
           const dataset = datasetVersion()
-          if (!id) return { inputs: simulationInput.parse(input), build, dataset }
+          if (!id) {
+            const inputs = simulationInput.parse(input)
+            if (
+              inputs.sourceWorkflow &&
+              (!inputs.dish ||
+                !one(
+                  `SELECT 1 FROM workflow_owners w JOIN control_steps s ON s.flow=w.flow,
+              json_each(s.details,'$.candidates') c
+              WHERE w.uid=? AND w.flow=? AND w.session_tag=? AND s.stage='discovery' AND c.value=?`,
+                  uid,
+                  inputs.sourceWorkflow,
+                  hash('trace:' + res.locals.session).slice(0, 20),
+                  inputs.dish,
+                ))
+            )
+              fail('NOT_FOUND', 'Discovery candidate unavailable.', 404)
+            return { inputs, build, dataset }
+          }
           const row = one<{ report: string }>(
             'SELECT report FROM simulation_runs WHERE uid=? AND id=?',
             uid,

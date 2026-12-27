@@ -61,6 +61,7 @@ report = f"""# Exact-candidate qualification
 | Recommendation cohorts | NDCG@5 {cohorts['summary']['metrics']['ndcg']} and {cohorts['extended']['summary']['metrics']['ndcg']} on synthetic cohorts | [Cohort results](recommendation-cohorts.json) |
 | Exact image | `{security['imageId']}`, {security['releaseFindings']} HIGH/CRITICAL findings | [Scan gate](release-security.json) · [Full scan](container-vulnerabilities.json) |
 | Local package | Fresh install, restart, container replacement, encrypted backup and restore checked | [Package checks](release-smoke.log) |
+| Release preflight | [Configuration, coverage, failures and eligibility](preflight.json) | [Tarball SHA-256](release-SHA256SUMS) |
 
 ## Requirement counts
 
@@ -69,3 +70,27 @@ report = f"""# Exact-candidate qualification
 
 """
 (folder / 'ANTIGRAVITY_EXACT_HANDOFF.md').write_text(report + guide)
+
+# Match full test names or unique title prefixes, never file-level passes.
+# A matching test run does not automatically qualify the requirement.
+titles = re.findall(r'✔ (.+?) \([\d.]+ms\)', build)
+rows = []
+for line in ledger.splitlines():
+    match = re.match(r'^\| \[?([0-9C]+-\d+)', line)
+    if not match:
+        continue
+    original, implementation, evidence, status = [v.strip() for v in line.strip('|').split(' | ')]
+    hint = evidence.partition(' · ')[2].partition(' — ')[0].strip()
+    matches = [name for name in titles if hint and name.startswith(hint)]
+    result = 'unmatched or requires separate evidence'
+    artifact = None
+    if len(matches) == 1:
+        result, artifact = 'test passed', 'container-build.log'
+    elif hint.startswith('PASS '):
+        logs = [p.name for p in folder.glob('*.log') if hint in p.read_text(errors='replace')]
+        if logs:
+            result, artifact = 'browser marker observed', logs
+    rows.append(dict(id=match[1], revision=revision, requirement=original, implementation=implementation,
+                     references=evidence, tests=matches, result=result, artifact=artifact, assessment=status))
+assert len(rows) == len({row['id'] for row in rows}) == 619
+(folder / 'requirement-evidence.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))

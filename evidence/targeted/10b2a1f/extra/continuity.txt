@@ -1,0 +1,8 @@
+PASS Hindi selection, native budget and exclusions, English follow-up and new-session isolation with server restart
+PASS 5-228 compared combo prices, saving and ETA 248 64 184 23
+PASS 8-395 8-397 restored chat and cart after SIGKILL, cleared only owner's conversation and invalidated approval
+PASS 5-262 expiry stops before tool execution, no receipt
+PASS 2-028 5-269 5-279 16-778 tool summaries show successful preview and failed approval, no false receipt
+PASS 5-233 5-234 mid-order delay visible in tracking and changed estimate with immutable receipt ETA
+PASS 3-120 3-127 6-338 17-798 immutable receipt after repricing, cancellation audit, restart, owner UI and foreign rejection
+PASS 5-260 5-261 closure blocks stale ordinal, fresh search and approval-ready alternate from another kitchen, no purchase

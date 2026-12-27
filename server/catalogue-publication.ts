@@ -1,3 +1,4 @@
+import { safePreferenceText } from './security/redaction.ts'
 import { captureCatalogueInTransaction } from './catalogue-snapshot.ts'
 import { randomUUID } from 'node:crypto'
 import type { Express } from 'express'
@@ -6,7 +7,7 @@ import './commerce-invalidation.ts'
 import { all, db, hash, log, one, run, tx } from './db.ts'
 import { syncStock } from './inventory.ts'
 import { operatingHours, setHoursPolicy } from './opening-hours.ts'
-import { mutationReceipt } from './mutation-receipts.ts'
+import { mutationReceipt } from './persistence/mutation-receipts.ts'
 import { refreshCatalogueIndex } from './retrieval-hybrid.ts'
 import { requireOperator } from './roles.ts'
 import { allergens, dish, fail, restaurant, rid } from './schema.ts'
@@ -21,7 +22,7 @@ const versionInput = z.strictObject({
   currency: z.literal('INR'),
   source: z.strictObject({
     kind: z.enum(['supplier_declaration', 'unverified_menu']),
-    reference: z.string().trim().min(4).max(240),
+    reference: z.string().trim().min(4).max(240).refine(safePreferenceText),
   }),
   restaurantId: rid,
   restaurant: restaurant

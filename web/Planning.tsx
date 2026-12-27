@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { api, apiRaw } from './api'
+import { useRead } from './ReadStatus'
+import React, { useRef, useState } from 'react'
+import { api } from './api'
 import type { Item } from '../server/catalogue.ts'
 import type { generatePlan, MealParticipant, spending } from '../server/planning.ts'
 import type { sharedGroup, sharedGroups } from '../server/groups.ts'
@@ -23,50 +24,6 @@ const formValues = (e: React.FormEvent<HTMLFormElement>) => {
   return new FormData(e.currentTarget)
 }
 const read = (f: FormData, name: string) => String(f.get(name) ?? '')
-function useLoad<T>(url: string, report: Message, version: number, refresh = 0) {
-  const [data, setData] = useState<{ url: string; value: T }>()
-  useEffect(() => {
-    let mounted = true,
-      running = false
-    const get = async () => {
-      if (!url || running) return
-      running = true
-      try {
-        const value = await api<T>(url)
-        if (mounted) setData({ url, value })
-      } catch (e) {
-        if (mounted) report(e)
-      } finally {
-        running = false
-      }
-    }
-    void get()
-    const timer = refresh ? window.setInterval(get, refresh) : undefined
-    return () => {
-      mounted = false
-      window.clearInterval(timer)
-    }
-  }, [url, version, refresh, report])
-  return data?.url === url ? data.value : undefined
-}
-function useDraftRequest() {
-  const pending = useRef<{ signature: string; key: string } | undefined>(undefined)
-  return async function create<T>(path: string, body: unknown): Promise<T> {
-    const payload = JSON.stringify(body)
-    const signature = JSON.stringify([path, payload])
-    if (pending.current?.signature !== signature)
-      pending.current = { signature, key: crypto.randomUUID() }
-    const current = pending.current
-    const response = await apiRaw(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': current.key },
-      body: payload,
-    })
-    const value = (await response.json()) as T
-    if (pending.current === current) pending.current = undefined
-    return value
-  }
-}
 type SectionProps = { run: Task; report: Message; version: number; onCartReady?: () => void }
 type Menu = { restaurants: Restaurant[]; dishes: Item[] }
 type ScheduleDish = {
@@ -78,7 +35,6 @@ type ScheduleDish = {
   plan?: { id: string; index: number; quantity: number }
 }
 function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done: () => void }) {
-  const scheduleRequest = useDraftRequest()
   const initial =
     (dish.date ?? today()) +
     'T' +
@@ -95,7 +51,7 @@ function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done
       onSubmit={(e) => {
         const f = formValues(e)
         run(async () => {
-          await scheduleRequest('reminders', {
+          await api('reminders', {
             label: read(f, 'label'),
             ...(dish.source === 'cart'
               ? { source: 'cart' }
@@ -146,9 +102,8 @@ function ScheduleForm({ dish, run, done }: { dish: ScheduleDish; run: Task; done
     </form>
   )
 }
-function Meals({ run, report, version, onCartReady }: SectionProps) {
-  const create = useDraftRequest()
-  const plans = useLoad<Plan[]>('plans', report, version)
+function Meals({ run, version, onCartReady }: SectionProps) {
+  const { data: plans, status: planStatus } = useRead<Plan[]>('plans', 'meal plans', version)
   const [selected, select] = useState(''),
     [swap, setSwap] = useState<number>(),
     [schedule, setSchedule] = useState<ScheduleDish>(),
@@ -160,9 +115,9 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
     )
   }
   const plan = plans?.find((p) => p.id === selected) ?? plans?.[0]
-  const choices = useLoad<Item[]>(
+  const { data: choices, status: choiceStatus } = useRead<Item[]>(
     plan && swap !== undefined ? 'plans/' + plan.id + '/options/' + swap : '',
-    report,
+    'meal options',
     version,
   )
   return (
@@ -172,7 +127,7 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
         onSubmit={(e) => {
           const f = formValues(e)
           run(async () => {
-            const p = await create<Plan>('plans', {
+            const p = await api<Plan>('plans', {
               name: read(f, 'name'),
               start: read(f, 'start'),
               days: Number(f.get('days')),
@@ -330,6 +285,8 @@ function Meals({ run, report, version, onCartReady }: SectionProps) {
         </fieldset>
         <button className="primary">Generate meal plan</button>
       </form>
+      {planStatus}
+      {choiceStatus}
       {plans?.length ? (
         <>
           <label>
@@ -514,14 +471,25 @@ type ReminderData = {
   }[]
 }
 function Reminders({ run, report, version, onCartReady }: SectionProps) {
-  const data = useLoad<ReminderData>('reminders', report, version, 15000)
-  const basket = useLoad<Cart>('cart', report, version)
-  const orders = useLoad<Order[]>('orders', report, version)
+  const { data, status: reminderStatus } = useRead<ReminderData>(
+    'reminders',
+    'scheduled drafts',
+    version,
+    15000,
+  )
+  const { data: basket, status: cartStatus } = useRead<Cart>('cart', 'current cart', version)
+  const { data: orders, status: orderStatus } = useRead<Order[]>(
+    'orders',
+    'previous orders',
+    version,
+  )
   const [source, setSource] = useState<ScheduleDish>()
-  if (!data) return <p>Loading scheduled drafts…</p>
+  if (!data) return reminderStatus
   const p = data.settings
   return (
     <div className="stack">
+      {cartStatus}
+      {orderStatus}
       <form
         className="stack"
         key={JSON.stringify(p)}
@@ -688,43 +656,39 @@ function Reminders({ run, report, version, onCartReady }: SectionProps) {
     </div>
   )
 }
-function Groups({ run, report, version, onCartReady }: SectionProps) {
-  const create = useDraftRequest()
-  const list = useLoad<ReturnType<typeof sharedGroups>>('shared-groups', report, version, 10000)
+function Groups({ run, version, onCartReady }: SectionProps) {
+  const { data: list, status: listStatus } = useRead<ReturnType<typeof sharedGroups>>(
+    'shared-groups',
+    'shared groups',
+    version,
+    10000,
+  )
   const [selected, select] = useState(''),
     [key, setKey] = useState(''),
-    [restaurants, setRestaurants] = useState<Restaurant[]>([]),
-    [menu, setMenu] = useState<Item[]>([]),
     [discard, setDiscard] = useState(false)
   const gid = selected || list?.[0]?.id || ''
-  const g = useLoad<Group>(gid ? 'shared-groups/' + gid : '', report, version, 4000)
-  useEffect(() => {
-    let active = true
-    api<Menu>('restaurants/search', {})
-      .then((x) => {
-        if (active) setRestaurants(x.restaurants)
-      })
-      .catch(report)
-    return () => {
-      active = false
-    }
-  }, [report])
+  const { data: g, status: groupStatus } = useRead<Group>(
+    gid ? 'shared-groups/' + gid : '',
+    'shared cart',
+    version,
+    4000,
+  )
+  const kitchens = useRead<Menu>('restaurants/search', 'group restaurants', 0, 0, {})
+  const restaurants = kitchens.data?.restaurants ?? []
   const rid = g?.restaurant.id
-  useEffect(() => {
-    let active = true
-    setMenu([])
-    if (rid)
-      api<Menu>('menu', { restaurant_id: rid, limit: 100 })
-        .then((x) => {
-          if (active) setMenu(x.dishes)
-        })
-        .catch(report)
-    return () => {
-      active = false
-    }
-  }, [rid, report])
+  const dishes = useRead<Menu>(rid ? 'menu' : '', 'group menu', 0, 0, {
+    restaurant_id: rid,
+    limit: 100,
+  })
+  const menu = dishes.data?.dishes ?? []
+  // A limit edit refreshes the group. Preserve the exact pending contribution
+  // across that refresh and never silently substitute the first available dish.
+  const [entry, edit] = useState({ group: '', dish: '', quantity: '1' })
+  const draft = entry.group === gid ? entry : { group: gid, dish: '', quantity: '1' }
+  const dish = menu.some((item) => item.id === draft.dish) ? draft.dish : ''
   const choose = (id: string, invite = '') => {
     select(id)
+    edit({ group: id, dish: '', quantity: '1' })
     setKey(invite)
     setDiscard(false)
   }
@@ -743,7 +707,7 @@ function Groups({ run, report, version, onCartReady }: SectionProps) {
         onSubmit={(e) => {
           const f = formValues(e)
           run(async () => {
-            const r = await create<{ group: Group; key?: string }>('shared-groups', {
+            const r = await api<{ group: Group; key?: string }>('shared-groups', {
               restaurant_id: read(f, 'restaurant'),
               budget: Number(f.get('budget')),
             })
@@ -794,6 +758,15 @@ function Groups({ run, report, version, onCartReady }: SectionProps) {
         </label>
         <button className="outline">Join group</button>
       </form>
+      {listStatus}
+      {kitchens.status}
+      {groupStatus}
+      {dishes.status}
+      {list && !list.length && !gid && (
+        <p>No shared groups yet. Create a group or join with an invitation.</p>
+      )}
+      {kitchens.data && !restaurants.length && <p>No restaurants are available for this group.</p>}
+      {dishes.data && !menu.length && <p>No menu items match your preferences.</p>}
       {list?.length ? (
         <label>
           Your groups
@@ -894,7 +867,14 @@ function Groups({ run, report, version, onCartReady }: SectionProps) {
               >
                 <label>
                   Your dish
-                  <select aria-label="Your dish" name="dish" required>
+                  <select
+                    aria-label="Your dish"
+                    name="dish"
+                    required
+                    value={dish}
+                    onChange={(e) => edit({ ...draft, dish: e.target.value })}
+                  >
+                    <option value="">Select a dish</option>
                     {menu.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name} · {money(d.price)}
@@ -910,10 +890,11 @@ function Groups({ run, report, version, onCartReady }: SectionProps) {
                     name="quantity"
                     min={1}
                     max={100}
-                    defaultValue={1}
+                    value={draft.quantity}
+                    onChange={(e) => edit({ ...draft, quantity: e.target.value })}
                   />
                 </label>
-                <button className="outline" disabled={!menu.length}>
+                <button className="outline" disabled={!dish}>
                   Save contribution
                 </button>
               </form>
@@ -967,13 +948,13 @@ function Groups({ run, report, version, onCartReady }: SectionProps) {
   )
 }
 type Spend = ReturnType<typeof spending>
-function Spending({ run, report, version }: SectionProps) {
+function Spending({ run, version }: SectionProps) {
   const [period, setPeriod] = useState('week'),
     [date, setDate] = useState(today()),
     [extra, setExtra] = useState(0)
-  const s = useLoad<Spend>(
+  const { data: s, status: spendStatus } = useRead<Spend>(
     date ? 'spending?period=' + period + '&date=' + date + '&extra=' + extra : '',
-    report,
+    'spending',
     version,
   )
   return (
@@ -993,6 +974,8 @@ function Spending({ run, report, version }: SectionProps) {
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
+      {spendStatus}
+      {!date && <p role="alert">Select a date to see spending.</p>}
       {s && (
         <>
           <strong>
@@ -1263,6 +1246,7 @@ export default function Planning({
         ))}
       </nav>
       {message && <p role="alert">{message}</p>}
+      {busy && <p role="status">Saving changes…</p>}
       <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
         <Section {...{ run, report, version, onCartReady }} />
       </fieldset>

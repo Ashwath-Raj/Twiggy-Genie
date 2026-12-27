@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react'
+import { useRead } from './ReadStatus'
+import React, { useState } from 'react'
 import { api } from './api'
 import { TimelineEditor } from './SimulationTimeline'
 import type {
@@ -6,8 +7,8 @@ import type {
   SimulationConfig,
   SimulationJobStatus,
   SimulationReport,
-} from '../server/simulation-contract.ts'
-import { simulationCases } from '../server/simulation-cases.ts'
+} from '../server/simulation/simulation-contract.ts'
+import { simulationCases } from '../server/simulation/simulation-cases.ts'
 
 const defaultInput: SimulationConfig = {
   scenario: 'delivery',
@@ -24,61 +25,31 @@ const variants = {
 
 export default function Simulation() {
   const [input, setInput] = useState(defaultInput),
-    [runs, setRuns] = useState<SimulationReport[]>([]),
-    [jobs, setJobs] = useState<SimulationJobStatus[]>([]),
     [run, setRun] = useState<SimulationReport>(),
-    [saved, setSaved] = useState<SavedSimulation[]>([]),
     [name, setName] = useState(''),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState('')
-  useEffect(() => {
-    let active = true
-    api<SimulationReport[]>('simulation/runs').then(
-      (data) => {
-        if (active) setRuns(data)
-      },
-      (e: Error) => {
-        if (active) setNotice(e.message)
-      },
-    )
-    api<SavedSimulation[]>('simulation/scenarios').then(
-      (data) => {
-        if (active) setSaved(data)
-      },
-      (error: Error) => {
-        if (active) setNotice(error.message)
-      },
-    )
-    const inspect = () => {
-      api<SimulationJobStatus[]>('simulation/jobs').then(
-        (data) => {
-          if (active) setJobs(data)
-        },
-        () => {},
-      )
-    }
-    inspect()
-    const poll = setInterval(inspect, 3000)
-    return () => {
-      active = false
-      clearInterval(poll)
-    }
-  }, [])
+  const { data: jobs = [], status: jobStatus } = useRead<SimulationJobStatus[]>(
+    'simulation/jobs',
+    'scenario jobs',
+    0,
+    3000,
+  )
   const latest = jobs[0]
-  const completedJob = latest?.status === 'complete' ? latest.id : undefined
-  useEffect(() => {
-    if (!completedJob) return
-    let active = true
-    api<SimulationReport[]>('simulation/runs').then(
-      (data) => {
-        if (active) setRuns(data)
-      },
-      () => {},
-    )
-    return () => {
-      active = false
-    }
-  }, [completedJob])
+  const {
+    data: runs = [],
+    status: runStatus,
+    refresh: refreshRuns,
+  } = useRead<SimulationReport[]>(
+    'simulation/runs',
+    'scenario reports',
+    latest?.status === 'complete' ? latest.id : 0,
+  )
+  const {
+    data: saved = [],
+    status: scenarioStatus,
+    refresh: refreshSaved,
+  } = useRead<SavedSimulation[]>('simulation/scenarios', 'saved scenarios')
   async function execute(config: SimulationConfig, replay?: string) {
     setBusy(true)
     setNotice('')
@@ -88,7 +59,7 @@ export default function Simulation() {
         : await api<SimulationReport>('simulation/runs', config)
 
       setRun(report)
-      setRuns((previous) => [report, ...previous].slice(0, 12))
+      refreshRuns()
     } catch (e) {
       setNotice((e as Error).message)
     } finally {
@@ -365,11 +336,11 @@ export default function Simulation() {
           event.preventDefault()
           setNotice('')
           try {
-            const scenario = await api<SavedSimulation>('simulation/scenarios', {
+            await api<SavedSimulation>('simulation/scenarios', {
               name,
               inputs: input,
             })
-            setSaved((previous) => [...previous, scenario])
+            refreshSaved()
             setName('')
           } catch (error) {
             setNotice((error as Error).message)
@@ -396,6 +367,8 @@ export default function Simulation() {
           Reset editor
         </button>
       </form>
+      {scenarioStatus}
+      {!scenarioStatus && !saved.length && <p>No saved scenarios yet.</p>}
       {!!saved.length && (
         <details>
           <summary>Saved scenarios</summary>
@@ -412,7 +385,7 @@ export default function Simulation() {
                   onClick={async () => {
                     try {
                       await api('simulation/scenarios/' + scenario.id, undefined, 'DELETE')
-                      setSaved((previous) => previous.filter((item) => item.id !== scenario.id))
+                      refreshSaved()
                     } catch (error) {
                       setNotice((error as Error).message)
                     }
@@ -505,6 +478,9 @@ export default function Simulation() {
           </button>
         </article>
       )}
+      {runStatus}
+      {jobStatus}
+      {!runStatus && !runs.length && <p>No scenario reports yet.</p>}
       {runs.length > 0 && (
         <details>
           <summary>Recent runs</summary>

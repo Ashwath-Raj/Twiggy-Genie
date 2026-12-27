@@ -1,6 +1,13 @@
 import { evidence, ingredientMatch } from './food-knowledge.ts'
-import { all, hash } from './db.ts'
+import { hash } from './db.ts'
 import { search, type Item } from './catalogue.ts'
+import {
+  catalogueIdentity,
+  knownFamilies,
+  namedDishFamilies,
+  queryTerms,
+} from './catalogue-identity.ts'
+export { knownFamilies } from './catalogue-identity.ts'
 import { combine, effective } from './policy.ts'
 import type { Filters } from './schema.ts'
 import {
@@ -55,10 +62,6 @@ const genericFoodWords = new Set([
   'snack',
   'dessert',
 ])
-const conversationalWords = /(?:^|\s)(?:मेरे लिए|मुझे|दिखाइए|दिखाओ|पाहिजे|दाखवा)(?=\s|$)/gu
-function queryTerms(raw: string) {
-  return translate(normalizeTerms(raw).replace(conversationalWords, ' '))
-}
 function hasIndicFoodAnchor(raw: string, words: string[], names: string[]) {
   if (!recognisableScript.test(raw)) return true
   const content = words.filter((word) => !genericFoodWords.has(word))
@@ -295,8 +298,8 @@ export async function discover(uid: number, query: string, filters: Filters = {}
     byFamily.set(family, items)
   }
   const translated = queryTerms(query)
-  const exactFamily = knownFamilies().find((family) => queryTerms(family) === translated)
-  const unavailable = exactFamily !== undefined && !byFamily.has(exactFamily)
+  const requested = namedDishFamilies(translated)
+  const unavailable = requested.size > 0 && ![...requested].some((family) => byFamily.has(family))
   const ranks = unavailable
     ? undefined
     : await rankFamilyEvidence(
@@ -392,9 +395,11 @@ export async function discover(uid: number, query: string, filters: Filters = {}
 export async function hybridSearch(uid: number, f: Filters) {
   if (!f.query?.trim()) return search(uid, f)
   const raw = f.query
-  const exact = search(uid, f, Number.MAX_SAFE_INTEGER)
-  const eligible = candidates(uid, f)
-  const options = exact.dishes.length ? exact.dishes : eligible.dishes
+  const identity = catalogueIdentity(raw)
+  const literal = () => search(uid, f, Number.MAX_SAFE_INTEGER, identity)
+  const exact = literal()
+  if (identity && !exact.count) return exact
+  const options = exact.dishes.length ? exact.dishes : candidates(uid, f).dishes
   let ranked: Family[]
   try {
     ranked = await rankFamilies(
@@ -404,11 +409,11 @@ export async function hybridSearch(uid: number, f: Filters) {
     )
   } catch {
     // Compute a fresh exact result through the same policy filters after any model outage.
-    return search(uid, f)
+    return search(uid, f, f.limit ?? 50, identity)
   }
   const scores = new Map(ranked.map((r) => [r.family, r.score]))
   // Exact dish, restaurant and ID requests preserve their original match set.
-  const live = exact.dishes.length ? search(uid, f, Number.MAX_SAFE_INTEGER) : candidates(uid, f)
+  const live = exact.dishes.length ? literal() : candidates(uid, f)
   const matches = live.dishes.filter((d) => exact.dishes.length || scores.has(familyName(d.name)))
   if (!f.sort || f.sort === 'recommended')
     matches.sort(
@@ -425,16 +430,6 @@ export async function hybridSearch(uid: number, f: Filters) {
     count: matches.length,
   }
 }
-export function knownFamilies() {
-  return [
-    ...new Set(
-      all<{ name: string }>("SELECT DISTINCT json_extract(body,'$.name') AS name FROM dishes").map(
-        (r) => familyName(r.name),
-      ),
-    ),
-  ]
-}
-
 // Short account-scoped documents live only in this request. PostgreSQL evaluates full-text
 // and pgvector evidence over parameters; neither the documents nor their vectors are persisted.
 export type SearchDocument = { id: string; text: string }

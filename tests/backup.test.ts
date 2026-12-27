@@ -1,7 +1,15 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  readdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -116,4 +124,99 @@ test('wrong keys, damaged files and incompatible schema never publish a restored
     run("UPDATE meta SET value=? WHERE key='food_knowledge_schema'", version)
   }
   assert.equal(existsSync(target), false)
+})
+
+test('8-427 9-516 cleared memory stays absent in a new encrypted backup and restarted application', async () => {
+  const { evaluation } = await import('../server/auth.ts')
+  const { addMemory, clearMemory, memory } = await import('../server/memory.ts')
+  const owner = () =>
+    authenticate(
+      'Bearer ' + evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 }).token,
+    ).uid
+  const uid = owner()
+  const peer = owner()
+  const canary = 'Mysore Masala Dosa'
+  addMemory(uid, { kind: 'dish', value: canary })
+  addMemory(peer, { kind: 'dish', value: canary })
+  assert.ok(JSON.stringify(memory(uid)).includes(canary))
+  clearMemory(uid)
+  const archive = join(root, 'after-clear.backup')
+  const target = join(root, 'after-clear.sqlite')
+  await writeBackup(source, archive, key)
+  await restoreBackup(archive, target, key)
+  const check = sys(
+    target,
+    `
+    import assert from 'node:assert/strict'
+    import { memory } from './server/memory.ts'
+    import { db } from './server/db.ts'
+    for (const table of ['memory_facts','memory_orders','memory_revisions','preference_episodes']) {
+      const records=db.prepare('SELECT * FROM '+table+' WHERE uid=?').all(${uid})
+      assert.equal(JSON.stringify(records).includes('${canary}'),false,table)
+    }
+    assert.equal(JSON.stringify(memory(${uid})).includes('${canary}'),false)
+    assert.equal(JSON.stringify(memory(${peer})).includes('${canary}'),true)
+  `,
+  )
+  assert.equal(check.status, 0, check.stderr)
+})
+
+test('8-427 restoring an older snapshot honors later erasures and preserves the peer', async () => {
+  const { evaluation } = await import('../server/auth.ts')
+  const { addMemory, clearMemory } = await import('../server/memory.ts')
+  const owner = () =>
+    authenticate(
+      'Bearer ' + evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 }).token,
+    ).uid
+  const a = owner(),
+    b = owner()
+  for (const uid of [a, b]) addMemory(uid, { kind: 'dish', value: 'Mysore Masala Dosa' })
+  const file = join(root, 'older.backup')
+  await writeBackup(source, file, key)
+  const journals = readdirSync(root).filter((x) => x.endsWith('.erasures'))
+  assert.equal(journals.length, 1)
+  assert.equal(statSync(join(root, journals[0])).mode & 0o777, 0o600)
+  clearMemory(a)
+  const unavailable = join(mkdtempSync(join(root, 'missing-')), 'new.sqlite')
+  await assert.rejects(restoreBackup(file, unavailable, key), /journal/)
+  assert.equal(existsSync(unavailable), false)
+  for (const corruption of [
+    "UPDATE identity SET lineage='wrong'",
+    'DELETE FROM erased WHERE seq=(SELECT max(seq) FROM erased)',
+    "UPDATE erased SET kind='invalid'",
+  ]) {
+    const folder = mkdtempSync(join(root, 'bad-'))
+    const journal = join(folder, journals[0])
+    writeFileSync(journal, readFileSync(join(root, journals[0])), { mode: 0o600 })
+    const bad = new DatabaseSync(journal)
+    bad.exec(corruption)
+    bad.close()
+    const out = join(folder, 'invalid.sqlite')
+    await assert.rejects(restoreBackup(file, out, key))
+    assert.ok(!existsSync(out))
+  }
+  const dest = join(root, 'reconciled.sqlite')
+  await restoreBackup(file, dest, key)
+  const copy = new DatabaseSync(dest, { readOnly: true })
+  try {
+    const count = copy.prepare('SELECT count(*) n FROM memory_facts WHERE uid=?')
+    assert.equal(count.get(a)?.n, 0)
+    assert.equal(count.get(b)?.n, 1)
+  } finally {
+    copy.close()
+  }
+  clearMemory(b)
+  const second = join(root, 'second.sqlite')
+  await assert.rejects(restoreBackup(file, second, join(root, 'lost-key')))
+  assert.ok(!existsSync(second))
+  await restoreBackup(file, second, key)
+  const again = new DatabaseSync(second, { readOnly: true })
+  try {
+    assert.equal(
+      again.prepare('SELECT COUNT(*) n FROM memory_facts WHERE uid IN (?,?)').get(a, b)?.n,
+      0,
+    )
+  } finally {
+    again.close()
+  }
 })

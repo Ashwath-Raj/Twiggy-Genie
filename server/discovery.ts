@@ -1,11 +1,12 @@
-import { mountMenuDrafts } from './menu-drafts.ts'
+import { safePreferenceText } from './security/redaction.ts'
+import { mountMenuDrafts } from './discovery/menu-drafts.ts'
 import { graphQuery, queryKnowledgeGraph } from './knowledge-graph.ts'
 import { evidence, foodSources, summarizeFood } from './food-knowledge.ts'
 import express, { type Express } from 'express'
 import { z } from 'zod'
 import { discover } from './retrieval-hybrid.ts'
 import { imageSearch, menuSearch } from './discovery-media.ts'
-import { menuLanguage } from './discovery-ocr.ts'
+import { menuLanguage } from './discovery/discovery-ocr.ts'
 import {
   aliasesFor,
   description,
@@ -23,7 +24,7 @@ import { requireOperator } from './roles.ts'
 import { collectionInput, explore } from './discovery-explorer.ts'
 
 const input = z.strictObject({
-  query: z.string().trim().min(1).max(100),
+  query: z.string().trim().min(1).max(100).refine(safePreferenceText),
   limit: z.int().min(1).max(100).optional(),
   filters: filters.omit({ query: true, limit: true, open_only: true, city: true }).optional(),
 })

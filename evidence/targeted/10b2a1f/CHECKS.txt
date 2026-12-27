@@ -1,0 +1,8 @@
+PASS 10b2a1f4dd1cfb43a4322f857e04653e9b93d519 236 application tests, 42 Python checks
+PASS official 34 of 40 approved 5 unmet [5, 6, 15, 20, 29, 34]
+PASS MCP 21 tools 637 malformed results rejected
+PASS 15 consent, 5 workflow and 20 specialist crash cases, 11 interrupts, 2 model restarts, 7 storage paths
+PASS 15 loopback calls, unknown cost retained, naturally rejected 0
+PASS local-prompts.txt [('translated', 6, 7), ('assisted', 5, 7)] rejected regressions ['underspecified']
+PASS local-prompts-reversed.txt [('assisted', 5, 7), ('translated', 6, 7)] promoted and rolled back
+PASS diagnostic changes, seven local provider evaluations, two offline and one blocked

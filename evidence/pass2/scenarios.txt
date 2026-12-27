@@ -1,0 +1,13 @@
+2001 ['clarify'] [['view_cart']] [[True]] True
+2002 ['clarify'] [[]] [[True]] True
+2003 ['results', 'results'] [['search_restaurants'], ['search_restaurants']] [[True, True]] True
+2004 ['preview'] [['search_restaurants', 'add_to_cart', 'preview_order']] [[True, True, True, True, True]] True
+2005 ['results', 'preview', 'preview'] [['search_restaurants'], ['add_to_cart', 'preview_order'], ['view_cart', 'add_to_cart', 'preview_order']] [[True, True, True, True, True]] True
+2006 ['results', 'results'] [[], []] [[True], [True, True, True], [True], [True, True], [True, True, True]] True
+2001 ['clarify'] [['view_cart']] [[True]] True
+2002 ['clarify'] [[]] [[True]] True
+2003 ['results', 'results'] [['search_restaurants'], ['search_restaurants']] [[True, True]] True
+2004 ['preview'] [['search_restaurants', 'add_to_cart', 'preview_order']] [[True, True, True, True, True]] True
+2005 ['results', 'preview', 'preview'] [['search_restaurants'], ['add_to_cart', 'preview_order'], ['view_cart', 'add_to_cart', 'preview_order']] [[True, True, True, True, True]] True
+2006 ['results', 'results'] [[], []] [[True], [True, True, True], [True], [True, True], [True, True, True]] True
+PASS six stored Bench cases and six isolated replays with identical tool sequences and zero placements

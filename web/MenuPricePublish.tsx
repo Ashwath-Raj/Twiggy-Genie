@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import { useRead } from './ReadStatus'
+import React, { useState } from 'react'
 import { api } from './api'
-import type { OCRMenu } from '../server/menu-drafts.ts'
+import type { OCRMenu } from '../server/discovery/menu-drafts.ts'
 import type { dashboard } from '../server/operations.ts'
 
 type PriceRow = Pick<OCRMenu['entries'][number], 'name' | 'price' | 'currency'>
@@ -15,46 +16,23 @@ export function MenuPricePublish({
   revision: number
   rows: PriceRow[]
 }) {
-  const [restaurants, setRestaurants] = useState<string[]>([])
+  const access = useRead<{ restaurants: string[] }>('access', 'price update permissions')
+  const restaurants = access.data?.restaurants ?? []
   const [restaurant, setRestaurant] = useState('')
-  const [menu, setMenu] = useState<Menu>([])
+  const board = useRead<{ menu: Menu }>(
+    restaurant ? 'operations/' + restaurant : '',
+    'restaurant prices',
+  )
+  const menu = board.data?.menu ?? []
   const [selected, setSelected] = useState<Record<number, string>>({})
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    let live = true
-    void api<{ restaurants: string[] }>('access').then(
-      (access) => {
-        if (live) setRestaurants(access.restaurants)
-      },
-      (e: Error) => {
-        if (live) setError(e.message)
-      },
-    )
-    return () => {
-      live = false
-    }
-  }, [])
-  useEffect(() => {
-    if (!restaurant) return
-    let live = true
-    api<{ menu: Menu }>('operations/' + restaurant).then(
-      (data) => {
-        if (live) setMenu(data.menu)
-      },
-      (e: Error) => {
-        if (live) setError(e.message)
-      },
-    )
-    return () => {
-      live = false
-    }
-  }, [restaurant])
   const eligible = rows.flatMap((row, index) =>
     row.currency === 'INR' && row.price && Number.isInteger(row.price) ? [{ ...row, index }] : [],
   )
-  if (!restaurants.length || !eligible.length) return null
+  if (!eligible.length) return null
+  if (!restaurants.length) return access.status
   return (
     <details>
       <summary>Publish reviewed INR prices</summary>
@@ -78,6 +56,7 @@ export function MenuPricePublish({
               },
             )
             setMessage(response.updated + ' reviewed prices published.')
+            board.refresh()
             setSelected({})
           } catch (failure) {
             setError((failure as Error).message)
@@ -93,7 +72,8 @@ export function MenuPricePublish({
             value={restaurant}
             onChange={(event) => {
               setSelected({})
-              setMenu([])
+              setError('')
+              setMessage('')
               setRestaurant(event.target.value)
             }}
           >
@@ -103,6 +83,8 @@ export function MenuPricePublish({
             ))}
           </select>
         </label>
+        {board.status}
+        {board.data && !menu.length && <p>No inventory to update.</p>}
         {eligible.map((row) => (
           <label key={row.index}>
             {row.name} · ₹{row.price}

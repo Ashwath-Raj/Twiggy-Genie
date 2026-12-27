@@ -1,10 +1,12 @@
+import { catalogueIdentity, type CatalogueIdentity } from './catalogue-identity.ts'
 import { evidence, ingredientMatch, matchesFood, summarizeFood } from './food-knowledge.ts'
-import { estimate, hasSavedAddress } from './delivery-estimates.ts'
+import { estimate, hasSavedAddress } from './orders/delivery-estimates.ts'
 import { serviceStatus } from './opening-hours.ts'
-import { restaurantSimulation } from './simulation-events.ts'
+import { restaurantSimulation } from './simulation/simulation-events.ts'
 import { memory } from './memory.ts'
 export { memory } from './memory.ts'
 import { all, one, log } from './db.ts'
+import { recordPolicyDecision } from './control-runtime.ts'
 import { centers, fail, type Dish, type Filters, type Profile, type Restaurant } from './schema.ts'
 import { effective, exclusion } from './policy.ts'
 export { dietary, exclusion } from './policy.ts'
@@ -63,19 +65,84 @@ export function item(id: string, p: Profile) {
   return decorate(d, getRestaurant(d.restaurant_id), p, !!row.available)
 }
 export function validate(d: Item, p: Profile) {
-  if (!d.is_open)
+  if (!d.is_open) {
+    recordPolicyDecision({
+      operation: 'validate_dish',
+      rule: 'eligibility:restaurant_open',
+      decision: 'reject',
+      reason: 'CLOSED',
+      amount: d.price,
+      stage: 'eligibility',
+      context: {
+        dishId: d.id,
+        restaurantId: d.restaurant_id,
+        closedReason: d.closed_reason ?? null,
+      },
+    })
     fail(
       'CLOSED',
       d.closed_reason === 'outside_hours'
         ? 'This restaurant is outside its listed hours. Pick an open restaurant.'
         : 'This restaurant is closed. Pick an open restaurant.',
     )
-  if (!d.available) fail('UNAVAILABLE', 'This dish is unavailable. Please pick another.')
-  if (p.city !== d.city) fail('CITY', 'Change your delivery city first.')
+  }
+  if (!d.available) {
+    recordPolicyDecision({
+      operation: 'validate_dish',
+      rule: 'eligibility:available',
+      decision: 'reject',
+      reason: 'UNAVAILABLE',
+      amount: d.price,
+      stage: 'eligibility',
+      context: { dishId: d.id, restaurantId: d.restaurant_id },
+    })
+    fail('UNAVAILABLE', 'This dish is unavailable. Please pick another.')
+  }
+  if (p.city !== d.city) {
+    recordPolicyDecision({
+      operation: 'validate_dish',
+      rule: 'eligibility:city',
+      decision: 'reject',
+      reason: 'CITY',
+      amount: d.price,
+      stage: 'eligibility',
+      context: {
+        dishId: d.id,
+        restaurantId: d.restaurant_id,
+        dishCity: d.city,
+        profileCity: p.city,
+      },
+    })
+    fail('CITY', 'Change your delivery city first.')
+  }
   const reason = exclusion(d, p)
-  if (reason) fail('RESTRICTED', reason)
+  if (reason) {
+    recordPolicyDecision({
+      operation: 'validate_dish',
+      rule: 'eligibility:restriction',
+      decision: 'reject',
+      reason: 'RESTRICTED',
+      amount: d.price,
+      stage: 'eligibility',
+      context: { dishId: d.id, restaurantId: d.restaurant_id, detail: reason },
+    })
+    fail('RESTRICTED', reason)
+  }
+  recordPolicyDecision({
+    operation: 'validate_dish',
+    rule: 'eligibility:passed',
+    decision: 'allow',
+    amount: d.price,
+    stage: 'eligibility',
+    context: { dishId: d.id, restaurantId: d.restaurant_id },
+  })
 }
-export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
+export function search(
+  uid: number,
+  f: Filters,
+  resultLimit = f.limit ?? 50,
+  identity: CatalogueIdentity | null = f.query?.trim() ? catalogueIdentity(f.query) : null,
+) {
   const p = effective(uid),
     m = memory(uid)
   const now = Date.now()
@@ -104,9 +171,14 @@ export function search(uid: number, f: Filters, resultLimit = f.limit ?? 50) {
       r.id,
     )) {
       const d: Dish = JSON.parse(row.body)
+      if (identity && !identity(d, r)) continue
       const label = [d.name, r.name, r.cuisine, d.id, r.id].join(' ').toLowerCase()
       const knowledge = evidence(d)
-      if (!words.every((w) => label.includes(w)) && !ingredientMatch(knowledge, f.query ?? ''))
+      if (
+        !identity &&
+        !words.every((w) => label.includes(w)) &&
+        !ingredientMatch(knowledge, f.query ?? '')
+      )
         continue
       const reason = exclusion(d, p, f, knowledge)
       if (reason) {

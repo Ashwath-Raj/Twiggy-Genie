@@ -27,7 +27,13 @@ export function compareRunMetrics(runId: string, baselineId: string) {
     ['Estimated cost per scenario', current.costPerTask, previous.costPerTask, 'USD'],
     ['Tool calls per scenario', current.averageCalls, previous.averageCalls, 'calls'],
   ] as const
-  const deltas = fields.map(([label, after, before, unit]) => ({
+  const deltas: {
+    label: string
+    unit: string
+    current: number | null
+    previous: number | null
+    change: number | null
+  }[] = fields.map(([label, after, before, unit]) => ({
     label,
     unit,
     previous: before === null ? null : unit === '%' ? Math.round(before * 1000) / 10 : before,
@@ -37,5 +43,27 @@ export function compareRunMetrics(runId: string, baselineId: string) {
         ? null
         : Number(((after - before) * (unit === '%' ? 100 : 1)).toFixed(4)),
   }))
-  return { paired: rows.length, reason: '', deltas }
+  for (const score of current.retrieval ?? []) {
+    const baseline = previous.retrieval?.find((r) => r.k === score.k)
+    if (!baseline || score.count !== baseline.count) continue
+    for (const field of ['precision', 'recall', 'mrr', 'ndcg'] as const) {
+      const a = score[field],
+        b = baseline[field]
+      deltas.push({
+        label: 'Retrieval ' + field + '@' + score.k,
+        unit: '%',
+        current: a === null ? null : a * 100,
+        previous: b === null ? null : b * 100,
+        change: a === null || b === null ? null : Number(((a - b) * 100).toFixed(4)),
+      })
+    }
+  }
+  return {
+    paired: rows.length,
+    reason: '',
+    deltas: deltas.map((d) => ({
+      ...d,
+      regression: d.change === null ? null : d.unit === '%' ? d.change < 0 : d.change > 0,
+    })),
+  }
 }

@@ -12,7 +12,7 @@ const { seed } = await import('../server/seed.ts')
 const { one, run } = await import('../server/db.ts')
 const { rankFamilies } = await import('../server/retrieval-hybrid.ts')
 const { setFeedback, pruneRecommendationFeedback } =
-  await import('../server/recommendation-feedback.ts')
+  await import('../server/preferences/recommendation-feedback.ts')
 const { recommendRequest } = await import('../server/recommendations.ts')
 const { authenticate } = await import('../server/auth.ts')
 seed()

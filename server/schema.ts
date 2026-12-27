@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { safePreferenceText, redactText } from './security/redaction.ts'
 import { foodFilters } from './food-filters.ts'
 export const centers = {
   Bengaluru: [12.9716, 77.5946],
@@ -27,12 +28,20 @@ export const evalProfile = z.strictObject({
 })
 export const coords = { lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }
 export const profile = evalProfile.extend({
-  name: z.string().trim().min(1).max(60).default('Guest'),
+  name: z.string().trim().min(1).max(60).refine(safePreferenceText).default('Guest'),
   addresses: z
-    .array(z.strictObject({ ...coords, label: z.string().trim().min(1).max(150) }))
+    .array(
+      z.strictObject({
+        ...coords,
+        label: z.string().trim().min(1).max(150).refine(safePreferenceText),
+      }),
+    )
     .max(6)
     .default([]),
-  dislikes: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  dislikes: z
+    .array(z.string().trim().min(1).max(60).refine(safePreferenceText))
+    .max(30)
+    .default([]),
   memory: z.boolean().default(true),
 })
 export type Profile = z.infer<typeof profile>
@@ -77,10 +86,10 @@ export type Restaurant = Omit<z.infer<typeof restaurant>, 'description'>
 export type Dish = z.infer<typeof dish>
 export const filters = z
   .strictObject({
-    query: z.string().trim().max(100),
+    query: z.string().trim().max(100).refine(safePreferenceText),
     ...foodFilters,
     city,
-    cuisine: z.string().max(50),
+    cuisine: z.string().max(50).refine(safePreferenceText),
     diet,
     exclude_allergens: z.array(allergens).max(7),
     min_price: z.number().nonnegative(),
@@ -122,11 +131,12 @@ export function fail(code: string, message: string, status = 409): never {
   throw new Fault(code, message, status)
 }
 export function errorResult(e: unknown) {
-  if (e instanceof Fault) return { code: e.code, message: e.message }
+  if (e instanceof Fault) return { code: e.code, message: redactText(e.message) }
   if (e instanceof z.ZodError)
     return {
       code: 'INVALID_INPUT',
-      message: 'Check ' + (e.issues[0]?.path.join('.') || 'request fields') + '.',
+      message:
+        'Check ' + redactText(e.issues[0]?.path.join('.') || 'request fields').slice(0, 120) + '.',
     }
   return { code: 'INTERNAL', message: 'Something went wrong. Refresh your cart before retrying.' }
 }

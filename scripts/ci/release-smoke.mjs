@@ -57,6 +57,26 @@ if (phase === 'seed') {
   assert.equal(orders.length, 1)
   assert.equal(orders[0].order_id, state.order)
   assert.equal(orders[0].total, state.total)
+  const response = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer ' + token,
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'track_order', arguments: { order_id: state.order } },
+    }),
+    signal: AbortSignal.timeout(15000),
+  })
+  assert.equal(response.status, 200)
+  const tracked = (await response.json()).result.structuredContent
+  assert.equal(tracked.order_id, state.order)
+  assert.equal(tracked.total, state.total)
+  console.log('PASS independent MCP receipt after ' + phase)
   assert.equal((await request('cart', undefined, token)).items.length, 0)
 }
 console.log('Clean Compose package verified phase ' + phase)

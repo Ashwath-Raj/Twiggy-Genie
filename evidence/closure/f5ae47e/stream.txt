@@ -1,0 +1,4 @@
+Playback starts and end of chat response in ms 6874.70000000298 18380 7204.900000002235
+PASS 12-620 native playback began before chat finished, next segment played, no order
+[['segment', 0, 'RIFF'], ['done', 1, None]]
+PASS streamed WAV segment order and final count

@@ -1,16 +1,16 @@
 import { one, tx } from './db.ts'
-import { mutationJob } from './mutation-jobs.ts'
+import { mutationJob } from './persistence/mutation-jobs.ts'
 import { createHash } from 'node:crypto'
-import { extractMenu, saveMenuDraft } from './menu-drafts.ts'
+import { extractMenu, saveMenuDraft } from './discovery/menu-drafts.ts'
 import sharp from 'sharp'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { encodePhoto } from './retrieval-model.ts'
 import { familyName } from './retrieval-ontology.ts'
 import { knownFamilies } from './retrieval-hybrid.ts'
-import { matchMenu, readMenuPages, type MenuLanguage } from './discovery-ocr.ts'
+import { matchMenu, readMenuPages, type MenuLanguage } from './discovery/discovery-ocr.ts'
 import { search, type Item } from './catalogue.ts'
-import { readMenuUpload } from './menu-document.ts'
+import { readMenuUpload } from './discovery/menu-document.ts'
 import { fail } from './schema.ts'
 
 const photos: string[] = JSON.parse(
@@ -116,6 +116,10 @@ export async function menuSearch(
   return saveSearch(uid, 'menu-document', await readMenuUpload(body, type), language, key)
 }
 
+// Coalesce only overlapping recovery reads after receipt and owner validation.
+// Do not cache a previous result across changes to policy or inventory.
+const recoveringMenus = new Map<string, ReturnType<typeof searchImages>>()
+
 async function saveSearch(
   uid: number,
   operation: string,
@@ -147,7 +151,16 @@ async function saveSearch(
     async ({ draftId }: { draftId: string }) => {
       if (!one('SELECT 1 FROM menu_drafts WHERE id=? AND uid=?', draftId, uid))
         fail('NOT_FOUND', 'The saved menu draft was removed.', 404)
-      return { ...(await recognize()), draftId }
+      const ownerDraft = JSON.stringify([uid, draftId])
+      let current = recoveringMenus.get(ownerDraft)
+      if (!current) {
+        current = recognize().finally(() => recoveringMenus.delete(ownerDraft))
+        recoveringMenus.set(ownerDraft, current)
+      }
+      const result = await current
+      if (!one('SELECT 1 FROM menu_drafts WHERE id=? AND uid=?', draftId, uid))
+        fail('NOT_FOUND', 'The saved menu draft was removed.', 404)
+      return { ...result, draftId }
     },
   )
 }

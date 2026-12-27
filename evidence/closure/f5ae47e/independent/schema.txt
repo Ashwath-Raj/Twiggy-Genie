@@ -1,0 +1,2 @@
+valid representative restaurant: true
+undeclared nested field: false

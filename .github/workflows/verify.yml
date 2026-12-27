@@ -38,6 +38,7 @@ jobs:
           npm ci --no-fund --no-audit
           npm run lint
           npm run check
+          python3 tests/release_image_identity.py
           git diff --exit-code -- package.json package-lock.json
       - name: Check workflow, source and dependency integrity
         env:
@@ -61,6 +62,52 @@ jobs:
           name: integrity-evidence
           path: verification/
           if-no-files-found: warn
+  recovery:
+    name: Keyed HTTP and MCP process recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BUILD_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+      ONNXRUNTIME_NODE_INSTALL: skip
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.21.0
+          cache: npm
+      - name: Run every keyed operation across process termination
+        run: |
+          npm ci --no-audit --no-fund
+          npm run models
+          node tests/interruptions.mjs | tee interruptions.log
+          node tests/model-restart.mjs | tee -a interruptions.log
+          node tests/workflow-restart.mjs | tee workflow-restart.jsonl
+          jq -se --arg build "$BUILD_REVISION" 'length == 5 and (map(.example) | unique | length == 5) and all(.[]; .passed and .build == $build and .restarts == 3 and .orders == 0)' workflow-restart.jsonl
+          node tests/substitution.mjs | tee substitution.jsonl
+          jq -se --arg build "$BUILD_REVISION" 'length == 7 and all(.[]; .passed and .build == $build) and (map(.contract) | unique | length == 1) and (.[1:] | map(.receipt) | unique | length == 1)' substitution.jsonl
+          node tests/specialist-restart.mjs | tee specialist-restart.jsonl
+          jq -se --arg build "$BUILD_REVISION" 'length == 20 and (group_by(.tool) | length == 10 and all(.[]; (map(.boundary) | sort == ["after","before"]))) and all(.[]; .passed and .build == $build and .retries == 2)' specialist-restart.jsonl
+          node tests/approval-crash.mjs | tee approval-crash.jsonl
+          jq -se --arg build "$BUILD_REVISION" 'length == 15 and all(.[]; .passed and .build == $build)' approval-crash.jsonl
+          bash tests/run-crash-matrix.sh crash-matrix.jsonl secondary-effects
+          jq -se --arg build "$BUILD_REVISION" 'length == 216 and all(.[]; .pass and .build == $build)' crash-matrix.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: crash-recovery-evidence
+          path: |
+            crash-matrix.jsonl
+            secondary-effects/
+            approval-crash.jsonl
+            specialist-restart.jsonl
+            substitution.jsonl
+            workflow-restart.jsonl
+            interruptions.log
+          if-no-files-found: error
   qualification:
     name: Application and package
     needs: integrity
@@ -83,7 +130,7 @@ jobs:
       - name: Build and execute the unit and integration suites
         run: |
           mkdir -p verification
-          docker build --build-arg BUILD_REVISION="$BUILD_SHA" --progress=plain -t "twiggy:$BUILD_SHA" . 2>&1 | tee verification/container-build.log
+          docker build --build-arg BUILD_INSTANCE="$(cat /proc/sys/kernel/random/uuid)" --build-arg BUILD_REVISION="$BUILD_SHA" --progress=plain -t "twiggy:$BUILD_SHA" . 2>&1 | tee verification/container-build.log
           grep -E 'ℹ pass [1-9][0-9]+' verification/container-build.log
       - name: Gate product recovery, replay, and promotion regressions
         run: |
@@ -113,7 +160,9 @@ jobs:
           jq -e '.metadata.component and (.components|length > 0)' verification/container.cdx.json >/dev/null
           image_id="$(docker image inspect --format '{{.Id}}' "$image")"
           jq -e --arg id "$image_id"             '.Metadata.ImageID == $id and (.Results | type == "array" and length > 0)'             verification/container-vulnerabilities.json >/dev/null
-          jq '{imageId:.Metadata.ImageID, releaseFindings:([.Results[].Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length), fixableFindings:([.Results[].Vulnerabilities[]? | select((.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") | length > 0))] | length)}'             verification/container-vulnerabilities.json > verification/release-security.json
+          scan=$(sha256sum verification/container-vulnerabilities.json | cut -d' ' -f1)
+          sbom=$(sha256sum verification/container.cdx.json | cut -d' ' -f1)
+          jq --arg scan "$scan" --arg sbom "$sbom" '{scanSha256:$scan,sbomSha256:$sbom,imageId:.Metadata.ImageID, releaseFindings:([.Results[].Vulnerabilities[]? | select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length), fixableFindings:([.Results[].Vulnerabilities[]? | select((.Severity == "HIGH" or .Severity == "CRITICAL") and ((.FixedVersion // "") | length > 0))] | length)}'             verification/container-vulnerabilities.json > verification/release-security.json
           jq -r '"release_findings=\(.releaseFindings)", "fixable_findings=\(.fixableFindings)"' verification/release-security.json >> "$GITHUB_OUTPUT"
       - name: Start image with persistent storage
         run: bash scripts/ci/container.sh "twiggy:$BUILD_SHA" start | tee verification/startup.log
@@ -124,21 +173,55 @@ jobs:
           "$RUNNER_TEMP/browser/bin/playwright" install --with-deps chromium --only-shell
           npm install --prefix "$RUNNER_TEMP/qa" --no-audit --no-fund axe-core@4.14.1 @modelcontextprotocol/inspector@2.20.0
           export AXE="$RUNNER_TEMP/qa/node_modules/axe-core/axe.min.js"
-          for script in browser discovery_browser product_integration_browser planning_browser voice_browser voice_hinglish local_coverage_browser; do
+          for script in browser language_browser discovery_browser product_integration_browser planning_browser voice_browser voice_hinglish speech_substitution bilingual_voice_browser local_coverage_browser; do
             "$RUNNER_TEMP/browser/bin/python" "tests/$script.py" | tee "verification/$script.log"
           done
+          grep -F 'PASS combined restaurant filters, five sort choices and empty-result recovery' verification/browser.log
+          grep -F 'PASS registration, preferences and returning user' verification/browser.log
+          grep -F 'PASS ordering, confirmation, cancellation, reload and agent 390' verification/browser.log
+      - name: Enforce narrow-screen, error recovery and cross-session consent checks
+        run: |
+          export AXE="$RUNNER_TEMP/qa/node_modules/axe-core/axe.min.js"
+          E="$(mktemp -d)"
+          export E
+          for script in safety_browser consent_browser; do
+            "$RUNNER_TEMP/browser/bin/python" "tests/$script.py" > "$E/$script.log"
+          done
+          jq -s '[.[].cases[] | {name,status}]' "$E/ui.json" "$E/ui-consent.json" > verification/browser-safety.json
+          cp "$E"/home-*x*.png verification/
+          jq -e 'length >= 44 and all(.[]; .status == "PASS") and any(.[]; .name == "No horizontal overflow 320x568")' verification/browser-safety.json
       - name: Verify Bench capture and Twin in the packaged browser
         run: |
           operator="$(docker exec -i twiggy-ci node --input-type=module <<'JS'
           import { evaluation, authenticate } from './server/auth.ts'
           import { run } from './server/db.ts'
+          import { claimAgentRequest, createRequestTasks, recordAgentRecoveryPolicy, interruptAgentRequest } from './server/runtime/agent-requests.ts'
           const { token } = evaluation({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 900 })
-          run('INSERT INTO platform_operators VALUES(?)', authenticate('Bearer ' + token).uid)
+          const { uid, session } = authenticate('Bearer ' + token)
+          run('INSERT INTO platform_operators VALUES(?)', uid)
+          const id = '41eae550-76d6-45a0-af53-fb929a8f6753'
+          claimAgentRequest(uid, session, id, 'Find idli then find rice')
+          createRequestTasks(uid, id, [
+            { id: 1, specialist: 'conversation', text: 'Find idli' },
+            { id: 2, specialist: 'conversation', text: 'Find rice', dependsOn: 1 },
+          ])
+          recordAgentRecoveryPolicy(uid, id)
+          interruptAgentRequest(uid, id)
           process.stdout.write(token)
           JS
           )"
           echo "::add-mask::$operator"
           OPERATOR_TOKEN="$operator" "$RUNNER_TEMP/browser/bin/python" tests/operator_packaged_browser.py | tee verification/operator_packaged_browser.log
+          OPERATOR_TOKEN="$operator" "$RUNNER_TEMP/browser/bin/python" tests/bench_review_browser.py | tee verification/bench_review_browser.log
+          grep -F "PASS shopper reload, correction, dependency-aware discovery resume" verification/operator_packaged_browser.log
+          grep -F "PASS operator cross-module experiment and structured comparison download" verification/operator_packaged_browser.log
+      - name: Check packaged screen states, authorization and committed-response recovery
+        run: |
+          identity="$(docker exec -i twiggy-ci node --input-type=module <tests/screen-fixture.mjs)"
+          echo "::add-mask::$identity"
+          export AXE="$RUNNER_TEMP/qa/node_modules/axe-core/axe.min.js"
+          OPERATOR_TOKEN="$identity" "$RUNNER_TEMP/browser/bin/python" -u tests/screen_states.py | tee verification/screen-states.jsonl
+          python3 evidence/targeted/screens.py verification/screen-states.jsonl "$BUILD_SHA" verification/SCREEN_STATES.md
       - name: Exercise the authenticated MCP registry with Inspector
         run: |
           MCP_INSPECTOR="$RUNNER_TEMP/qa/node_modules/.bin/mcp-inspector" python3 tests/inspector_contract.py | tee verification/inspector.log
@@ -152,10 +235,11 @@ jobs:
           test -s verification/product-ranking.json
           COHORT_OUTPUT=verification/recommendation-cohorts.json node tests/recommendation-cohorts.mjs | tee verification/recommendation-cohorts.log
           test -s verification/recommendation-cohorts.json
-          docker exec -e DB_PATH=/tmp/official-check.sqlite twiggy-ci node bench/run.ts | tee verification/official.log
+          docker exec -e DB_PATH=/tmp/official-check.sqlite -e STEP_MS=30000 twiggy-ci node bench/run.ts | tee verification/official.log
           docker exec -i twiggy-ci node --input-type=module < scripts/ci/official-evidence.mjs > verification/official.json
           docker cp twiggy-ci:/tmp/official-check.sqlite "$RUNNER_TEMP/official-check.sqlite"
           python3 tests/check_bench.py "$RUNNER_TEMP/official-check.sqlite" > verification/receipt-check.json
+          python3 evidence/targeted/diagnoses.py "$RUNNER_TEMP/official-check.sqlite" verification/official.json > verification/diagnoses.json
       - name: Build and reload the local package
         run: bash scripts/ci/release.sh "twiggy:$BUILD_SHA" "$BUILD_SHA" | tee verification/release-smoke.log
       - name: Upload the verified clean-install candidate
@@ -191,7 +275,7 @@ jobs:
           fi
   verify:
     name: verify
-    needs: [integrity, qualification]
+    needs: [integrity, recovery, qualification]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -199,11 +283,12 @@ jobs:
       - name: Enforce application, package and release security policy
         env:
           INTEGRITY: ${{ needs.integrity.result }}
+          RECOVERY: ${{ needs.recovery.result }}
           QUALIFICATION: ${{ needs.qualification.result }}
           RELEASE_FINDINGS: ${{ needs.qualification.outputs.release_findings }}
           FIXABLE_FINDINGS: ${{ needs.qualification.outputs.fixable_findings }}
         run: |
-          if [[ "$INTEGRITY" != success || "$QUALIFICATION" != success ]]; then
+          if [[ "$RECOVERY" != success || "$INTEGRITY" != success || "$QUALIFICATION" != success ]]; then
             echo '::error::Source, application or package qualification did not pass.'
             exit 1
           fi

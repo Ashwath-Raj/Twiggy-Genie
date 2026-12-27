@@ -1,8 +1,9 @@
+import { useRead } from './ReadStatus'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api } from './api'
 import type { Item } from '../server/catalogue.ts'
 import type { RecommendationRequest, RecommendationResult } from '../server/recommendations.ts'
-import type { FeedbackValue } from '../server/recommendation-feedback.ts'
+import type { FeedbackValue } from '../server/preferences/recommendation-feedback.ts'
 
 type Group = { id: string; restaurant: string }
 type Rating = { dish_id: string; dish?: string; value: FeedbackValue; at: number }
@@ -55,7 +56,10 @@ export default function Recommendations({
   const [portions, setPortions] = useState('')
   const [reorder, setReorder] = useState(false)
   const [result, setResult] = useState<RecommendationResult>()
-  const [groups, setGroups] = useState<Group[]>([])
+  const { data: groups = [], status: groupStatus } = useRead<Group[]>(
+    'recommendations/groups',
+    'recommendation groups',
+  )
   const [related, setRelated] = useState(initialDish)
   const [feedback, setFeedback] = useState<Feedback>()
   const [feedbackOpen, setFeedbackOpen] = useState(false)
@@ -76,9 +80,6 @@ export default function Recommendations({
       setBusy(false)
     }
   }
-  useEffect(() => {
-    api<Group[]>('recommendations/groups').then(setGroups).catch(warn)
-  }, [])
   useEffect(() => {
     setRelated(initialDish)
     if (initialDish) void load({ similarTo: initialDish, meal: 'any' })
@@ -266,6 +267,7 @@ export default function Recommendations({
           {busy ? 'Checking menus…' : 'Find recommendations'}
         </button>
       </form>
+      {groupStatus}
       {error && <p role="alert">{error}</p>}
       {result && (
         <div className="stack">

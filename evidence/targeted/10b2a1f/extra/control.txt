@@ -1,0 +1,2 @@
+PASS keyboard investigation correlates rejected cart request ID, policy block and HTTP 409
+{"suite": "cross-module-1", "baseline": 6, "candidate": 6, "casesPerArm": 7, "callsPerArm": 13, "violations": 0, "costUsd": 0, "download": "verified"}

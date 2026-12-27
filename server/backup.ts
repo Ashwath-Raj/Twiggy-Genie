@@ -1,3 +1,4 @@
+import { initializeErasures, publishReconciled } from './persistence/erasures.ts'
 import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import {
@@ -48,14 +49,29 @@ function syncFile(path: string) {
   }
 }
 
-async function publish(target: string, create: (scratch: string) => Promise<string>) {
+async function publish(
+  target: string,
+  create: (scratch: string) => Promise<string>,
+  restore = false,
+) {
   const parent = dirname(target)
   const scratch = mkdtempSync(join(parent, '.twiggy-backup-'))
   try {
     const file = await create(scratch)
-    syncFile(file)
-    linkSync(file, target)
-    syncFile(parent)
+    const install = () => {
+      if (restore) validateDatabase(file)
+      syncFile(file)
+      linkSync(file, target)
+      syncFile(parent)
+    }
+    if (restore) {
+      const db = new DatabaseSync(file)
+      try {
+        publishReconciled(db, parent, install)
+      } finally {
+        db.close()
+      }
+    } else install()
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
@@ -79,8 +95,10 @@ function validateDatabase(path: string) {
 
 export async function writeBackup(sourcePath: string, target: string, keyPath: string) {
   const key = readKey(keyPath)
-  const source = new DatabaseSync(sourcePath, { readOnly: true })
+  if (!existsSync(sourcePath)) throw Error('Source database missing')
+  const source = new DatabaseSync(sourcePath)
   try {
+    initializeErasures(source)
     await publish(target, async (scratch) => {
       const snapshot = join(scratch, 'snapshot.sqlite')
       await backup(source, snapshot)
@@ -158,14 +176,17 @@ export async function restoreBackup(archivePath: string, target: string, keyPath
     } catch {
       throw Error('The backup could not be authenticated with this key.')
     }
-    await publish(target, async (scratch) => {
-      const restored = join(scratch, 'restored.sqlite')
-      privateFile(restored, plaintext!)
-      validateDatabase(restored)
-      migrateRestoredDatabase(restored)
-      validateDatabase(restored)
-      return restored
-    })
+    await publish(
+      target,
+      async (scratch) => {
+        const restored = join(scratch, 'restored.sqlite')
+        privateFile(restored, plaintext!)
+        validateDatabase(restored)
+        migrateRestoredDatabase(restored)
+        return restored
+      },
+      true,
+    )
   } finally {
     key.fill(0)
     plaintext?.fill(0)

@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import {
   instruments,
   activeVariant,
@@ -6,9 +7,21 @@ import {
   type ProfileKey,
 } from './control-runtime.ts'
 import { dishTerm } from './retrieval.ts'
+import { familyName, translate } from './retrieval-ontology.ts'
 import { declaration } from './declarations.ts'
-import { sanitizeModelHint, detectPromptInjection } from './trust-boundary.ts'
-import { z } from 'zod'
+import { sanitizeModelHint, detectPromptInjection } from './security/trust-boundary.ts'
+import type { ModelScope } from './runtime/model-budget.ts'
+import {
+  providerEndpoint,
+  recordInvocation,
+  startInvocation,
+  safeModelId,
+  type Invocation,
+} from './runtime/model-records.ts'
+import { modelSnapshot } from './control-runtime.ts'
+import { modelHint } from './providers/search.ts'
+import { randomUUID } from 'node:crypto'
+import { hash } from './db.ts'
 import { all } from './db.ts'
 import { city, type Restaurant, type Filters } from './schema.ts'
 export type Intent =
@@ -44,47 +57,6 @@ export const normalize = (v: string) =>
     .toLowerCase()
     .replace(/[?!.,]+$/, '')
     .trim()
-const hints = z.object({
-  food: z.string().nullable(),
-  cuisine: z.string().nullable(),
-  max_price: z.number().nullable(),
-  max_eta: z.number().nullable(),
-  spice: z.enum(['hot', 'mild', 'any']),
-})
-async function modelHint(text: string, variant: ProfileKey) {
-  const { default: OpenAI } = await import('openai')
-  const { zodTextFormat } = await import('openai/helpers/zod')
-  const settings = modelSettings(variant)
-  const client = new OpenAI({
-    apiKey: settings.apiKey,
-    baseURL: settings.baseURL,
-    maxRetries: 0,
-    timeout: 4500,
-  })
-  const res = await client.responses.parse({
-    model: settings.model!,
-    store: false,
-    reasoning: settings.reasoning,
-    max_output_tokens: budgets.modelOutputTokens,
-    input: [
-      {
-        role: 'system',
-        content: instruments[variant].prompt,
-      },
-      { role: 'user', content: text },
-    ],
-    text: { format: zodTextFormat(hints, 'food_search') },
-  })
-  return {
-    hint: res.output_parsed,
-    tokens: res.usage?.total_tokens ?? null,
-    cost:
-      settings.priced && res.usage
-        ? (res.usage.input_tokens * settings.rateIn + res.usage.output_tokens * settings.rateOut) /
-          1e6
-        : null,
-  }
-}
 export type ConstraintPrecedence =
   'explicit_current' | 'confirmed_profile' | 'consented_memory' | 'inferred_hint'
 
@@ -118,10 +90,36 @@ const cityAliases: Record<string, (typeof city.options)[number]> = {
   pune: 'Pune',
 }
 
+// A model can translate a present food term or suggest a real dish for a
+// general discovery request. An adjective, diet or meal label must not become
+// a literal menu filter. Never choose an unspecified item on a write path.
+export function groundedSuggestion(text: string, hint: string | null, allowSuggestion: boolean) {
+  if (!hint) return
+  const phrase = translate(hint).trim()
+  if (!phrase || phrase.length > 60) return
+  const term = dishTerm(phrase) ?? phrase
+  const present = (' ' + translate(text) + ' ').includes(' ' + term + ' ')
+  if (!present && !allowSuggestion) return
+  const names = all<{ name: string }>(
+    "SELECT DISTINCT json_extract(body,'$.name') name FROM dishes",
+  )
+  if (
+    names.some((row) =>
+      (' ' + normalize(familyName(row.name)).replace(/[^a-z0-9]+/g, ' ') + ' ').includes(
+        ' ' + term + ' ',
+      ),
+    )
+  )
+    return term
+}
+
 export async function interpret(
   text: string,
   prior: Filters,
   variant: ProfileKey = activeVariant(),
+  evaluationSearch = false,
+  signal?: AbortSignal,
+  scope?: ModelScope,
 ) {
   const injection = detectPromptInjection('user', text)
   const declared = declaration(text)
@@ -204,8 +202,13 @@ export async function interpret(
   const restaurants = all<{ body: string }>('SELECT body FROM restaurants').map(
     (r) => JSON.parse(r.body) as Restaurant,
   )
+  // Parse the complete venue reference before extracting food. An outlet
+  // called "Biryani Express 31" need not serve biryani.
+  const literalName = (name: string) =>
+    new RegExp('\\b' + normalize(name).replace(/[.*+?^${()|[\]\\]/g, '\\$&') + '\\b')
+  const outletId = t.match(/\br\d{3,}\b/)?.[0]
   const named = restaurants.find(
-    (r) => new RegExp('\\b' + normalize(r.name) + '\\b').test(t) || t.includes(r.id.toLowerCase()),
+    (r) => literalName(r.name).test(t) || outletId === r.id.toLowerCase(),
   )
   const unknown = !named && t.match(/from ([a-z][\w'’ ]*?)(?:,|$)/)?.[1]
   const cuisine = [
@@ -218,7 +221,10 @@ export async function interpret(
     'Seafood',
   ].find((c) => t.includes(normalize(c).replace(/s$/, '')))
   const target = intent === 'swap' ? t.split(/\bfor\b|\bwith\b/).at(-1)! : t
-  const foodText = target
+  const withoutVenue = named
+    ? target.replace(literalName(named.name), ' ').replace(literalName(named.id), ' ')
+    : target
+  const foodText = withoutVenue
     .replace(
       /(?:no|without|avoid|exclude|allergic to) (?:peanuts?|soy|gluten|eggs?|dairy|tree nuts?|shellfish)\b/g,
       '',
@@ -266,7 +272,7 @@ export async function interpret(
       'manchurian',
       'chikki',
     ].find((w) => new RegExp('\\b' + w + '\\b').test(foodText)) ??
-    (instruments[variant].approximate && intent === 'discover' && !cuisine
+    (instruments[variant].approximate && intent === 'discover' && !cuisine && !named
       ? dishTerm(foodText, true)
       : undefined)
   if (cuisine || query || named) {
@@ -275,10 +281,10 @@ export async function interpret(
     delete f.restaurant_id
     if (cuisine) f.cuisine = cuisine
     if (named) f.restaurant_id = named.id
-    if (query && (!named || (intent === 'select' && !/whatever|recommend|menu/.test(t))))
-      f.query = query
+    if (query) f.query = query
   } else if (/sweet|meetha|mithai/.test(t)) f.cuisine = 'Desserts'
   if (/\blight\b/.test(t)) f.sort = 'prep'
+  let invocation: Invocation | undefined
   let cost: number | null = 0
   let modelMs = 0
   let tokens: number | null = 0,
@@ -286,31 +292,104 @@ export async function interpret(
   if (
     instruments[variant].provider !== 'local' &&
     modelSettings(variant).available &&
-    ['discover', 'compare', 'select'].includes(intent) &&
-    !query &&
-    !cuisine &&
-    !named &&
-    ordinal < 0
+    (evaluationSearch ||
+      (['discover', 'compare', 'select'].includes(intent) &&
+        !query &&
+        !cuisine &&
+        !named &&
+        ordinal < 0))
   ) {
     const hintStart = performance.now()
+    const settings = modelSettings(variant)
+    const deterministic = { ...f }
+    const settle = scope?.budget.reserve(settings, signal)
+    invocation = {
+      cost: null,
+      tokens: null,
+      configuration: modelSnapshot(variant).fingerprint,
+      mode: process.env.GENIE_HINT_MODE === 'function' ? 'function' : 'structured',
+      inputTokens: null as number | null,
+      outputTokens: null as number | null,
+      invocationId: randomUUID(),
+      startedAt: Date.now(),
+      endedAt: 0,
+      failureReason: null as string | null,
+      provider: instruments[variant].provider,
+      endpoint: providerEndpoint(settings.baseURL),
+      reportedModel: null as string | null,
+      model: safeModelId(settings.model),
+      promptVersion: hash(instruments[variant].prompt),
+      retries: 0,
+      validated: false,
+      fallback: true,
+    }
+    if (scope) startInvocation(scope, invocation)
     try {
-      const result = await modelHint(text, variant)
+      tokens = null
+      cost = null
+      const current = invocation
+      const result = await modelHint(text, variant, signal, (usage) => {
+        tokens = usage.tokens
+        cost = usage.cost
+        current.reportedModel = usage.reportedModel
+        current.inputTokens = usage.inputTokens
+        current.outputTokens = usage.outputTokens
+      })
       const h = sanitizeModelHint(result.hint)
+      invocation.validated = true
+      invocation.fallback = false
       tokens = result.tokens
       cost = result.cost
-      model = modelSettings(variant).model!
-      if (h?.food) f.query = h.food
-      if (h?.cuisine) f.cuisine = h.cuisine
-      if (h?.max_price && h.max_price > 0)
-        f.max_price = Math.min(f.max_price ?? Infinity, h.max_price)
-      if (h?.max_eta && h.max_eta > 0) f.max_eta = Math.min(f.max_eta ?? Infinity, h.max_eta)
-      if (h?.spice === 'hot' && !f.max_spice) f.min_spice = 4
-      if (h?.spice === 'mild' && !f.min_spice) f.max_spice = 2
-    } catch {
-      tokens = null
+      model = safeModelId(settings.model)
+      if (!f.query && !f.cuisine && !named && !unknown && h) {
+        const suggestion = groundedSuggestion(
+          foodText,
+          h.food,
+          intent === 'discover' &&
+            !declared.declared &&
+            declared.perItemPrice === undefined &&
+            declared.totalBudget === undefined &&
+            !eta &&
+            !f.min_spice &&
+            !f.max_spice &&
+            /\b(?:find|suggest|recommend|surprise|try|options|ideas)\b/i.test(t),
+        )
+        if (suggestion) f.query = suggestion
+        const category =
+          h.cuisine &&
+          restaurants.find((r) => normalize(r.cuisine) === normalize(h.cuisine!))?.cuisine
+        if (category && translate(t).includes(normalize(category))) f.cuisine = category
+      }
+      // Model-generated numbers and spice levels can be plausible inventions.
+      // Only the user's parsed declarations and prior filters can set those limits.
+    } catch (error) {
+      if (signal?.aborted) invocation.fallback = false
+      invocation.failureReason = signal?.aborted
+        ? signal.reason?.name === 'TimeoutError'
+          ? 'DEADLINE'
+          : 'CANCELLED'
+        : error instanceof SyntaxError || error instanceof z.ZodError
+          ? 'INVALID_OUTPUT'
+          : error instanceof Error &&
+              ['Unexpected provider action', 'Incomplete search response'].includes(error.message)
+            ? 'INVALID_OUTPUT'
+            : 'PROVIDER_FAILURE'
       model = 'fallback'
-      cost = null
     } finally {
+      invocation.tokens = tokens
+      invocation.cost = cost
+      invocation.endedAt = Date.now()
+      if (settle && !settle(cost)) {
+        invocation.failureReason ??= cost === null ? 'UNMEASURED_USAGE' : 'MODEL_BUDGET'
+        invocation.validated = false
+        invocation.fallback = true
+        model = 'fallback'
+        if (deterministic.query) f.query = deterministic.query
+        else delete f.query
+        if (deterministic.cuisine) f.cuisine = deterministic.cuisine
+        else delete f.cuisine
+      }
+      if (scope) recordInvocation(invocation)
       modelMs = performance.now() - hintStart
     }
   }
@@ -387,6 +466,7 @@ export async function interpret(
     model,
     cost,
     modelMs,
+    invocation,
     tokens,
     specific,
     constraints,

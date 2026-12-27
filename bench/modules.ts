@@ -1,17 +1,23 @@
+import { safePreferenceText } from '../server/security/redaction.ts'
 import { z } from 'zod'
 import { did, evalProfile, filters, rid } from '../server/schema.ts'
 import { generatePlanInput } from '../server/planning.ts'
 import { recommendInput } from '../server/recommendations.ts'
-import { simulationInput } from '../server/simulation-contract.ts'
+import { simulationInput } from '../server/simulation/simulation-contract.ts'
 
-const short = z.string().trim().min(1).max(500)
+const short = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .refine(safePreferenceText, 'Remove contact details and credentials from this request.')
 const base64 = z
   .string()
   .min(16)
   .max(580000)
   .regex(/^[A-Za-z0-9+/]+={0,2}$/)
-import { voiceLanguages } from '../server/voice-sessions.ts'
-import { menuLanguage } from '../server/discovery-ocr.ts'
+import { voiceLanguages } from '../server/providers/voice-sessions.ts'
+import { menuLanguage } from '../server/discovery/discovery-ocr.ts'
 const speechLanguage = z.enum(voiceLanguages)
 const steps = z.discriminatedUnion('module', [
   z.strictObject({
@@ -19,7 +25,19 @@ const steps = z.discriminatedUnion('module', [
     text: short,
     followups: z.array(short).max(4).default([]),
   }),
-  z.strictObject({ module: z.literal('retrieval'), filters }),
+  z.strictObject({
+    module: z.literal('retrieval'),
+    filters,
+    relevant: z
+      .array(did)
+      .min(1)
+      .max(100)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .optional(),
+    k: z.int().min(1).max(100).optional(),
+  }),
+  z.strictObject({ module: z.literal('checkout-protocol') }),
+  z.strictObject({ module: z.literal('memory-cycle'), original: short, replacement: short }),
   z.strictObject({ module: z.literal('food-evidence'), dish: did }),
   z.strictObject({
     module: z.literal('recommendations'),
@@ -63,7 +81,7 @@ export const moduleDataset = z
       name: z.string().trim().min(1).max(72),
       profile: evalProfile,
       steps: z
-        .array(z.strictObject({ fixture: steps, expect: z.array(assertion).min(1).max(8) }))
+        .array(z.strictObject({ fixture: steps, expect: z.array(assertion).min(1).max(16) }))
         .min(1)
         .max(5),
       receipts: z.int().min(0).max(1).default(0),

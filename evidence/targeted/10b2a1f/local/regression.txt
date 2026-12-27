@@ -1,0 +1,37 @@
+outages 0 observed searches 1 success 1 retry metric {
+  source: 'Observed read-tool outages and accepted read retries, from transport trace outcomes',
+  attempts: 0,
+  recovered: 0,
+  rate: null
+}
+outages 2 observed searches 2 success 0 retry metric {
+  source: 'Observed read-tool outages and accepted read retries, from transport trace outcomes',
+  attempts: 1,
+  recovered: 0,
+  rate: 0
+}
+outages 1 observed searches 2 success 1 retry metric {
+  source: 'Observed read-tool outages and accepted read retries, from transport trace outcomes',
+  attempts: 1,
+  recovered: 1,
+  rate: 1
+}
+PASS 9-502 same fixture and dataset: regression, fixed and no change
+PASS 9-466 one read retry recorded for transient failure
+PASS 18-816 chat and account SSE, order ID and total agree after consent, peer stream empty
+[
+  { id: 1, specialist: 'planning-read', status: 'results' },
+  {
+    id: 2,
+    specialist: 'planning-write',
+    dependsOn: 1,
+    status: 'results'
+  },
+  {
+    id: 3,
+    specialist: 'conversation',
+    dependsOn: 2,
+    status: 'results'
+  }
+]
+PASS 5-205 19-829 planning-read to planning-write to conversation, one draft, no cart, no further order on replay

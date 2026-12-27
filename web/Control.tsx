@@ -1,11 +1,12 @@
+import { useRead } from './ReadStatus'
 import { CatalogueVersions } from './CatalogueVersions'
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import Memory from './Memory'
 import { Bench } from './panels'
 import { RetrievalExplorer } from './Discovery'
 import KnowledgeGraph from './KnowledgeGraph'
 import { api } from './api'
-import type { ControlData, StepList } from '../server/control.ts'
+import type { ControlData, StepList, Investigation } from '../server/control.ts'
 import type { ProfileKey } from '../server/control-runtime.ts'
 
 const views = {
@@ -76,13 +77,12 @@ function ConfigFields({
   )
 }
 export default function Control({ flowId, openTwin }: { flowId?: string; openTwin: () => void }) {
-  const [data, setData] = useState<ControlData>(),
-    [selected, setSelected] = useState(flowId ?? ''),
-    [steps, setSteps] = useState<StepList>([])
+  const [selected, setSelected] = useState(flowId ?? '')
   const [page, setPage] = useState<keyof typeof views>('workflows'),
     [stage, setStage] = useState(''),
     [query, setQuery] = useState(''),
-    [failures, setFailures] = useState(false)
+    [failures, setFailures] = useState(false),
+    [expandedExperiment, setExpandedExperiment] = useState<string>()
   const [baseline, setBaseline] = useState<Arm>({
       variant: 'catalogue',
       workflow: 'single',
@@ -97,40 +97,27 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [refresh, setRefresh] = useState(0)
-  useEffect(() => {
-    let current = true
-    const load = () =>
-      api<ControlData>('control')
-        .then((d) => {
-          if (current) {
-            setData(d)
-            setError('')
-          }
-        })
-        .catch((e) => {
-          if (current) setError(e.message)
-        })
-    void load()
-    const timer = setInterval(load, 6000)
-    return () => {
-      current = false
-      clearInterval(timer)
-    }
-  }, [refresh])
-  useEffect(() => {
-    let current = true
-    if (selected)
-      api<StepList>('control/workflows/' + selected)
-        .then((s) => {
-          if (current) setSteps(s)
-        })
-        .catch((e) => {
-          if (current) setError(e.message)
-        })
-    return () => {
-      current = false
-    }
-  }, [selected, data])
+  const { data, status: recordStatus } = useRead<ControlData>(
+    'control',
+    'operator records',
+    refresh,
+    6000,
+  )
+  const current = data?.workflows.find((flow) => flow.id === selected)
+  const selectedPath =
+    data && selected && page === 'workflows' ? 'control/workflows/' + selected : ''
+  const { data: report, status: investigationStatus } = useRead<Investigation>(
+    selectedPath && current?.investigable !== false ? selectedPath + '/investigation' : '',
+    'session investigation',
+    refresh,
+    6000,
+  )
+  const { data: steps = [], status: stepStatus } = useRead<StepList>(
+    selectedPath,
+    'workflow steps',
+    refresh,
+    6000,
+  )
   async function act(path: string, body: object) {
     setBusy(true)
     setError('')
@@ -152,19 +139,25 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
           .toLowerCase()
           .includes(query.toLowerCase()),
     ) ?? []
-  const current = data?.workflows.find((flow) => flow.id === selected)
   return (
     <section className="stack control-room">
       {error && <p role="alert">{error}</p>}
       <nav className="row control-views" aria-label="Control Room views">
         {(Object.keys(views) as (keyof typeof views)[]).map((p) => (
-          <button key={p} aria-pressed={page === p} onClick={() => setPage(p)}>
+          <button
+            key={p}
+            aria-pressed={page === p}
+            onClick={() => {
+              setPage(p)
+              setError('')
+            }}
+          >
             {views[p]}
           </button>
         ))}
       </nav>
       {!data ? (
-        <p role="status">{error ? 'Data unavailable.' : 'Loading operator records…'}</p>
+        recordStatus
       ) : (
         <>
           {page === 'memory' && <Memory />}
@@ -224,7 +217,7 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                   value={selected}
                   onChange={(e) => {
                     setSelected(e.target.value)
-                    setSteps([])
+                    setStage('')
                   }}
                 >
                   <option value="">Choose a turn</option>
@@ -248,6 +241,140 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                       Workflow ID <code>{selected}</code>
                     </small>
                   </p>
+                  {investigationStatus}
+                  {current?.investigable === false && (
+                    <p>Private results are only available in the originating session.</p>
+                  )}
+                  {stepStatus}
+                  {!stepStatus && !steps.length && <p>No workflow steps recorded yet.</p>}
+                  {report && report.id === selected && (
+                    <details>
+                      <summary>Investigate this session</summary>
+                      <p>
+                        Account {report.account} · Session {report.session} ·{' '}
+                        {report.execution.variant} · {report.execution.status}
+                        {report.execution.reason && ' · ' + report.execution.reason}
+                      </p>
+                      {report.request && <p>Chat request {report.request}</p>}
+                      <p>
+                        Experiment {report.experiment ?? 'None'}
+                        {report.comparison
+                          ? ' · ' +
+                            report.comparison.baseline +
+                            ' → ' +
+                            report.comparison.candidate +
+                            ' · revision ' +
+                            report.comparison.build
+                          : report.experiment
+                            ? ' · comparison unavailable'
+                            : ''}
+                      </p>
+                      {report.invocations.map((call) => (
+                        <details key={call.invocationId}>
+                          <summary>
+                            {call.model} · {call.failureReason ?? 'Validated'} ·{' '}
+                            {call.endedAt
+                              ? Math.max(0, call.endedAt - call.startedAt) + ' ms'
+                              : 'In progress'}
+                          </summary>
+                          <p>
+                            Invocation {call.invocationId} · {call.provider} · {call.mode} ·{' '}
+                            {call.retries} retries{call.fallback ? ' · Used fallback' : ''}
+                          </p>
+                          <p>
+                            Endpoint {call.endpoint ?? 'Unknown'} · Reported model{' '}
+                            {call.reportedModel ?? 'Unknown'}
+                          </p>
+                          <p>
+                            {call.inputTokens ?? 'Unknown'} input tokens ·{' '}
+                            {call.outputTokens ?? 'Unknown'} output tokens ·{' '}
+                            {call.cost === null ? 'Cost unknown' : '$' + call.cost}
+                          </p>
+                          <p>
+                            Prompt {call.promptVersion} · Configuration {call.configuration}
+                          </p>
+                        </details>
+                      ))}
+                      {report.receipt && (
+                        <p>
+                          Receipt {report.receipt.id} · {report.receipt.status} ·{' '}
+                          {report.receipt.remembered
+                            ? 'Linked to preference history'
+                            : 'No memory link'}
+                        </p>
+                      )}
+                      <h4>Linked Digital Twin runs</h4>
+                      {!report.twins.length && <p>No linked simulations.</p>}
+                      {report.twins.map((t) => (
+                        <p key={t.id}>
+                          {t.dish} · {t.status} ·{' '}
+                          {t.published ? 'report available' : 'no published report'} · {t.id}
+                        </p>
+                      ))}
+                      {report.candidates.length > 0 && (
+                        <>
+                          <p>
+                            Test a discovery result with a synthetic vegetarian shopper in Bengaluru
+                            and a ₹900 limit. No live cart changes.
+                          </p>
+                          {report.candidates.map((dish) => (
+                            <button
+                              key={dish}
+                              disabled={busy}
+                              className="outline"
+                              onClick={async () => {
+                                setBusy(true)
+                                setError('')
+                                try {
+                                  await api('simulation/runs', {
+                                    scenario: 'delivery',
+                                    shopper: {
+                                      city: 'Bengaluru',
+                                      diet: 'veg',
+                                      allergens: [],
+                                      budget: 900,
+                                    },
+                                    sourceWorkflow: report.id,
+                                    dish,
+                                  })
+                                } catch (e) {
+                                  setError((e as Error).message)
+                                } finally {
+                                  setBusy(false)
+                                  setRefresh((x) => x + 1)
+                                }
+                              }}
+                            >
+                              Simulate {dish}
+                            </button>
+                          ))}
+                        </>
+                      )}
+                      <h4>Requests</h4>
+                      {!report.requests.length && (
+                        <p>Request events have not arrived or have expired.</p>
+                      )}
+                      {report.requests.map((r) => (
+                        <p key={r.id}>
+                          {r.method} {r.route} · {r.status} · {r.id}
+                        </p>
+                      ))}
+                      <h4>Tasks</h4>
+                      {!report.tasks.length && <p>No saved task records.</p>}
+                      {report.tasks.map((t) => (
+                        <p key={t.id}>
+                          {t.id}. {t.specialist} · {t.status}
+                          {t.dependency ? ' after ' + t.dependency : ''}
+                        </p>
+                      ))}
+                      <h4>Policy and tool decisions</h4>
+                      {report.decisions.map((p, i) => (
+                        <p key={i}>
+                          {p.operation} · {p.decision} {p.reason}
+                        </p>
+                      ))}
+                    </details>
+                  )}
                   {current?.reason && (
                     <div className="stack">
                       <p>
@@ -381,78 +508,104 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
               >
                 {busy ? 'Running…' : 'Run comparison'}
               </button>
+              {!data.experiments.length && (
+                <p>No comparisons yet. Choose two configurations to compare.</p>
+              )}
               {data.experiments.map((x) => (
-                <details key={x.id}>
-                  <summary>
+                <section key={x.id} className="stack">
+                  <button
+                    type="button"
+                    className="outline"
+                    aria-expanded={expandedExperiment === x.id}
+                    onClick={() =>
+                      setExpandedExperiment(expandedExperiment === x.id ? undefined : x.id)
+                    }
+                  >
                     {new Date(x.started).toLocaleString()} · {x.baseline.configuration.variant}{' '}
                     {x.baseline.passed}/{x.baseline.samples.length} →{' '}
                     {x.candidate.configuration.variant} {x.candidate.passed}/
                     {x.candidate.samples.length}
-                  </summary>
-                  <p>
-                    {x.suite} · build {x.build} · dataset {x.dataset}
-                  </p>
-                  {x.suites && (
-                    <ul aria-label="Promotion checks">
-                      {x.suites.map((suite) => (
-                        <li key={suite.name}>
-                          {suite.name} · baseline {suite.baselinePassed}/{suite.cases} · candidate{' '}
-                          {suite.candidatePassed}/{suite.cases} ·{' '}
-                          {suite.passed ? 'pass' : 'blocked'}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <table>
-                    <thead>
-                      <tr>
-                        {['Arm', 'Calls', 'Violations', 'Elapsed', 'Cost USD'].map((v) => (
-                          <th key={v}>{v}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[x.baseline, x.candidate].map((a, i) => (
-                        <tr key={i}>
-                          <th>{i ? 'Candidate' : 'Baseline'}</th>
-                          <td>{a.calls}</td>
-                          <td>{a.violations}</td>
-                          <td>{a.ms} ms</td>
-                          <td>{a.cost ?? 'unmeasured'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <ul>
-                    {x.candidate.samples.map((s, i) => (
-                      <li key={s.id}>
-                        {s.id} · baseline {x.baseline.samples[i].hit ? 'hit' : 'miss'} · candidate{' '}
-                        {s.hit ? 'hit' : 'miss'} · {s.candidates.join(', ') || 'no candidates'}
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    onClick={() => {
-                      const u = URL.createObjectURL(
-                        new Blob([JSON.stringify(x, null, 2)], { type: 'application/json' }),
-                      )
-                      const a = document.createElement('a')
-                      a.href = u
-                      a.download = 'experiment-' + x.id + '.json'
-                      a.click()
-                      setTimeout(() => URL.revokeObjectURL(u), 1000)
-                    }}
-                  >
-                    Export comparison
                   </button>
-                  {x.eligible &&
-                    x.baseline.configuration.variant === data.active &&
-                    x.candidate.configuration.variant !== data.active && (
-                      <button disabled={busy} onClick={() => act('promote', { id: x.id })}>
-                        Promote search configuration
+                  {expandedExperiment === x.id && (
+                    <>
+                      <p>
+                        {x.suite} · build {x.build} · dataset {x.dataset}
+                      </p>
+                      {x.suites && (
+                        <ul aria-label="Promotion checks">
+                          {x.suites.map((suite) => (
+                            <li key={suite.name}>
+                              {suite.name}
+                              {suite.version ? ' v' + suite.version : ''} · baseline{' '}
+                              {suite.baselinePassed}/{suite.cases} · candidate{' '}
+                              {suite.candidatePassed}/{suite.cases} ·{' '}
+                              {suite.passed ? 'pass' : 'blocked'}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p>
+                        Promotion gate ·{' '}
+                        {x.stale
+                          ? 'Stale evidence. Run a fresh comparison.'
+                          : x.eligible
+                            ? 'Passed at evaluation'
+                            : 'Blocked'}
+                      </p>
+                      <table>
+                        <thead>
+                          <tr>
+                            {['Arm', 'Calls', 'Violations', 'Elapsed', 'Cost USD'].map((v) => (
+                              <th key={v}>{v}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {[x.baseline, x.candidate].map((a, i) => (
+                            <tr key={i}>
+                              <th>{i ? 'Candidate' : 'Baseline'}</th>
+                              <td>{a.calls}</td>
+                              <td>{a.violations}</td>
+                              <td>{a.ms} ms</td>
+                              <td>{a.cost ?? 'unmeasured'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <ul>
+                        {x.candidate.samples.map((s, i) => (
+                          <li key={s.suiteId + s.id}>
+                            {s.id} · baseline {x.baseline.samples[i]?.hit ? 'hit' : 'miss'} ·
+                            candidate {s.hit ? 'hit' : 'miss'} ·{' '}
+                            {s.candidates.join(', ') || 'no candidates'}
+                          </li>
+                        ))}
+                      </ul>
+                      <button
+                        onClick={() => {
+                          const u = URL.createObjectURL(
+                            new Blob([JSON.stringify(x, null, 2)], { type: 'application/json' }),
+                          )
+                          const a = document.createElement('a')
+                          a.href = u
+                          a.download = 'experiment-' + x.id + '.json'
+                          a.click()
+                          setTimeout(() => URL.revokeObjectURL(u), 1000)
+                        }}
+                      >
+                        Export comparison
                       </button>
-                    )}
-                </details>
+                      {!x.stale &&
+                        x.eligible &&
+                        x.baseline.configuration.variant === data.active &&
+                        x.candidate.configuration.variant !== data.active && (
+                          <button disabled={busy} onClick={() => act('promote', { id: x.id })}>
+                            Promote search configuration
+                          </button>
+                        )}
+                    </>
+                  )}
+                </section>
               ))}
             </>
           )}
@@ -492,6 +645,33 @@ export default function Control({ flowId, openTwin }: { flowId?: string; openTwi
                     </td>
                     <td>
                       <code>{request.id}</code>
+                      <details>
+                        <summary>Inspect request</summary>
+                        {request.status >= 400 && (
+                          <p role="status">
+                            {request.status === 403
+                              ? 'Access denied. Check the operator role.'
+                              : request.status === 429
+                                ? 'Request limit reached. Wait before retrying.'
+                                : request.status >= 500
+                                  ? 'Service error. Check the stored result before retrying.'
+                                  : 'Request rejected. Review the input and policy decisions.'}
+                          </p>
+                        )}
+                        {request.spans.length ? (
+                          <ol aria-label="Recorded steps">
+                            {request.spans.map((span) => (
+                              <li key={span.spanId}>
+                                {span.component} · {span.operation} · {span.outcome} ·{' '}
+                                {span.duration} ms
+                                {span.errorCode && ' · ' + span.errorCode}
+                              </li>
+                            ))}
+                          </ol>
+                        ) : (
+                          <p>No step timings recorded.</p>
+                        )}
+                      </details>
                       {request.workflow ? <small>Workflow {request.workflow}</small> : null}
                     </td>
                   </tr>

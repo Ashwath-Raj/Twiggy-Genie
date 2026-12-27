@@ -1,0 +1,10 @@
+✔ 8-427 9-516 cleared memory stays absent in a new encrypted backup and restarted application (1973.384506ms)
+✔ Bench persists, replays and isolates a cross-account checkout protocol and memory revision cycle (8348.175072ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9961.06759

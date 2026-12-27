@@ -1,11 +1,11 @@
 import React, { useEffect, useState, type ReactNode } from 'react'
 import type { Item } from '../server/catalogue.ts'
-import type { MenuLanguage } from '../server/discovery-ocr.ts'
+import type { MenuLanguage } from '../server/discovery/discovery-ocr.ts'
 import { api, uploadDiscovery } from './api.ts'
 import { Photo } from './cards.tsx'
 import KnowledgeGraph from './KnowledgeGraph'
 import MenuDrafts from './MenuDrafts'
-import type { OCRMenu } from '../server/menu-drafts.ts'
+import type { OCRMenu } from '../server/discovery/menu-drafts.ts'
 
 type Hit = {
   family: string

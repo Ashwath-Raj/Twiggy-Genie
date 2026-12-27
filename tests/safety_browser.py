@@ -63,6 +63,28 @@ with sync_playwright() as pw:
     ]:
         key = str(w) + "x" + str(h)
         p = start(b, w, h)
+        if w in (1265, 390, 320):
+            p.emulate_media(reduced_motion="reduce")
+            p.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            design = p.evaluate("""() => {
+              const hero = document.querySelector('h1')
+              const message = document.querySelector('.intro .composer')
+              const cards = [...document.querySelectorAll('.dish .photo')]
+              const motion = [...document.querySelectorAll('body *')].filter(element => {
+                const css = getComputedStyle(element)
+                return css.animationName !== 'none' || css.transitionDuration !== '0s'
+              })
+              return { headings: document.querySelectorAll('h1').length,
+                       primary: parseFloat(getComputedStyle(hero).fontSize) > parseFloat(getComputedStyle(document.body).fontSize),
+                       hierarchy: hero.getBoundingClientRect().bottom <= message.getBoundingClientRect().top,
+                       cards: cards.length, missing: cards.filter(el => getComputedStyle(el).backgroundImage === 'none').length,
+                       animated: motion.length }
+            }""")
+            record("Storefront hierarchy, imagery and reduced motion " + key,
+                   design["headings"] == 1 and design["primary"] and design["hierarchy"] and
+                   design["cards"] > 0 and not design["missing"] and not design["animated"], design)
+            p.screenshot(path=E / ("home-" + key + ".png"))
+            p.emulate_media(reduced_motion="no-preference")
         if w == 1265:
             imgs = p.evaluate(
                 """async()=>{const photos=[...document.querySelectorAll('.photo')],urls=[...new Set(photos.map(x=>getComputedStyle(x).backgroundImage).filter(i=>i!='none').map(x=>x.split('"')[1]))];return {cards:photos.length,missing:document.querySelectorAll('.photo.missing').length,decoded:await Promise.all(urls.map(async url=>{let i=new Image();i.src=url;await i.decode();return [new URL(url).pathname,i.naturalWidth,i.naturalHeight]}))}}"""

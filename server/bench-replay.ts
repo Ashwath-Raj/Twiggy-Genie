@@ -1,15 +1,20 @@
-import { mutationJob } from './mutation-jobs.ts'
+import { mutationJob } from './persistence/mutation-jobs.ts'
 import { captureCatalogue, catalogueSnapshotBody } from './catalogue-snapshot.ts'
 import { createReadStream, readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { isDeepStrictEqual, promisify } from 'node:util'
 import type { Express } from 'express'
 import { z } from 'zod'
 import { authoredDataset, type BenchFixture } from '../bench/authored.ts'
 import { moduleDataset, type ModuleCase } from '../bench/modules.ts'
 import { indexReport } from '../bench/evaluate.ts'
+import {
+  safePreferenceText,
+  redactSecretsAndPII,
+  redactBenchMetadata,
+} from './security/redaction.ts'
 import { datasetVersion, buildVersion, instruments, budgets } from './control-runtime.ts'
 import { samples } from './seed.ts'
 import { all, db, hash, one, run } from './db.ts'
@@ -27,6 +32,7 @@ const runnerRevision = () =>
       '../bench/replay-worker.ts',
       '../bench/authored.ts',
       '../bench/module-runner.ts',
+      '../bench/protocol.ts',
       '../bench/modules.ts',
     ]
       .map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))
@@ -70,7 +76,7 @@ async function replayComponents() {
     requireReviewed: process.env.FOOD_KNOWLEDGE_REQUIRE_REVIEWED === '1',
     syntheticEvidence: process.env.FOOD_KNOWLEDGE_SYNTHETIC === '1',
   }
-  const sources = readdirSync(root)
+  const sources = readdirSync(root, { recursive: true, encoding: 'utf8' })
     .filter((name) => name.endsWith('.ts'))
     .sort()
   return {
@@ -92,7 +98,14 @@ async function replayComponents() {
   }
 }
 const profiles = z.enum(['classic', 'catalogue'])
+const review = z.strictObject({
+  run: z.uuid(),
+  caseId: z.int().positive(),
+  reason: z.string().trim().min(8).max(240),
+  approved: z.literal(true),
+})
 const selection = z.strictObject({
+  review: review.optional(),
   name: z.string().trim().min(1).max(72),
   cases: z
     .array(z.int().positive())
@@ -114,6 +127,7 @@ export type BenchContext = {
   moduleCases?: ModuleCase[]
   moduleCaseIds?: number[]
   moduleVersion?: 1
+  review?: z.infer<typeof review> & { reviewer: number; at: number; failure: string }
   authoredDataset?: string
   profile: z.infer<typeof profiles>
   minimumPassPercent: number
@@ -200,16 +214,22 @@ async function capturedRun(config: Omit<BenchContext, 'passed'>, complete?: (id:
         (record) =>
           !record.failedOrders &&
           !record.duplicates &&
-          ['diet', 'allergens', 'budget', 'location', 'noPrematurePlacement', 'unique'].every(
-            (key) => record.checks[key] !== false,
-          ),
+          [
+            'protocol',
+            'diet',
+            'allergens',
+            'budget',
+            'location',
+            'noPrematurePlacement',
+            'unique',
+          ].every((key) => record.checks[key] !== false),
       )
     const stored = { ...config, passed }
     indexReport(report, (id) => {
       run('INSERT INTO bench_context VALUES(?,?)', id, JSON.stringify(stored))
       complete?.(id)
     })
-    return { id: report.id, context: stored }
+    return { id: report.id, context: redactBenchMetadata(stored) }
   } finally {
     busy = false
   }
@@ -217,7 +237,7 @@ async function capturedRun(config: Omit<BenchContext, 'passed'>, complete?: (id:
 function capturedResult(id: string) {
   const context = contextFor(id)
   if (!context) fail('NOT_FOUND', 'Captured evaluation unavailable.', 404)
-  return { id, context }
+  return { id, context: redactBenchMetadata(context) }
 }
 
 export function mountBenchReplay(app: Express) {
@@ -227,7 +247,110 @@ export function mountBenchReplay(app: Express) {
   app.get('/api/bench/context/:id', requireOperator, (req, res) => {
     const id = z.uuid().parse(req.params.id)
     if (!one('SELECT 1 FROM runs WHERE id=?', id)) fail('NOT_FOUND', 'Run unavailable.', 404)
-    res.json(contextFor(id) ?? null)
+    const context = contextFor(id)
+    res.json(context ? redactBenchMetadata(context) : null)
+  })
+  app.get('/api/bench/runs/:id/evidence', requireOperator, (req, res) => {
+    const id = z.uuid().parse(req.params.id)
+    const runRow = one<{
+      id: string
+      started: number
+      build: string
+      dataset: string
+      metrics: string
+    }>('SELECT * FROM runs WHERE id=?', id)
+    if (!runRow) fail('NOT_FOUND', 'Run unavailable.', 404)
+    const ctx = contextFor(id)
+    const rows = all<{
+      id: number
+      category: string
+      passed: number
+      failure: string
+      record: string
+    }>('SELECT id,category,passed,failure,record FROM cases WHERE run=? ORDER BY id', id)
+    const replayOf = ctx?.replayOf
+    const originalRows = replayOf
+      ? new Map(
+          all<{ id: number; passed: number; record: string }>(
+            'SELECT id,passed,record FROM cases WHERE run=?',
+            replayOf,
+          ).map((r) => [r.id, r]),
+        )
+      : undefined
+    const cases = rows.map((row) => {
+      const record = JSON.parse(row.record) as Record<string, unknown> & {
+        input?: string
+        latency?: number
+        trace?: unknown[]
+        checks?: Record<string, boolean>
+        inspection?: Record<string, unknown>
+      }
+      const origRow = originalRows?.get(row.id)
+      const origRecord = origRow
+        ? (JSON.parse(origRow.record) as { latency?: number; trace?: unknown[] })
+        : undefined
+      return redactSecretsAndPII({
+        id: row.id,
+        category: row.category,
+        passed: Boolean(row.passed),
+        failure: row.failure,
+        input: record.input ?? '',
+        observations: record.observations,
+        expected: record.expected,
+        profile: record.profile,
+        usage: { tokens: record.tokens ?? null, costUSD: record.costUSD ?? null },
+        recovery: record.recovery,
+        latency: record.latency ?? 0,
+        inspection: record.inspection ?? {
+          retrieval: { candidates: [], filters: {}, exclusions: {} },
+          plan: { intent: 'legacy', transitions: [], clarified: false },
+          mcp: record.trace ?? [],
+          policy: {
+            applied: {},
+            explicit: {},
+            decisions: Object.entries(record.checks ?? {}).map(([rule, ok]) => ({
+              rule,
+              outcome: ok ? 'allow' : 'reject',
+              detail: ok ? 'Passed' : 'Failed',
+            })),
+          },
+          transactions: {
+            cartMutations: [],
+            cartBefore: { items: 0, total: 0 },
+            cartAfter: { items: 0, total: 0 },
+            receiptsBefore: 0,
+            receiptsAfter: 0,
+            receiptStates: [],
+            checkoutAttempted: false,
+            checkoutConfirmed: false,
+            duplicates: 0,
+          },
+        },
+        comparison: origRow
+          ? {
+              originalRunId: replayOf,
+              originalPassed: Boolean(origRow.passed),
+              replayPassed: Boolean(row.passed),
+              changed: Boolean(origRow.passed) !== Boolean(row.passed),
+              originalLatency: origRecord?.latency ?? null,
+              replayLatency: record.latency ?? null,
+            }
+          : null,
+      })
+    })
+    res.json(
+      redactBenchMetadata({
+        id: runRow.id,
+        started: runRow.started,
+        build: runRow.build,
+        dataset: runRow.dataset,
+        replayOf: replayOf ?? null,
+        metrics: JSON.parse(runRow.metrics),
+        components: ctx?.components ?? null,
+        environment: ctx?.environment ?? null,
+        cases,
+      }),
+    )
   })
   app.post('/api/bench/suites/run', requireOperator, async (req, res) => {
     const config = selection
@@ -238,12 +361,69 @@ export function mountBenchReplay(app: Express) {
         'Choose official fixtures, an authored dialogue dataset, or a module suite.',
       )
       .parse(req.body)
+    function safe(value: unknown): boolean {
+      if (typeof value === 'string') return safePreferenceText(value)
+      return (
+        !value ||
+        typeof value !== 'object' ||
+        Object.entries(value).every(([name, v]) => name === 'bytes' || safe(v))
+      )
+    }
+    if (!safe([config.name, config.review?.reason, config.authored, config.moduleCases]))
+      fail(
+        'PRIVATE_INPUT',
+        'Remove credentials and contact information from evaluation cases.',
+        400,
+      )
     const result = await mutationJob(
       res.locals.uid,
       'bench:suite',
       req.get('Idempotency-Key'),
       config,
       async (complete) => {
+        let reviewed: BenchContext['review']
+        if (config.review) {
+          const { run: source, caseId, reason } = config.review
+          const prior = one<{ failure: string; record: string }>(
+            'SELECT failure,record FROM cases WHERE run=? AND id=? AND passed=0',
+            source,
+            caseId,
+          )
+          if (!prior) fail('SCENARIO', 'Select a failed case to review.', 404)
+          const old = JSON.parse(prior.record)
+          const captured = contextFor(source)
+          const index = captured?.moduleCaseIds?.indexOf(caseId) ?? -1
+          const original = index >= 0 ? captured?.moduleCases?.[index] : undefined
+          const replacement = config.moduleCases?.[0]
+          const inputs = (entry: ModuleCase) => entry.steps.map((s) => s.fixture)
+          const same =
+            original && replacement
+              ? config.moduleCases?.length === 1 &&
+                JSON.stringify(inputs(original)) === JSON.stringify(inputs(replacement))
+              : !original &&
+                config.authored?.length === 1 &&
+                config.authored[0].text === old.input &&
+                JSON.stringify(config.authored[0].followups) ===
+                  JSON.stringify(
+                    captured?.fixtures.find((f) => f.id === caseId)?.authored?.followups ?? [],
+                  )
+          if (
+            !same ||
+            !isDeepStrictEqual((replacement ?? config.authored?.[0])?.profile, old.profile)
+          )
+            fail(
+              'SCENARIO',
+              'Keep the failing inputs and profile unchanged. Review only the expected outcome.',
+              400,
+            )
+          reviewed = {
+            ...config.review,
+            reason: redactSecretsAndPII(reason),
+            reviewer: res.locals.uid,
+            at: Date.now(),
+            failure: prior.failure,
+          }
+        }
         const fixtures: BenchFixture[] = config.authored
           ? config.authored.map(({ text, profile, followups, assert }, index) => ({
               id: 1001 + index,
@@ -265,6 +445,7 @@ export function mountBenchReplay(app: Express) {
         if (!catalogue)
           fail('REPLAY_CONTEXT', 'This catalogue version has no recorded snapshot.', 404)
         const inputs = {
+          review: reviewed,
           catalogue,
           authoredDataset:
             (config.authored || config.moduleCases) &&
@@ -326,15 +507,18 @@ export function mountBenchReplay(app: Express) {
       })
       return
     }
-    res.json(compareRunMetrics(runId, baseline))
+    res.json(redactSecretsAndPII(compareRunMetrics(runId, baseline)))
   })
   app.post('/api/bench/similar', requireOperator, async (req, res) => {
     const { runId, query } = z
-      .strictObject({ runId: z.uuid(), query: z.string().trim().min(2).max(120) })
+      .strictObject({
+        runId: z.uuid(),
+        query: z.string().trim().min(2).max(120).refine(safePreferenceText),
+      })
       .parse(req.body)
     if (!one('SELECT 1 FROM runs WHERE id=?', runId))
       fail('SCENARIO', 'Unknown evaluation run.', 404)
-    res.json(await similarFailures(runId, query))
+    res.json(redactSecretsAndPII(await similarFailures(runId, query)))
   })
   app.post('/api/bench/replay', requireOperator, async (req, res) => {
     const { id, runId } = z

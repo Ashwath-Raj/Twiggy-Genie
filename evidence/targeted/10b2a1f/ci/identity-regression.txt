@@ -1,0 +1,8 @@
+test_classic_matches_configuration_digest (__main__.ReleaseImageIdentity.test_classic_matches_configuration_digest) ... ok
+test_containerd_matches_packaged_manifest_and_configuration (__main__.ReleaseImageIdentity.test_containerd_matches_packaged_manifest_and_configuration) ... ok
+test_wrong_candidate_and_ambiguous_id_fail (__main__.ReleaseImageIdentity.test_wrong_candidate_and_ambiguous_id_fail) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.398s
+
+OK

@@ -1,6 +1,9 @@
-import { mutate } from './mutation-receipts.ts'
+import { safePreferenceText } from './security/redaction.ts'
+import { mutate } from './persistence/mutation-receipts.ts'
+import { redactSecretsAndPII } from './security/redaction.ts'
 import { correlateWorkflow } from './request-traces.ts'
 import {
+  rememberCheckout,
   agentTaskWriteKey,
   claimAgentRequest,
   createRequestTasks,
@@ -8,17 +11,25 @@ import {
   interruptAgentRequest,
   recordRequestTask,
   recordAgentRecoveryPolicy,
-} from './agent-requests.ts'
-import { createTaskGraph } from './agent-supervisor.ts'
+  recordRequestTool,
+  retryableRead,
+} from './runtime/agent-requests.ts'
+import {
+  createTaskGraph,
+  canonicalClause,
+  correctedPlanningRead,
+} from './runtime/agent-supervisor.ts'
 import { evaluationEvidence } from './bench-evidence.ts'
 import { addMemory, preferenceRequest } from './memory.ts'
 import { recommend, recommendRequest } from './recommendations.ts'
-import { rememberEpisode } from './episodes.ts'
-import { planningChat, planCreationPattern, type PlanningTab } from './planning-chat.ts'
+import { rememberEpisode } from './preferences/episodes.ts'
+import { planningChat, planCreationPattern, type PlanningTab } from './planning/planning-chat.ts'
 import { mealPair } from './control-workers.ts'
-import { Workflow, workerFor, datasetVersion } from './control-runtime.ts'
+import { Workflow, workerFor, datasetVersion, budgets } from './control-runtime.ts'
 import type { Request, Response } from 'express'
 import { z } from 'zod'
+import { recommendationOutput } from './commerce-mcp.ts'
+import { coreOutput, checkToolResult, consistentResult } from './mcp-output.ts'
 import { connect, type Tool, type Output } from './mcp.ts'
 import { one, run, hash, random, tx, log } from './db.ts'
 import { memory, exclusion, type Item } from './catalogue.ts'
@@ -28,7 +39,24 @@ import { history, type Order, type Cart } from './commerce.ts'
 import { interpret, normalize } from './intent.ts'
 import { Fault, fail, errorResult, type Filters, type Restaurant } from './schema.ts'
 
+export type RetrievalTrace = {
+  seq: number
+  at: number
+  count: number
+  candidates: {
+    rank: number
+    id: string
+    name: string
+    restaurantId: string
+    price: number
+    eta: number
+    vegType: Item['veg_type']
+    allergens: Item['allergens']
+  }[]
+  exclusions: string[]
+}
 export type Trace = {
+  actor?: 'peer' | 'owner'
   tool: Tool
   ms: number
   ok: boolean
@@ -36,6 +64,10 @@ export type Trace = {
   code?: string
   ids?: string[]
   total?: number
+  workflowId?: string
+  args?: Record<string, unknown>
+  result?: Record<string, unknown>
+  retrieval?: RetrievalTrace
 }
 export type Reply = {
   kind: 'clarify' | 'refuse' | 'results' | 'cart' | 'preview' | 'order' | 'cancel' | 'error'
@@ -85,13 +117,25 @@ function prefText(kind: string, value: string) {
     : 'Saved ' + value + ' as your favourite ' + kind + '.'
 }
 type Send = (event: string, value: unknown) => void
-const active = new Set<number>()
+const active = new Map<number, AbortController>()
+export function abortActiveWorkflows() {
+  for (const controller of active.values()) controller.abort()
+}
+export async function drainActiveWorkflows() {
+  const end = Date.now() + 3000
+  while (active.size && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 20))
+}
 export async function chat(req: Request, res: Response) {
   const { text, action_id, request_id } = z
     .strictObject({
       action_id: z.string().min(32).max(100).optional(),
       request_id: z.uuid().optional(),
-      text: z.string().trim().min(1).max(600),
+      text: z
+        .string()
+        .trim()
+        .min(1)
+        .max(600)
+        .refine(safePreferenceText, 'Remove contact details and credentials from this request.'),
     })
     .parse(req.body)
   const { uid, token, session } = res.locals
@@ -113,10 +157,35 @@ export async function chat(req: Request, res: Response) {
     res.end()
     return
   }
-  const workflow = new Workflow()
+  const controller = new AbortController()
+  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(budgets.durationMs)])
+  const workflow = new Workflow(signal)
+  const disconnect = () => {
+    if (!res.writableEnded) controller.abort()
+  }
+  res.once('close', disconnect)
   correlateWorkflow(workflow.id)
-  active.add(uid)
+  active.set(uid, controller)
   try {
+    const sessionTag = hash('trace:' + session).slice(0, 20)
+    const applied = one<{ experiment: string | null; variant: string }>(
+      'SELECT experiment,variant FROM control_versions ORDER BY id DESC LIMIT 1',
+    )
+    const experiment = applied?.variant === workflow.variant ? applied.experiment : null
+    run(
+      'INSERT INTO workflow_owners VALUES(?,?,?,?,?)',
+      workflow.id,
+      uid,
+      sessionTag,
+      request_id ?? null,
+      experiment,
+    )
+    workflow.step('identity', 'execution-context', 0, {
+      account: hash('account:' + uid).slice(0, 16),
+      sessionTag,
+      requestId: request_id,
+      experiment,
+    })
     res.flushHeaders()
     const loadStart = performance.now()
     const s = state(uid)
@@ -126,6 +195,7 @@ export async function chat(req: Request, res: Response) {
       action_id?: string,
       mixed = false,
       writeKey?: string,
+      taskId = 1,
     ) => {
       const policyStart = performance.now()
       const planningOnly =
@@ -144,24 +214,34 @@ export async function chat(req: Request, res: Response) {
         ...s.filters,
         diet: limits.diet,
         exclude_allergens: limits.allergens,
-        max_price: limits.budget,
+        // A search filters single dishes. A cart charges the sum of all portions.
+        max_price:
+          limits.perItemPrice === undefined
+            ? limits.budget
+            : Math.min(limits.perItemPrice, limits.budget ?? Infinity),
       }
       workflow.step('policy', 'apply-order-restrictions', performance.now() - policyStart, {
         unresolved: !!limits.unresolved,
         policyChanged: JSON.stringify(beforeLimits) !== JSON.stringify(limits),
       })
       const intentStart = performance.now()
+      workflow.remaining()
       const plan = await interpret(
         preference ? '' : text,
         prior,
         preference || mixed ? 'catalogue' : workflow.variant,
+        false,
+        signal,
+        { workflow: workflow.id, budget: workflow.modelBudget },
       )
-      if (plan.modelMs)
+      if (plan.invocation)
         workflow.step('model', 'search-hints', plan.modelMs, {
+          ...plan.invocation,
           tokens: plan.tokens,
           cost: plan.cost,
           outcome: plan.model === 'fallback' ? 'failed' : 'completed',
         })
+      workflow.remaining()
       workflow.route(plan.intent)
       workflow.step('conversation', 'interpret', performance.now() - intentStart, {
         model: plan.model === 'fallback' ? 'fallback' : plan.model === 'local' ? 'local' : 'hosted',
@@ -172,37 +252,53 @@ export async function chat(req: Request, res: Response) {
       const p = effective(uid)
       let action: string | undefined
       const traces: Trace[] = []
+      let retrievalSeq = 0
       send('intent', plan.intent)
       log('decision', { uid, intent: plan.intent, model: plan.model })
-      const client = await connect('http://127.0.0.1:' + req.socket.localPort, token)
+      const client = await connect(
+        'http://127.0.0.1:' + req.socket.localPort,
+        token,
+        workflow.id,
+        undefined,
+        signal,
+      ).catch((error) => {
+        workflow.remaining()
+        throw error
+      })
       async function call<K extends Tool>(
         tool: K,
         args: Record<string, unknown> = {},
       ): Promise<Output<K>> {
         const start = performance.now()
-        const invoke = () =>
-          client.callTool({ name: tool, arguments: args }, undefined, {
-            timeout: workflow.before(tool, args),
-          })
+        const invoke = () => {
+          const timeout = workflow.before(tool, args)
+          if (request_id) recordRequestTool(uid, request_id, taskId, tool)
+          return client.callTool({ name: tool, arguments: args }, undefined, { timeout, signal })
+        }
         let r
         try {
           r = await invoke()
         } catch (error) {
+          workflow.remaining()
           if (error instanceof Fault) throw error
           workflow.step('transport', tool, performance.now() - start, { outcome: 'unavailable' })
           // Read operations can be retried once. An uncertain write must never be repeated.
-          if (!['search_restaurants', 'get_menu', 'view_cart', 'track_order'].includes(tool))
-            throw error
+          if (!retryableRead(tool)) throw error
+          await new Promise((resolve) => setTimeout(resolve, Math.min(100, workflow.remaining())))
+          workflow.remaining()
           r = await invoke()
           workflow.step('transport', tool, performance.now() - start, {
             outcome: r.isError ? 'retry-rejected' : 'recovered',
           })
         }
+        workflow.remaining()
+        checkToolResult(coreOutput[tool], r)
         const body = r.structuredContent as
           | {
               error?: { message: string; code: string }
               items?: Item[]
               dishes?: Item[]
+              excluded?: string[]
               total?: number
               status?: string
               count?: number
@@ -214,6 +310,57 @@ export async function chat(req: Request, res: Response) {
             (body?.dishes
               ? body.count + ' matches'
               : (body?.items?.length ?? 0) + ' items · ₹' + body?.total))
+        const boundedResult: Record<string, unknown> = r.isError
+          ? { error: body?.error ?? { message: summary, code: body?.error?.code ?? 'ERROR' } }
+          : {
+              ...(body?.status !== undefined ? { status: body.status } : {}),
+              ...(body?.count !== undefined ? { count: body.count } : {}),
+              ...(body?.total !== undefined ? { total: body.total } : {}),
+              ...(body?.dishes ? { dishIds: body.dishes.slice(0, 8).map((d) => d.id) } : {}),
+              ...(body?.items
+                ? {
+                    items: body.items.slice(0, 8).map((i) => ({
+                      id: i.id,
+                      name: i.name,
+                      quantity: 'quantity' in i ? i.quantity : 1,
+                      price: i.price,
+                    })),
+                  }
+                : {}),
+            }
+        const safeArgs = Object.fromEntries(
+          Object.entries(redactSecretsAndPII(args)).filter(
+            ([key]) =>
+              ![
+                'confirmation_id',
+                'renew_confirmation_id',
+                'action_id',
+                'token',
+                'password',
+              ].includes(key),
+          ),
+        )
+        const retrieval: RetrievalTrace | undefined =
+          tool === 'search_restaurants' || tool === 'get_menu'
+            ? {
+                seq: ++retrievalSeq,
+                at: Date.now(),
+                count: body?.count ?? body?.dishes?.length ?? 0,
+                candidates: (body?.dishes ?? []).slice(0, 25).map((dish, rankIndex) => ({
+                  rank: rankIndex + 1,
+                  id: dish.id,
+                  name: dish.name,
+                  restaurantId: dish.restaurant_id,
+                  price: dish.price,
+                  eta: dish.eta,
+                  vegType: dish.veg_type,
+                  allergens: dish.allergens,
+                })),
+                exclusions: Array.isArray(body?.excluded)
+                  ? body.excluded.filter((entry): entry is string => typeof entry === 'string')
+                  : [],
+              }
+            : undefined
         const trace: Trace = {
           tool,
           summary,
@@ -222,6 +369,10 @@ export async function chat(req: Request, res: Response) {
           code: body?.error?.code,
           ids: (body?.dishes ?? body?.items)?.slice(0, 8).map((d) => d.id),
           total: body?.total,
+          workflowId: workflow.id,
+          args: safeArgs,
+          result: redactSecretsAndPII(boundedResult),
+          ...(retrieval ? { retrieval } : {}),
         }
         workflow.step(workerFor[tool] ?? 'tool', tool, trace.ms, {
           outcome: trace.ok ? 'accepted' : 'rejected',
@@ -276,11 +427,11 @@ export async function chat(req: Request, res: Response) {
             'preview_order',
             { renew_confirmation_id },
           )
-          if (f.max_price && cart.total > f.max_price)
+          if (cart.total > p.budget)
             fail(
               'BUDGET',
               'The cart exceeds the ₹' +
-                f.max_price +
+                p.budget +
                 ' limit from this conversation. Reduce the quantity or review your limits.',
             )
           if (cart.items.some((d) => exclusion(d, p, f)))
@@ -308,6 +459,9 @@ export async function chat(req: Request, res: Response) {
         if (intent !== 'refuse') {
           if (
             input.relax ||
+            (input.perItemPrice !== undefined &&
+              limits.perItemPrice !== undefined &&
+              input.perItemPrice > limits.perItemPrice) ||
             (/\bnon[ -]?veg/i.test(text) && p.diet !== 'nonveg') ||
             (input.restrictions.budget !== undefined &&
               limits.budget !== undefined &&
@@ -333,7 +487,7 @@ export async function chat(req: Request, res: Response) {
               text.trim(),
             )
           if (
-            input.restrictions.budget !== undefined &&
+            (input.restrictions.budget !== undefined || input.perItemPrice !== undefined) &&
             ((intent === 'select' && !selectionRequest && !query) ||
               (/^(?:please )?(?:keep|set|limit|cap|budget|my budget|my order|this order|the order|under|below|at most|no more than|i can spend)\b/i.test(
                 text.trim(),
@@ -345,6 +499,11 @@ export async function chat(req: Request, res: Response) {
               cart: await call('view_cart', {}),
               text: 'Your spending limit applies to this cart.',
             }
+          if (
+            (p.budget === 0 || p.perItemPrice === 0) &&
+            ['select', 'discover', 'combine', 'quantity', 'swap', 'usual'].includes(intent)
+          )
+            return refuse('Your ₹0 limit is active. No paid items are eligible.')
           if (input.declared && intent === 'clarify')
             return ask('I saved your order restrictions. What would you like to find?')
         }
@@ -353,7 +512,9 @@ export async function chat(req: Request, res: Response) {
           !['refuse', 'preview', 'confirm', 'approve_cancel', 'cancel'].includes(intent)
         ) {
           const started = performance.now()
-          const answer = planningChat(uid, text, true, writeKey)
+          const answer = planningChat(uid, text, true, writeKey, (write) =>
+            workflow.beforePlanning(text, write),
+          )
           if (answer) {
             workflow.step('planning', 'resolve-planning-request', performance.now() - started, {
               outcome: answer.kind,
@@ -367,15 +528,22 @@ export async function chat(req: Request, res: Response) {
           recommendRequest(text)
         if (context) {
           const started = performance.now()
-          const recommendations = await recommend(uid, {
+          const params = {
             ...context,
             cuisine: f.cuisine,
             diet: f.diet,
             exclude_allergens: f.exclude_allergens,
-            budget: f.max_price || undefined,
+            budget: p.budget || undefined,
             max_eta: f.max_eta,
-          })
+          }
+          workflow.before('get_recommendations', params)
+          const recommendations = await recommend(uid, params, signal)
           workflow.remaining()
+          if (
+            !recommendationOutput.safeParse(recommendations).success ||
+            !consistentResult(recommendations)
+          )
+            fail('INVALID_TOOL_RESULT', 'Could not verify the recommendation.')
           workflow.step('discovery', 'context recommendations', performance.now() - started, {
             candidates: recommendations.picks.map((pick) => pick.dish.id),
           })
@@ -426,7 +594,10 @@ export async function chat(req: Request, res: Response) {
               s.choices.length &&
               /want me to add it/i.test(s.turns.at(-1)?.reply.text ?? '')
             ) {
-              await call('add_to_cart', { dish_id: s.choices[0].id, max_total: f.max_price })
+              await call('add_to_cart', {
+                dish_id: s.choices[0].id,
+                max_total: p.budget || undefined,
+              })
               return review()
             }
             if (!pending)
@@ -444,6 +615,7 @@ export async function chat(req: Request, res: Response) {
               return ask(
                 'High-value review is separate from final confirmation. Would you like a fresh preview?',
               )
+            if (request_id && action_id) rememberCheckout(uid, session, request_id, action_id)
             const order = await call('place_order', { confirmation_id: action_id })
             s.filters = {}
             s.choices = []
@@ -487,6 +659,12 @@ export async function chat(req: Request, res: Response) {
               }
             }
             const slowest = order.items.reduce((a, b) => (a.eta >= b.eta ? a : b))
+            const { preparation = 0, delivery = 0 } = order.simulation ?? {}
+            const active = !['REJECTED', 'CANCELLED', 'DELIVERED'].includes(order.status)
+            const change =
+              active && preparation + delivery > 0
+                ? ` Simulated delays add ${preparation} minutes for preparation and ${delivery} for delivery. The revised estimate is ${order.eta + preparation + delivery} minutes from checkout.`
+                : ''
             const estimate =
               'At checkout, the estimated ' +
               slowest.eta +
@@ -502,17 +680,18 @@ export async function chat(req: Request, res: Response) {
                 'Your simulated order is ' +
                 order.status.toLowerCase().replaceAll('_', ' ') +
                 '. ' +
-                estimate,
+                estimate +
+                change,
             }
           }
           case 'combine': {
             const basket = await call('view_cart')
             if (basket.blocked) return { kind: 'cart', cart: basket, text: basket.blocked }
-            const available = Math.min(p.budget, f.max_price ?? Infinity) - basket.total
+            const available = p.budget - basket.total
             if (available <= 0) return refuse('Your cart already uses the available budget.')
             const result = await call('search_restaurants', {
               ...f,
-              max_price: available,
+              max_price: Math.min(available, f.max_price ?? Infinity),
               restaurant_id: basket.items[0]?.restaurant_id ?? f.restaurant_id,
               limit: 100,
             })
@@ -522,7 +701,7 @@ export async function chat(req: Request, res: Response) {
               available,
             )
             workflow.step('cart', 'compare-meal-combinations', performance.now() - started, {
-              count: result.dishes.length,
+              count: pair?.compared ?? 0,
               total: pair?.total,
             })
             if (!pair)
@@ -542,7 +721,23 @@ export async function chat(req: Request, res: Response) {
                 pair.total +
                 ' together. Their estimated delivery is ' +
                 pair.eta +
-                ' minutes. Choose a dish to add.',
+                ' minutes. One portion each. I compared ' +
+                pair.compared +
+                ' eligible combinations by dish rating, delivery time and price.' +
+                (pair.alternative
+                  ? ' For ₹' +
+                    (pair.total - pair.alternative.total) +
+                    ' less, ' +
+                    pair.alternative.dishes.map((d) => d.name).join(' and ') +
+                    ' from ' +
+                    pair.alternative.dishes[0].restaurant +
+                    ' cost ₹' +
+                    pair.alternative.total +
+                    ' with a ' +
+                    pair.alternative.eta +
+                    ' minute estimate.'
+                  : '') +
+                ' Choose a dish to add.',
             }
           }
           case 'usual': {
@@ -569,7 +764,7 @@ export async function chat(req: Request, res: Response) {
               return refuse(
                 'Some items no longer match your current filters. Your cart is unchanged.',
               )
-            await call('add_to_cart', { ...first, also: rest, max_total: f.max_price })
+            await call('add_to_cart', { ...first, also: rest, max_total: p.budget })
             return review()
           }
           case 'quantity':
@@ -596,7 +791,7 @@ export async function chat(req: Request, res: Response) {
                 await call('add_to_cart', {
                   dish_id: s.choices[0].id,
                   quantity: count,
-                  max_total: f.max_price,
+                  max_total: p.budget,
                 })
                 return review()
               }
@@ -610,13 +805,13 @@ export async function chat(req: Request, res: Response) {
               if (!mild && !/\b(for|with)\b/i.test(text))
                 return ask('Which replacement dish would you like?')
               if (!query && !mild) return ask('What would you like instead of ' + old.name + '?')
+              const room = Math.floor((p.budget - cart.total + old.subtotal) / old.quantity)
+              if (room <= 0) return refuse('No replacement fits the remaining order budget.')
               const next = {
                 ...f,
                 query,
                 restaurant_id: old.restaurant_id,
-                max_price: Math.floor(
-                  ((f.max_price ?? p.budget) - cart.total + old.subtotal) / old.quantity,
-                ),
+                max_price: Math.min(f.max_price ?? Infinity, room),
               }
               if (mild) {
                 if (old.spice_level === 0)
@@ -633,7 +828,7 @@ export async function chat(req: Request, res: Response) {
                 dish_id: target.id,
                 quantity: old.quantity,
                 replace_dish_id: old.id,
-                max_total: f.max_price,
+                max_total: p.budget,
               })
               s.filters = f
               rememberEpisode(uid, 'dish substituted', target.id, old.name + ' → ' + target.name)
@@ -643,7 +838,7 @@ export async function chat(req: Request, res: Response) {
                 dish_id: old.id,
                 quantity: intent === 'remove' ? 0 : count,
                 mode: 'set',
-                max_total: f.max_price,
+                max_total: intent === 'remove' ? undefined : p.budget,
               })
               if (!updated.items.length)
                 return { kind: 'cart', cart: updated, text: 'Removed. Your cart is empty.' }
@@ -664,16 +859,16 @@ export async function chat(req: Request, res: Response) {
         if (!Number.isInteger(count) || count < 1 || count > 100)
           return ask('How many portions would you like, from 1 to 100?')
         const direct = ordinal >= 0 || /^(?:please )?add (?:it|that|this|the top one)/i.test(text)
-        const limit = Math.min(f.max_price ?? Infinity, p.budget)
+        const unitLimit = Math.min(f.max_price ?? Infinity, p.budget)
         s.filters = f
         if (!direct && intent === 'select' && !plan.specific)
           return ask('Which dish should I look up?')
         const selections = direct
           ? null
-          : await call('search_restaurants', { ...f, max_price: limit, limit: 100 })
+          : await call('search_restaurants', { ...f, max_price: unitLimit, limit: 100 })
         const previous = s.choices[0]
         const eligible = (selections?.dishes ?? s.choices).filter(
-          (d) => !exclusion(d, p, f) && d.price <= limit,
+          (d) => !exclusion(d, p, f) && d.price <= unitLimit,
         )
         const options = eligible
           .filter(
@@ -686,6 +881,8 @@ export async function chat(req: Request, res: Response) {
           .filter((d) => !f.query || normalize(d.name).includes(f.query))
         if (direct && !options[Math.max(ordinal, 0)]) return ask('Which dish should I add?')
         const chosen = options[Math.max(ordinal, 0)]
+        if (direct && chosen && chosen.id !== s.choices[Math.max(ordinal, 0)]?.id)
+          return ask('That option is no longer eligible. Would you like a fresh search?')
         if (!chosen) {
           s.choices = []
           const clash = f.query?.includes('egg')
@@ -708,12 +905,12 @@ export async function chat(req: Request, res: Response) {
               limit: 3,
             })
             const min = alternatives.dishes[0]?.price
-            if (min && min * count > limit)
+            if (min && min * count > p.budget)
               return ask(
-                'Even the lowest matching price for ' +
+                'No matching option was found. Even the cheapest available alternative for ' +
                   count +
                   ' portions exceeds ₹' +
-                  limit +
+                  p.budget +
                   '. Orders above ₹2,000 also need a second approval. Would you like fewer portions?',
               )
           }
@@ -730,15 +927,15 @@ export async function chat(req: Request, res: Response) {
         const choices = (unique.length >= 3 ? unique : options).slice(0, 4)
         if (!direct) s.choices = choices
         if (intent === 'select') {
-          if (chosen.price * count > limit)
+          if (chosen.price * count > p.budget)
             return ask(
               'That comes to ₹' +
                 chosen.price * count +
                 ', above your ₹' +
-                limit +
+                p.budget +
                 ' limit. Would you like fewer portions?',
             )
-          await call('add_to_cart', { dish_id: chosen.id, quantity: count, max_total: limit })
+          await call('add_to_cart', { dish_id: chosen.id, quantity: count, max_total: p.budget })
           return review()
         }
         if (named && !plan.another) {
@@ -858,12 +1055,13 @@ export async function chat(req: Request, res: Response) {
                 const write = task.specialist === 'planning-write'
                 const key =
                   write && request_id ? agentTaskWriteKey(uid, request_id, task.id) : undefined
+                workflow.beforePlanning(task.text, write)
                 const result = planningChat(uid, task.text, write, key)
                 if (!result) fail('PLAN_CONFLICT', 'Choose a spending or planning view.')
                 value = {
                   reply: { ...result, trace: [], model: 'local', tokens: null, intent: 'planning' },
                 }
-              } else value = await makeReply(task.text, undefined, true)
+              } else value = await makeReply(task.text, undefined, true, undefined, task.id)
             } catch (error) {
               value = {
                 reply: {
@@ -878,7 +1076,12 @@ export async function chat(req: Request, res: Response) {
               }
             }
             const status = skipped ? 'skipped' : value.reply.kind
-            if (request_id) recordRequestTask(uid, request_id, task.id, status, value.reply)
+            // Preserve running versus unstarted when the client or deadline
+            // interrupts a handoff. A running write must be reconciled by receipt.
+            const interrupted =
+              signal.aborted || value.failure === 'CANCELLED' || value.failure === 'DEADLINE'
+            if (request_id && !interrupted)
+              recordRequestTask(uid, request_id, task.id, status, value.reply)
             statuses.set(task.id, status)
             workflow.step(
               'supervisor',
@@ -924,20 +1127,52 @@ export async function chat(req: Request, res: Response) {
       }
       workflow.route('mixed')
     } else {
-      const planWrite = !!request_id && !action_id && planCreationPattern.test(text)
-      if (planWrite) {
-        createRequestTasks(uid, request_id!, [{ id: 1, text, specialist: 'planning-write' }])
+      const planningRead = !action_id && correctedPlanningRead(text)
+      const canonical = canonicalClause(text)
+      const single =
+        planningRead ||
+        (!action_id && planCreationPattern.test(canonical) ? canonical : undefined) ||
+        (!action_id &&
+        [
+          'View cart',
+          'Add the first one',
+          'Add the second one',
+          'Add the third one',
+          'Add the fourth one',
+        ].includes(canonical)
+          ? canonical
+          : text)
+      const planWrite = !!request_id && !action_id && planCreationPattern.test(canonical)
+      if (request_id) {
+        createRequestTasks(uid, request_id, [
+          {
+            id: 1,
+            text: planWrite ? canonical : planningRead || text,
+            specialist: planWrite
+              ? 'planning-write'
+              : planningRead
+                ? 'planning-read'
+                : 'conversation',
+          },
+        ])
         recordAgentRecoveryPolicy(uid, request_id!)
         recordRequestTask(uid, request_id!, 1, 'running')
       }
       const writeKey = planWrite ? agentTaskWriteKey(uid, request_id!, 1) : undefined
-      const result = await makeReply(text, action_id, false, writeKey)
-      if (planWrite) recordRequestTask(uid, request_id!, 1, result.reply.kind, result.reply)
+      const result = await makeReply(single, action_id, false, writeKey)
+      if (request_id) recordRequestTask(uid, request_id, 1, result.reply.kind, result.reply)
       reply = result.reply
       action = result.action
       failure = result.failure
       if (req.get('X-Genie-Evaluation') === '1') send('evaluation', result.evidence())
     }
+    workflow.remaining()
+    workflow.step('result', 'commerce-outcome', 0, {
+      outcome: reply.kind,
+      total: reply.order?.total ?? reply.cart?.total,
+      receipt: reply.order?.order_id,
+      lineCount: reply.cart?.items.length,
+    })
     reply.flow_id = workflow.id
     s.turns = [...s.turns.slice(-11), { input: text, reply }]
     const persistStart = performance.now()
@@ -958,6 +1193,7 @@ export async function chat(req: Request, res: Response) {
     workflow.finish('error', e instanceof Fault ? e.code : 'ERROR')
     send('error', errorResult(e))
   } finally {
+    res.off('close', disconnect)
     active.delete(uid)
     res.end()
   }

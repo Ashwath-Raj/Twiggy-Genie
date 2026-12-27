@@ -1,0 +1,6 @@
+5 Pune matched/open/profile 0 0 0 min subtotal None cap 400 within cap 0
+6 20 local restaurants, exact name matches 0 R007 is Dosa Junction 7
+15 Delhi matched/open/profile 0 0 0 min subtotal None cap None within cap 0
+20 Mumbai matched/open/profile 0 0 0 min subtotal None cap 150 within cap 0
+29 Pune matched/open/profile 0 0 0 min subtotal None cap None within cap 0
+34 Hyderabad matched/open/profile 0 0 0 min subtotal None cap 150 within cap 0

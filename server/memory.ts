@@ -1,6 +1,8 @@
-import { mutate } from './mutation-receipts.ts'
-import { eraseEpisodes } from './episodes.ts'
-import { clearRecommendationFeedback } from './recommendation-feedback.ts'
+import { recordErasure } from './persistence/erasures.ts'
+import { safePreferenceText } from './security/redaction.ts'
+import { mutate } from './persistence/mutation-receipts.ts'
+import { eraseEpisodes } from './preferences/episodes.ts'
+import { clearRecommendationFeedback } from './preferences/recommendation-feedback.ts'
 import { z } from 'zod'
 import { all, one, run, db, hash, tx, user } from './db.ts'
 import type { Item } from './catalogue.ts'
@@ -203,7 +205,12 @@ function snapshot(uid: number) {
 export function memory(uid: number) {
   return db.isTransaction ? snapshot(uid) : tx(() => snapshot(uid))
 }
-const memoryValue = z.string().trim().min(1).max(80)
+const memoryValue = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .refine(safePreferenceText, 'Remove contact details and credentials from this request.')
 function parsePriceRange(value?: string) {
   const match = value?.match(/^(\d{1,7}) *[-–] *(\d{1,7})$/)
   if (!match) return null
@@ -261,6 +268,7 @@ function addMemoryInTx(uid: number, input: unknown, origin: 'chat' | 'inspector'
   const facts = memory(uid).facts
   const previous = facts.find((f) => f.key === key)
   if (previous?.source === 'user' && previous.value === value) return previous
+  if (previous?.source === 'user') recordErasure(db, uid, 'fact', key)
   if (previous?.source !== 'user' && facts.filter((f) => f.source === 'user').length >= 50)
     fail('LIMIT', 'Remove a saved preference before adding another.')
   const fact: Fact = {
@@ -295,6 +303,7 @@ export function saveMemory(uid: number, input: unknown, requestKey?: string) {
 }
 const keySchema = z.string().regex(/^[0-9a-f]{64}$/)
 function forget(uid: number, key: string) {
+  recordErasure(db, uid, 'fact', key)
   const seq = one<{ m: number }>(
     'SELECT COALESCE(MAX(seq),0) m FROM memory_orders WHERE uid=?',
     uid,
@@ -323,6 +332,7 @@ export function editMemory(uid: number, key: string, input?: unknown, requestKey
       const value = normalizedValue(kind, entered)
       const next = keyFor(kind, value)
       if (next !== key) forget(uid, key)
+      else recordErasure(db, uid, 'fact', key)
       const fact: Fact = {
         key: next,
         kind,
@@ -334,13 +344,14 @@ export function editMemory(uid: number, key: string, input?: unknown, requestKey
         orderIds: [],
       }
       run('INSERT OR REPLACE INTO memory_facts VALUES(?,?,?)', uid, next, JSON.stringify(fact))
-      revision(uid, next, 'user correction', old.value + ' → ' + value)
+      revision(uid, next, 'user correction', value)
       return { ok: true }
     },
   )
 }
 export function clearMemory(uid: number, requestKey?: string) {
   return mutate(uid, 'memory:clear', requestKey, {}, () => {
+    recordErasure(db, uid, 'all')
     for (const table of ['memory_orders', 'memory_revisions', 'memory_facts', 'memory_cutoffs'])
       run('DELETE FROM ' + table + ' WHERE uid=?', uid)
     eraseEpisodes(uid)

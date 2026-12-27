@@ -1,0 +1,103 @@
+{"screen": "Saved meal plan", "assertions": ["committed response dropped", "reloaded", "identical retry key", "one plan"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "meal options", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "Meal substitution", "assertions": ["current options", "no automatic change"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Schedule editor", "assertions": ["single meal", "unsaved draft"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Saved dish after reload", "assertions": ["one selection persists"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "group invitation", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "Group invitation", "assertions": ["host review required", "guest menu loaded"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Cart and proposals", "assertions": ["one retained item", "invitation", "host declined"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Chat and checkout", "assertions": ["preview", "zero purchases before consent"], "widths": [320, 390, 1280], "keyboard": "page", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "order timeline", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "Receipt and order timeline", "assertions": ["approved", "cancelled", "receipt persisted after reload"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "your account", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "restaurants and dishes", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "Storefront", "assertions": ["menu success", "empty message disabled"], "widths": [320, 390, 1280], "keyboard": "page", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Shopper tools", "assertions": ["operator actions hidden"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Account sign in", "assertions": ["email validation"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Account recovery", "assertions": ["code required", "minimum password length"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Account registration", "assertions": ["invalid email", "corrected email"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Cart", "assertions": ["empty"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Saved dishes", "assertions": ["empty"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "order history", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": true}
+{"screen": "Order history", "assertions": ["empty"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Filters", "assertions": ["price validation"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Explore dishes", "assertions": ["empty after filtering"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Restaurants", "assertions": ["available restaurants"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Dish details", "assertions": ["catalogue selection"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "restaurant menu", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "Restaurant menu", "assertions": ["success"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "recent preferences", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "Preferences", "assertions": ["validation", "profile loaded"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Save preferences", "assertions": ["pending disabled", "503", "error", "manual resubmit", "success"]}
+{"screen": "Preferences", "assertions": ["persisted after reload"]}
+{"screen": "preference memory", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": true}
+{"screen": "Preference memory", "assertions": ["empty"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Find dishes", "assertions": ["pending disabled", "503", "error", "manual resubmit", "success"]}
+{"screen": "Food discovery", "assertions": ["validated search", "matches"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "recommendation groups", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "Find recommendations", "assertions": ["pending disabled", "503", "error", "manual resubmit", "success"]}
+{"screen": "Meal recommendations", "assertions": ["success"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "meal plans", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": true}
+{"screen": "Meal plans", "assertions": ["empty", "budget validation"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "scheduled drafts", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "current cart", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "previous orders", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Scheduled drafts", "assertions": ["empty", "cart and order sources restored"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "shared groups", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": true}
+{"screen": "group restaurants", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Shared groups", "assertions": ["empty", "contribution validation"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "shared cart", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "group menu", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Group editor", "assertions": ["invitation", "no contribution until selection", "recovered menu"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "spending", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "Spending", "assertions": ["date validation"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "evaluation runs", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": true}
+{"screen": "Genie Bench", "assertions": ["empty filtered cases", "shopper read access"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Interrupted selection", "assertions": ["mixed script", "dependent tasks", "reloaded review", "no implicit write"], "widths": [320, 390, 1280], "keyboard": "page", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Interrupted selection", "assertions": ["explicit cart consent", "persisted once after reload", "zero orders"]}
+{"screen": "operator records", "assertions": ["loading", "actual 403", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "session investigation", "assertions": ["loading", "503", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "workflow steps", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Workflows", "assertions": ["empty filter", "actual foreign investigation 404", "identity hidden", "owner request joined"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "catalogue versions", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Catalogue intake", "assertions": ["malformed submission rejected"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "catalogue details", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Catalogue version detail", "assertions": ["stored draft", "source and history", "no publication"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Policy decisions", "assertions": ["successful navigation"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Run comparison", "assertions": ["pending disabled", "503", "error", "manual resubmit", "success"]}
+{"screen": "Experiments", "assertions": ["paired comparison", "report expanded"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Model registry", "assertions": ["active configuration"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Inspect candidates", "assertions": ["pending disabled", "503", "error", "manual resubmit", "success"]}
+{"screen": "Retrieval explorer", "assertions": ["validation", "ranked candidates"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Search graph", "assertions": ["pending disabled", "503", "error", "manual resubmit", "success"]}
+{"screen": "Knowledge graph", "assertions": ["validation", "relationships"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Operator memory", "assertions": ["empty"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "official fixtures", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "evaluation context", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "run evidence", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "evaluation archive", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "evaluation cases", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Operator Bench", "assertions": ["empty suite selection disabled"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "run comparison", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Bench comparison", "assertions": ["second real run selected", "comparison retry"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Storage and recovery", "assertions": ["index status"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Experiments", "assertions": ["persisted after reload"]}
+{"screen": "restaurant operations", "assertions": ["loading", "actual 403", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "Restaurant operations", "assertions": ["validation", "authorized menu"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Restaurant hours and activity", "assertions": ["editable schedule", "audit history expanded"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "scenario reports", "assertions": ["loading", "actual 403", "alert", "keyboard retry", "HTTP 200", "success"], "suppressedFalseEmpty": false}
+{"screen": "scenario jobs", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "saved scenarios", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Digital twin", "assertions": ["validation", "role restored"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Scenario editor", "assertions": ["empty timeline disabled", "two events reordered"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Saved scenarios", "assertions": ["save", "remove an event", "reload restores event"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "saved scan list", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "saved scan detail", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Menu scan review", "assertions": ["stored transcription", "required name", "no publication"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "price update permissions", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "restaurant prices", "assertions": ["503", "error", "keyboard retry", "same request", "loading", "HTTP 200", "success"]}
+{"screen": "Reviewed price mapping", "assertions": ["no implicit update", "consent validation", "operator scope"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Menu scan review", "assertions": ["persisted after reload", "mapping cleared"]}
+{"screen": "Cart price limits", "assertions": ["two portions", "unit and total caps", "retained after reload"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"screen": "Blocked cart", "assertions": ["zero budget", "original lines retained", "approval disabled"], "widths": [320, 390, 1280], "keyboard": "Tab", "axeByWidth": {"320": 0, "390": 0, "1280": 0}, "axeViolations": 0}
+{"status": "PASS", "events": 102, "screens": 53, "axeViolations": 0, "pageErrors": 0}

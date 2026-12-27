@@ -1,3 +1,4 @@
+import { safePreferenceText } from './security/redaction.ts'
 import { z } from 'zod'
 import { all, one } from './db.ts'
 import { combine, effective } from './policy.ts'
@@ -7,7 +8,7 @@ import { ingredientLink, vocabulary } from './retrieval-ontology.ts'
 import { discover, rankDocuments, type SearchDocument } from './retrieval-hybrid.ts'
 import { datasetVersion } from './control-runtime.ts'
 export const collectionInput = z.strictObject({
-  query: z.string().trim().min(1).max(100),
+  query: z.string().trim().min(1).max(100).refine(safePreferenceText),
   collection: z.enum(['dishes', 'restaurants', 'terms', 'preferences', 'context', 'evaluations']),
 })
 type Collection = z.infer<typeof collectionInput>['collection']

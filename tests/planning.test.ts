@@ -575,11 +575,20 @@ test('reminder retries replay the same draft and reject a changed occurrence or 
     results[0].id,
     body.due,
     uid,
-    Date.now(),
+    body.due,
   )
   const readKey = 'acknowledge-original'
   await request(token, path + '/read', { due: body.due }, 200, 'POST', readKey)
   await request(token, path + '/read', { due: body.due }, 200, 'POST', readKey)
+  // Simulate the local clock moving behind the delivery timestamp.
+  assert.equal(
+    one<{ seen_at: number }>(
+      'SELECT seen_at FROM reminder_notices WHERE uid=? AND reminder=?',
+      uid,
+      results[0].id,
+    )?.seen_at,
+    body.due,
+  )
   await request(token, path + '/read', { due: body.due + 1 }, 409, 'POST', readKey)
   const pending = { action: 'prepare' }
   const prepared = await request(token, path, pending, 200, 'POST', 'prepare-original')
@@ -748,4 +757,21 @@ test('edited meal carts separate extras and aggregate multiple receipt-backed pl
   assert.equal(comparison.actual, price)
   assert.equal(comparison.unplanned, price)
   assert.equal(replacement.subtotal, 2 * price)
+})
+
+test('only the host can discard a staged group and retries leave later personal edits intact', async () => {
+  const host = await fresh()
+  const { group } = await request(host, 'shared-groups', { restaurant_id: 'R001', budget: 1000 })
+  const path = 'shared-groups/' + group.id
+  await request(host, path, { action: 'line', dish_id: 'D0001', quantity: 1 })
+  await request(host, path, { action: 'lock' })
+  await request(host, path, { action: 'stage' })
+  const discard = (token: string, status: number) =>
+    request(token, path + '/discard', { clear_cart: true }, status, 'POST', 'discard-group-01')
+  await discard(await fresh(), 404)
+  assert.equal((await discard(host, 200)).state, 'open')
+  assert.equal((await request(host, 'cart', {})).items.length, 0)
+  await request(host, 'cart/items', { dish_id: 'D0001', quantity: 1, mode: 'add' })
+  await discard(host, 200)
+  assert.equal((await request(host, 'cart', {})).items.length, 1)
 })

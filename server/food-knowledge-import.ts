@@ -1,4 +1,4 @@
-import { mutate } from './mutation-receipts.ts'
+import { mutate } from './persistence/mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
 import type { Express, RequestHandler } from 'express'
 import { z } from 'zod'

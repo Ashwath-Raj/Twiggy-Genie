@@ -1,0 +1,111 @@
+DESCRIPTION search_restaurants Find matching restaurants and eligible dishes in the delivery city. Prices in INR, times in minutes. Use open_only false to include closed restaurants.
+DESCRIPTION get_menu Read restaurant details and eligible dishes in the delivery city. Account and current-order restrictions still apply.
+DESCRIPTION add_to_cart Add units, set an absolute quantity with mode set (zero removes), or atomically substitute using replace_dish_id. Optional also lines are added in the same transaction. Use an Idempotency-Key HTTP header for safe retries.
+DESCRIPTION view_cart Read your cart, including any blocked lines, server totals and simulated ETA. This does not authorize checkout.
+DESCRIPTION preview_order Creates a single-use, five-minute preview tied to this login and exact cart, replacing earlier previews. Show this preview and ask for approval. For requires_renewal, collect separate high-value approval, then call again with renew_confirmation_id set to the first ID and ask for final confirmation.
+DESCRIPTION place_order Only after explicit user approval of the latest preview. Consumes its confirmation_id exactly once, reserves stock and clears the cart. Retry with the original Idempotency-Key.
+DESCRIPTION track_order Read the current simulated status of your order.
+DESCRIPTION cancel_order Cancel your own PLACED or ACCEPTED order after explicit approval. Restores its reserved inventory. Retry with the original Idempotency-Key.
+DESCRIPTION create_group_order Create a separate shared cart for an open restaurant. Send an Idempotency-Key to avoid duplicate groups. The invitation is returned only on creation. Share it only with intended participants.
+DESCRIPTION join_group_order Join an open group with its invitation and your personal contribution limit in INR.
+DESCRIPTION get_group_cart Read contributions and the lock state of a shared group you belong to.
+DESCRIPTION generate_meal_plan Save a draft plan for up to two weeks using eligible catalogue dishes and an allocated total budget in INR. Use an Idempotency-Key for safe retries. Checkout requires a separate cart and approval.
+DESCRIPTION remove_from_cart Remove an item from your cart. This changes cart contents and invalidates any preview.
+DESCRIPTION update_cart_item Set the absolute quantity of a cart item. Zero removes it. The cart is revalidated before saving.
+DESCRIPTION get_user_preferences Read current account preferences and saved delivery locations.
+DESCRIPTION update_user_preferences After the user asks to update their saved preferences, apply only the supplied fields. Validates the cart against the new profile, and revokes earlier previews.
+DESCRIPTION get_order_history Read the current account’s 100 most recent simulated orders.
+DESCRIPTION get_recommendations Get policy-filtered recommendations with contextual explanations. Read-only.
+DESCRIPTION get_delivery_estimate Read a simulated ETA range for a dish or the current cart, with preparation and straight-line travel assumptions.
+DESCRIPTION get_restaurant_availability Read a restaurant’s open status, listed hours and delivery-city coverage.
+DESCRIPTION get_order_receipt Read a simulated receipt and the recorded status history for one of your own orders.
+PASS SDK rejected malformed service output search_restaurants
+SDK_MUTATIONS search_restaurants 21 array dish-time enum extra match-count missing.count missing.dishes missing.excluded missing.restaurants mixed nested-extra nested-missing nested-structure oversize range restaurant-link type type.count type.dishes type.excluded type.restaurants
+PASS search_restaurants input/output schema, JSON text parity, malformed outputs rejected 12 read or consent
+PASS SDK rejected malformed service output get_menu
+SDK_MUTATIONS get_menu 24 array dish-time enum extra match-count menu-identity missing.count missing.dishes missing.excluded missing.restaurant missing.restaurants mixed nested-extra nested-missing nested-structure oversize range restaurant-link type type.count type.dishes type.excluded type.restaurant type.restaurants
+PASS get_menu input/output schema, JSON text parity, malformed outputs rejected 14 read or consent
+PASS SDK rejected malformed service output get_restaurant_availability
+SDK_MUTATIONS get_restaurant_availability 32 enum extra hours missing.accepts_orders missing.city missing.delivers_to_city missing.enforces_daily_hours missing.hours missing.listed_hours_open missing.name missing.open missing.reason missing.restaurant_id missing.schedule missing.status_basis missing.timezone mixed oversize type type.accepts_orders type.city type.delivers_to_city type.enforces_daily_hours type.hours type.listed_hours_open type.name type.open type.reason type.restaurant_id type.schedule type.status_basis type.timezone
+PASS get_restaurant_availability input/output schema, JSON text parity, malformed outputs rejected 30 read or consent
+PASS SDK rejected malformed service output get_delivery_estimate
+SDK_MUTATIONS get_delivery_estimate 30 enum eta-components eta-window extra missing.assumedSpeedKph missing.deliveryDelayMinutes missing.destinationBasis missing.distanceKm missing.minutes missing.preparationDelayMinutes missing.preparationMinutes missing.simulated missing.travelMinutes missing.window mixed nested-extra nested-structure oversize range type type.assumedSpeedKph type.deliveryDelayMinutes type.destinationBasis type.distanceKm type.minutes type.preparationDelayMinutes type.preparationMinutes type.simulated type.travelMinutes type.window
+PASS get_delivery_estimate input/output schema, JSON text parity, malformed outputs rejected 24 read or consent
+PASS SDK rejected malformed service output get_recommendations
+SDK_MUTATIONS get_recommendations 20 array enum extra missing.alternatives missing.context missing.pairs missing.picks mixed nested-extra nested-missing nested-structure oversize pick-budget range totals type type.alternatives type.context type.pairs type.picks
+PASS get_recommendations input/output schema, JSON text parity, malformed outputs rejected 12 read or consent
+PASS denial add_to_cart RESTRICTED
+PASS SDK rejected malformed service output view_cart
+SDK_MUTATIONS view_cart 33 array cart-time enum extra missing.city missing.delivery_fee missing.destination missing.discount missing.eta missing.items missing.limits missing.subtotal missing.tax missing.total missing.version mixed nested-extra nested-structure oversize range totals type type.city type.delivery_fee type.destination type.discount type.eta type.items type.limits type.subtotal type.tax type.total type.version
+PASS view_cart input/output schema, JSON text parity, malformed outputs rejected 26 read or consent
+PASS SDK rejected malformed service output add_to_cart
+SDK_MUTATIONS add_to_cart 34 array cart-time enum extra missing.city missing.delivery_fee missing.destination missing.discount missing.eta missing.items missing.limits missing.subtotal missing.tax missing.total missing.version mixed nested-extra nested-missing nested-structure oversize range totals type type.city type.delivery_fee type.destination type.discount type.eta type.items type.limits type.subtotal type.tax type.total type.version
+PASS add_to_cart input/output schema, JSON text parity, malformed outputs rejected 26 keyed replay
+PASS view_cart input/output schema, JSON text parity, malformed outputs rejected 26 read or consent
+PASS search_restaurants input/output schema, JSON text parity, malformed outputs rejected 12 read or consent
+PASS denial add_to_cart MIXED
+PASS SDK rejected malformed service output update_cart_item
+SDK_MUTATIONS update_cart_item 34 array cart-time enum extra missing.city missing.delivery_fee missing.destination missing.discount missing.eta missing.items missing.limits missing.subtotal missing.tax missing.total missing.version mixed nested-extra nested-missing nested-structure oversize range totals type type.city type.delivery_fee type.destination type.discount type.eta type.items type.limits type.subtotal type.tax type.total type.version
+PASS update_cart_item input/output schema, JSON text parity, malformed outputs rejected 26 keyed replay
+PASS SDK rejected malformed service output remove_from_cart
+SDK_MUTATIONS remove_from_cart 33 array cart-time enum extra missing.city missing.delivery_fee missing.destination missing.discount missing.eta missing.items missing.limits missing.subtotal missing.tax missing.total missing.version mixed nested-extra nested-structure oversize range totals type type.city type.delivery_fee type.destination type.discount type.eta type.items type.limits type.subtotal type.tax type.total type.version
+PASS remove_from_cart input/output schema, JSON text parity, malformed outputs rejected 26 keyed replay
+PASS SDK rejected malformed service output update_user_preferences
+SDK_MUTATIONS update_user_preferences 14 array enum extra missing.profile missing.removed mixed nested-extra nested-missing nested-structure oversize range type type.profile type.removed
+PASS update_user_preferences input/output schema, JSON text parity, malformed outputs rejected 8 keyed replay
+PASS SDK rejected malformed service output get_user_preferences
+SDK_MUTATIONS get_user_preferences 23 array enum extra missing.addresses missing.allergens missing.budget missing.city missing.diet missing.dislikes missing.memory missing.name mixed oversize range type type.addresses type.allergens type.budget type.city type.diet type.dislikes type.memory type.name
+PASS get_user_preferences input/output schema, JSON text parity, malformed outputs rejected 20 read or consent
+PASS get_user_preferences input/output schema, JSON text parity, malformed outputs rejected 20 read or consent
+PASS SDK rejected malformed service output create_group_order
+SDK_MUTATIONS create_group_order 16 array duplicate-member enum extra group-order missing.group mixed nested-extra nested-missing nested-structure oversize range totals type type.group unknown-member
+PASS create_group_order input/output schema, JSON text parity, malformed outputs rejected 6 keyed replay
+PASS denial get_group_cart NOT_FOUND
+PASS SDK rejected malformed service output join_group_order
+SDK_MUTATIONS join_group_order 32 array duplicate-member enum extra group-order missing.id missing.lines missing.order_id missing.organizer missing.participants missing.restaurant missing.self missing.state missing.total mixed nested-extra nested-missing nested-structure oversize range totals type type.id type.lines type.order_id type.organizer type.participants type.restaurant type.self type.state type.total unknown-member
+PASS join_group_order input/output schema, JSON text parity, malformed outputs rejected 22 keyed replay
+PASS SDK rejected malformed service output get_group_cart
+SDK_MUTATIONS get_group_cart 32 array duplicate-member enum extra group-order missing.id missing.lines missing.order_id missing.organizer missing.participants missing.restaurant missing.self missing.state missing.total mixed nested-extra nested-missing nested-structure oversize range totals type type.id type.lines type.order_id type.organizer type.participants type.restaurant type.self type.state type.total unknown-member
+PASS get_group_cart input/output schema, JSON text parity, malformed outputs rejected 22 read or consent
+PASS SDK rejected malformed service output generate_meal_plan
+SDK_MUTATIONS generate_meal_plan 32 array enum extra missing.budget missing.days missing.id missing.meals missing.name missing.perMeal missing.slots missing.start missing.total mixed nested-extra nested-missing nested-structure oversize per-meal range schedule-length slot-date totals type type.budget type.days type.id type.meals type.name type.perMeal type.slots type.start type.total
+PASS generate_meal_plan input/output schema, JSON text parity, malformed outputs rejected 22 keyed replay
+PASS add_to_cart input/output schema, JSON text parity, malformed outputs rejected 26 read or consent
+PASS SDK rejected malformed service output preview_order
+SDK_MUTATIONS preview_order 46 array blocked cart-time closed conflicting-allergen empty enum exceeds-limit extra missing.city missing.confirmation_id missing.delivery_fee missing.destination missing.discount missing.eta missing.expires_at missing.items missing.limits missing.requires_renewal missing.subtotal missing.tax missing.total missing.version mixed nested-extra nested-missing nested-structure oversize range totals type type.city type.confirmation_id type.delivery_fee type.destination type.discount type.eta type.expires_at type.items type.limits type.requires_renewal type.subtotal type.tax type.total type.version unresolved
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS preview_order input/output schema, JSON text parity, malformed outputs rejected 32 read or consent
+PASS 12 distinct 32-byte preview IDs, sole active digest with five-minute expiry
+PASS denial place_order INVALID_CONFIRMATION
+PASS SDK rejected malformed service output place_order
+SDK_MUTATIONS place_order 50 array blocked cart-time closed conflicting-allergen empty enum exceeds-limit extra missing.city missing.created missing.delivery_fee missing.destination missing.discount missing.eta missing.items missing.limits missing.order_id missing.simulated missing.simulation missing.status missing.subtotal missing.tax missing.total missing.version mixed nested-extra nested-missing nested-structure oversize range totals type type.city type.created type.delivery_fee type.destination type.discount type.eta type.items type.limits type.order_id type.simulated type.simulation type.status type.subtotal type.tax type.total type.version unresolved
+PASS place_order input/output schema, JSON text parity, malformed outputs rejected 36 keyed replay
+PASS denial place_order INVALID_CONFIRMATION
+PASS SDK rejected malformed service output track_order
+SDK_MUTATIONS track_order 50 array blocked cart-time closed conflicting-allergen empty enum exceeds-limit extra missing.city missing.created missing.delivery_fee missing.destination missing.discount missing.eta missing.items missing.limits missing.order_id missing.simulated missing.simulation missing.status missing.subtotal missing.tax missing.total missing.version mixed nested-extra nested-missing nested-structure oversize range totals type type.city type.created type.delivery_fee type.destination type.discount type.eta type.items type.limits type.order_id type.simulated type.simulation type.status type.subtotal type.tax type.total type.version unresolved
+PASS track_order input/output schema, JSON text parity, malformed outputs rejected 36 read or consent
+PASS denial track_order NOT_FOUND
+PASS denial cancel_order NOT_FOUND
+PASS denial get_order_receipt NOT_FOUND
+PASS SDK rejected malformed service output cancel_order
+SDK_MUTATIONS cancel_order 50 array blocked cart-time closed conflicting-allergen empty enum exceeds-limit extra missing.city missing.created missing.delivery_fee missing.destination missing.discount missing.eta missing.items missing.limits missing.order_id missing.simulated missing.simulation missing.status missing.subtotal missing.tax missing.total missing.version mixed nested-extra nested-missing nested-structure oversize range totals type type.city type.created type.delivery_fee type.destination type.discount type.eta type.items type.limits type.order_id type.simulated type.simulation type.status type.subtotal type.tax type.total type.version unresolved
+PASS cancel_order input/output schema, JSON text parity, malformed outputs rejected 36 keyed replay
+PASS SDK rejected malformed service output get_order_receipt
+SDK_MUTATIONS get_order_receipt 17 array enum extra first-event missing.events missing.order mixed nested-extra nested-missing nested-structure oversize range receipt-status totals type type.events type.order
+PASS get_order_receipt input/output schema, JSON text parity, malformed outputs rejected 8 read or consent
+PASS SDK rejected malformed service output get_order_history
+SDK_MUTATIONS get_order_history 14 array duplicate-receipt enum extra missing.orders mixed nested-extra nested-missing nested-structure oversize range totals type type.orders
+PASS get_order_history input/output schema, JSON text parity, malformed outputs rejected 6 read or consent
+PASS get_order_history input/output schema, JSON text parity, malformed outputs rejected 6 read or consent
+PASS consumed preview digest linked to single stored order and two audit states
+PASS 21 output contracts, nine keyed writes, separate consent, persisted cancelled receipt, single plan and empty cart

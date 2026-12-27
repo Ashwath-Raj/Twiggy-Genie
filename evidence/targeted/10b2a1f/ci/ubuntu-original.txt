@@ -1,0 +1,4 @@
+Docker 29.1.3, fresh Ubuntu 24.04 guest with containerd image store, original downloaded package.
+Package verification failed for loaded Docker image ID
+Original configuration sha256:cb89c7065f8992a3088655fe61b0ca8e9aa6e8445470c8be10cc7a87bfee0a0e
+Observed Docker OCI manifest sha256:537aa9f649bbccee38f98acb3424f72840c42fe471452e65ffe6c0d3296b8c3c

@@ -1,6 +1,6 @@
 # Local verification and release
 
-The GitHub Actions workflow **Verify ordering** checks pull request merge candidates and pushes to `main` and version tags. The workflow cancels superseded pull request runs. Manual releases run independently. Builds use the checked-in lockfile and digest-pinned Node image. Each PR verifies the exported package and the required `verify` check enforces release policy. Browser, ranking and Inspector checks use the same running image that is checked for persistence and exported for release.
+The GitHub Actions workflow **Verify ordering** checks exact pull request heads and pushes to `main` and version tags. The workflow cancels superseded pull request runs. Manual releases run independently. Builds use the checked-in lockfile and digest-pinned Node image. Each PR verifies the exported package and the required `verify` check enforces release policy. Browser, ranking and Inspector checks use the same running image that is checked for persistence and exported for release.
 
 ## Run from a clean checkout
 
@@ -14,15 +14,23 @@ npm test
 npm run bench
 ```
 
-The test and start scripts download and verify the pinned local model files. To run a clean Docker build using the commit as the revision:
+The test and start scripts download and verify the pinned local model files. For a development build, leave BUILD_REVISION at its default of `local`. The source Compose file can start this unversioned image only.
 
 ```sh
-docker build --build-arg BUILD_REVISION="$(git rev-parse HEAD)" -t twiggy:local .
+docker build -t twiggy:local .
 docker compose up -d --pull never
 curl --fail http://127.0.0.1:3000/health
 ```
 
-Open http://127.0.0.1:3000/. `docker compose down` stops the app and retains the volume. `TWIGGY_PORT` can select another loopback port.
+Open http://127.0.0.1:3000/. Source Compose explicitly selects local evaluation mode on loopback. Set `TWIGGY_PORT` for another port. Run `docker compose down` to stop the app and retain the volume. Keep this project separate from the release installation.
+
+### Versioned images
+
+CI supplies the exact Git revision and a distinct build identity. Every revisioned container requires production configuration, even when launched directly. Launching one with the source Compose file, missing evidence or test flags fails. Use the bundle's Compose file and run its `verify-image.sh` first. That script checks platform, source label, release evidence, vulnerability report and SBOM. It verifies a classic image configuration digest directly. On the containerd image store it verifies the Docker-reported manifest against the checksummed package and confirms the manifest references the qualified configuration. See the [Ubuntu operator guide](../deployment/SELF_HOSTED.md).
+
+The release launcher mounts `preflight.json` read-only and supplies the expected Docker ID and the SHA-256 of that record. Startup checks the identity, revision, eligibility, installed assets and source before opening the shopper database. After migration it compares the SQL schema, scan, evaluation window, dataset and active configuration before serving requests. Protect the package and its independent checksum. The application cannot inspect its own Docker daemon or protect against an administrator who replaces both launcher and evidence.
+
+A change to a prompt, model, provider, parameters or runtime configuration invalidates the previous evidence. A local profile can run an isolated diagnostic. By default provider changes record an approval requirement. The optional Ollama diagnostic is restricted to the local model and loopback. Reports are written as `evaluation-UUID.json` beside the database. A diagnostic cannot authorize startup.
 
 ## Extract and install a local release
 
@@ -37,6 +45,7 @@ tar -xzf twiggy-*.tar.gz -C twiggy
 cd twiggy
 sha256sum --check SHA256SUMS
 docker image load --input twiggy-image.tar.gz
+bash verify-image.sh
 docker compose up -d --pull never
 curl --fail http://127.0.0.1:3000/health
 ```
@@ -45,25 +54,23 @@ The package records the commit and exact Docker image ID. Archive names, ownersh
 
 ## Security evidence
 
-The integrity job runs formatting, TypeScript, workflow and shell checks, scans the change range for secrets, and publishes the npm audit and dependency SBOM. The packaged job publishes a CycloneDX inventory and the full image scan. The scanner database timestamp is included in the package and CI evidence. The required verification check fails when any HIGH or CRITICAL image finding is reported, or when source, application or package qualification fails. Manual dispatch can upload the local candidate and its checksums for review even when security approval fails. [Advisory inventory](../archive/remediation/SECURITY_REMEDIATION.md) The builder uses npm to install and test the application. The pinned runtime starts Node directly. It includes the locally compiled eSpeak NG command and its corresponding source under `/usr/local/share/doc/espeak-ng/`. The PDF renderer runs as a bounded Node subprocess. Existing data volumes use UID and GID 1000. Downloaded scanner archives are pinned by version and SHA-256.
+The integrity job runs formatting, TypeScript, workflow and shell checks, scans the change range for secrets, and publishes the npm audit and dependency SBOM. The packaged job publishes a CycloneDX inventory and the full image scan. The scanner database timestamp is included in the package and CI evidence. The required verification check fails when any HIGH or CRITICAL image finding is reported, or when source, application or package qualification fails. Packaging requires a clean release scan, including manual dispatches. [Advisory inventory](../archive/remediation/SECURITY_REMEDIATION.md) The builder uses npm to install and test the application. The pinned runtime starts Node directly. It includes the locally compiled eSpeak NG command and its corresponding source under `/usr/local/share/doc/espeak-ng/`. The PDF renderer runs as a bounded Node subprocess. Existing data volumes use UID and GID 1000. Downloaded scanner archives are pinned by version and SHA-256.
 
 ## Backup and restore
 
-The running container stores canonical data at `/data/twiggy.sqlite`. To use the backup CLI, mount a private backup directory as `/backup` on a separate container sharing the data volume. Set `TWIGGY_IMAGE` to the image verified above. For the downloadable package, get the tag with `jq -r .image build.json`. The example assumes a Docker volume named `twiggy_twiggy-data`, as created by Compose with the project name `twiggy`.
+The following rehearsal uses the installed Compose project and its service user. Run in the extracted release directory against a disposable volume. Each output path must be new. Stop shopper traffic and background changes before copying the journal or switching databases.
 
 ```sh
-mkdir -m 700 backup
-TWIGGY_IMAGE=twiggy:local
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/backup:/backup" "$TWIGGY_IMAGE" \
-  node server/backup.ts keygen /backup/twiggy.key
-docker run --rm --user "$(id -u):$(id -g)" \
-  -v twiggy_twiggy-data:/data -v "$PWD/backup:/backup" "$TWIGGY_IMAGE" \
-  node server/backup.ts create /data/twiggy.sqlite /backup/twiggy.backup /backup/twiggy.key
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/backup:/backup" "$TWIGGY_IMAGE" \
-  node server/backup.ts restore /backup/twiggy.backup /backup/restored.sqlite /backup/twiggy.key
+docker compose exec -T twiggy node server/backup.ts keygen /data/smoke.key
+docker compose exec -T twiggy node server/backup.ts create /data/twiggy.sqlite /data/smoke.backup /data/smoke.key
+docker compose exec -T twiggy node server/backup.ts restore /data/smoke.backup /data/restored.sqlite /data/smoke.key
 ```
 
-The backup user needs permission to read the volume and write the backup directory. Store the key separately from the encrypted archive after export. Restore targets must be new paths. Validate the restored instance before changing the active database mount. Restored accounts sign in again because sessions and recovery codes are revoked during restore.
+For retained backups, supply an independently protected private key file and export the encrypted snapshot off-volume. The rehearsal keeps its disposable key beside its data. Never rely on that arrangement for recovery. The key must be a private regular file containing the original 32 bytes. Losing the only copy prevents recovery. The CLI limits the snapshot to 256 MiB, authenticates the archive, migrates a scratch copy and refuses to overwrite existing SQLite or index files. Restored accounts sign in again. Old sessions, recovery codes and confirmations cannot be reused.
+
+**Deletion continuity depends on the latest independent journal.** Retain the live `<lineage UUID>.erasures` SQLite file separately from old backups. Protect its account references and hashed keys. Stop writers before copying it and retain any required SQLite sidecars. Place the current journal beside the new destination database with private permissions, owned by the service user. Restore reconciles it under a write reservation. Startup rechecks deletions that occurred while the restored file was offline. Keep the original volume until sign-in, receipts and erasures have been verified using the new path.
+
+A missing journal or an archive without lineage blocks restore. New format v3 checks lineage, sequence, watermark and entry checksums. Legacy formats have fewer checks. The journal and the main database normally share a volume. Preserve the journal independently before replacing that volume. Simultaneous loss of both stores or coordinated rollback of both past the deletion cannot guarantee erasure. SQLite WAL does not guarantee cross-file power-loss atomicity.
 
 ## Manual device qualification
 

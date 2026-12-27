@@ -31,3 +31,17 @@ Codex reproduced the independent audit cases, implemented the order-policy migra
 Codex implemented and tested local hybrid retrieval, photo retrieval and OCR, governed memory, planning and group workflows, operator roles and inventory, supervised execution, experiments and local speech. An evaluator wrote labelled dish-family queries separately from the retrieval implementation. The Chromium speech test uses synthetic microphone audio. Runtime models, measured results and remaining verification boundaries are recorded in [Product verification](../archive/historical-status/PRODUCT_VERIFICATION.md).
 
 Codex performed the full specification audit, added scoped local features and regression checks, and recorded synthetic browser sessions for the updated showcase. The Hindi/Hinglish chapter uses a synthesized recording submitted through the real file chooser. The official evaluation still has six unmet cases. The [audit report](../archive/audits/FEATURE_COVERAGE.md) records the measured results and release prerequisites.
+
+## PR 6 · acceptance pass 2
+
+Codex ran isolated local and CI checks, fixed failures in menu retry, experiments, trace identity, delay explanations and concurrent Twin recovery, and added browser, MCP, SQLite and process-interruption evidence. [Report and limitations](../../evidence/pass2/REPORT.md). Test-only fault adapters supplied failures. They provide no live provider or human accessibility qualification.
+
+## Acceptance review
+
+Codex reorganized server modules, changed policy and provider handling, added evaluation and recovery assertions, rewrote documentation and ran automated checks. Generated fixtures are synthetic. They do not establish supplier, production, human accessibility or physical-device qualification.
+
+## Targeted acceptance checks after e19066f
+
+Codex reconciled the downloaded 10b2a1f Actions artifacts and exercised the image in an isolated Linux mount and a fresh Ubuntu Compose guest. SkyDive independently reviewed the source, crashes, archive and security evidence. The original bundled verifier rejected Docker 29's manifest identity. Direct inspection of the checksum-authenticated OCI blob established its relation to the configuration digest. A focused repair and independent fixture and guest checks cover the two identity formats. [Measured closeout](../../evidence/targeted/10b2a1f/REPORT.md)
+
+Codex implemented additional owner-scoped investigation, output validation, experiment interruption, restore, release and recovery checks. The delegated SkyDive agent examined an independent starting archive and identified four weak value checks and a release identity gap. Its [technical review](../../evidence/targeted/opening.md) is scoped to that source. No paid inference, human certification or public hosting is claimed.

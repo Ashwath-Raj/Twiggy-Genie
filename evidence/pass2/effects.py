@@ -1,0 +1,227 @@
+"""Independently inspect the domain stores between real process terminations.
+Run from the checkout with MATRIX_TMP created by tests/capture-mutations.mjs.
+Only non-sensitive observations go to stdout. Each operation gets a private file.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from uuid import uuid4
+
+tables = """
+runs runs projection control_experiments menu_drafts menu_drafts proposals proposals dialogue
+memory_facts memory_facts preference_episodes memory_revisions memory_facts control_versions control_versions
+simulation_jobs simulation_jobs simulation_jobs simulation_scenarios simulation_scenarios
+food_import_events food_imports order_policy recommendation_feedback recommendation_feedback
+cart cart orders orders users catalogue_versions catalogue_version_audit restaurant_overrides
+restaurant_weekly_hours dishes dishes inventory order_simulation orders meal_plans meal_plans
+meal_plans meal_plans cart reminder_notices reminder_settings draft_reminders draft_reminders
+spending_targets shared_groups group_members group_lines shared_groups menu_drafts
+menu_review_publications menu_drafts cart orders orders cart cart shared_groups group_members users meal_plans
+""".split()
+assert len(tables)==66
+root = Path(os.environ["MATRIX_TMP"])
+routes = [x for block in Path("tests/mutation-contract.test.ts").read_text().split("keyed: [")[1:3]
+          for x in re.findall("'([^']+)'", block.split("]")[0])]
+assert len(set(routes))==len(tables)
+
+
+def observe(file, i):
+    name=tables[i]
+    if name=="projection":
+        files=list(file.parent.glob(file.name+".catalogue-v*-postgres/PG_VERSION"))
+        return (len(files),bool(files))
+    with sqlite3.connect(file.resolve().as_uri()+"?mode=ro",uri=True) as db:
+        sql="SELECT * FROM "+name
+        # A recovered simulation can advance status and journal progress. Check the durable job identity.
+        if name=="simulation_jobs" and i!=18:
+            sql="SELECT id,uid,started FROM simulation_jobs ORDER BY id"
+        if name=="users":
+            sql+=" WHERE id<="+str(owners[i])
+        rows=db.execute(sql).fetchall()
+        return (len(rows),hashlib.sha256(repr(rows).encode()).digest())
+
+
+
+def race(file,fixture,key):
+    # Use the production app and the same transport adapter as the crash injector.
+    # Each child binds a different port and waits until both have opened the database.
+    preamble, sep, rest = Path("tests/crash-worker.mjs").read_text().partition("const initial = outcome()")
+    assert sep
+    program = preamble + """
+    console.log('ready',outcome())
+    await once(process.stdin,'data')
+    console.log(JSON.stringify(await invoke(auth)))
+    process.exit(0)
+    """
+    if int(fixture.name)>=57:
+        # Compare each transport result in its worker with the durable owner rows.
+        # No returned credentials, names, tokens or receipt contents leave the child.
+        checks="""
+        const payload = JSON.parse(text).result
+        const v=payload.structuredContent
+        const name=JSON.parse(body).params.name
+        assert.ok(!payload.isError)
+        assert.deepEqual(JSON.parse(payload.content[0].text),v)
+        if(['add_to_cart','remove_from_cart','update_cart_item'].includes(name)){
+          const items=db.prepare('SELECT did,qty FROM cart WHERE uid=? ORDER BY did').all(uid)
+          assert.deepEqual(items.map(x=>[x.did,x.qty]),v.items.map(x=>[x.id,x.quantity]).sort())
+          assert.equal(v.total,v.items.reduce((n,x)=>n+x.quantity*x.price,0))
+        } else if(['place_order','cancel_order'].includes(name)){
+          const row=db.prepare('SELECT status,receipt FROM orders WHERE uid=? AND id=?').get(uid,v.order_id)
+          assert.equal(v.status,row.status)
+          assert.equal(v.total,JSON.parse(row.receipt).total)
+          assert.equal(db.prepare('SELECT count(*) n FROM order_audit WHERE oid=? AND status=?').get(v.order_id,v.status).n,1)
+        } else if(name==='create_group_order'){
+          assert.equal(db.prepare('SELECT host FROM shared_groups WHERE id=?').get(v.group.id).host,uid)
+        } else if(name==='join_group_order'){
+          assert.equal(db.prepare('SELECT removed FROM group_members WHERE gid=? AND uid=?').get(v.id,uid).removed,0)
+        } else if(name==='update_user_preferences'){
+          const stored=JSON.parse(db.prepare('SELECT profile FROM users WHERE id=?').get(uid).profile)
+          for (const field of Object.keys(JSON.parse(body).params.arguments)) assert.deepEqual(v.profile[field],stored[field])
+        } else if(name==='generate_meal_plan'){
+          const stored=JSON.parse(db.prepare('SELECT body FROM meal_plans WHERE uid=? AND id=?').get(uid,v.id).body)
+          assert.deepEqual(v.slots.map(({date,meal,dish_id,quantity,cost})=>[date,meal,dish_id,quantity,cost]),stored.slots.map(s=>[s.date,s.meal,s.dish_id,s.quantity??1,s.plannedCost]))
+          assert.equal(v.total,stored.slots.reduce((sum,s)=>sum+s.plannedCost,0))
+        } else assert.fail('Missing result check')
+        """
+        assert "const text = await response.text()" in program
+        program=program.replace("const text = await response.text()", "const text = await response.text();"+checks)
+        program=program.replace("status: response.status,", "status: response.status, resultMatchesOwner:true,")
+    # Use file mode because the Digital Twin creates worker threads which
+    # inherit execArgv and cannot run with --input-type=module.
+    runner=tempfile.NamedTemporaryFile(mode="w",suffix=".mjs",dir="tests")
+    runner.write(program)
+    runner.flush()
+    children=[]
+    try:
+        for _ in range(2):
+            proc=subprocess.Popen(["node",runner.name,str(fixture),"race",key],
+                env=dict(os.environ,DB_PATH=str(file),QUIET="1",OPENAI_API_KEY="",
+                    GENIE_SECONDARY_API_KEY="",STEP_MS="300000"),stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,text=True)
+            children.append(proc)
+        ready=[child.stdout.readline().strip() for child in children]
+        for child in children:
+            if child.poll() is None:
+                child.stdin.write("go\n")
+                child.stdin.flush()
+        answers=[]
+        for child in children:
+            stdout,stderr=child.communicate(timeout=130)
+            if child.returncode:
+                answers.append({"error":"worker failed","busy":"database is locked" in stderr})
+            else:
+                answers.append(json.loads(stdout.splitlines()[-1]))
+        return ready,answers
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+        runner.close()
+
+def linked(source,file,i,expected):
+    if i not in (0,1,2,3,4,5,16,17,18):
+        return "standard"
+    if i==2:
+        return "catalogue publication" if observe(file,i)[0] else "no publication"
+    with sqlite3.connect(file.resolve().as_uri()+"?mode=ro",uri=True) as db:
+        db.execute("ATTACH DATABASE ? AS prior",(source.resolve().as_uri()+"?mode=ro",))
+        if i==18:
+            cancelled=db.execute("SELECT count(*) FROM simulation_jobs j JOIN prior.simulation_jobs p ON j.id=p.id WHERE j.status='cancelled' AND p.status IN ('pending','running')").fetchone()[0]
+            assert cancelled==1
+            return "one cancelled job"
+        table=tables[i]
+        ids=db.execute("SELECT id FROM main."+table+" EXCEPT SELECT id FROM prior."+table).fetchall()
+        if expected=='reserved':
+            assert not ids
+            return "no new result"
+        [(key,)]=ids
+        if i in (0,1):
+            (count,)=db.execute("SELECT count(*) FROM cases WHERE run=?",(key,)).fetchone()
+            assert count>0
+            assert db.execute("SELECT count(*) FROM cases").fetchone()[0]-db.execute("SELECT count(*) FROM prior.cases").fetchone()[0]==count
+            return str(count)+" linked cases"
+        if i==3:
+            result=json.loads(db.execute("SELECT result FROM control_experiments WHERE id=?",(key,)).fetchone()[0])
+            for arm in ("baseline","candidate"):
+                assert result[arm]["calls"]==sum(s["calls"] for s in result[arm]["samples"])>0
+            return "one paired experiment"
+        if i in (4,5):
+            owner,original=db.execute("SELECT uid,original FROM menu_drafts WHERE id=?",(key,)).fetchone()
+            assert original and owner
+            return "one saved source"
+        report,status=db.execute("SELECT r.report,j.status FROM simulation_runs r JOIN simulation_jobs j USING(id,uid) WHERE j.id=?",(key,)).fetchone()
+        arms=db.execute("SELECT attempts,result FROM simulation_arm_journal WHERE job=? ORDER BY position",(key,)).fetchall()
+        assert status=="complete" and arms and all(a==1 for a,_ in arms)
+        assert [json.loads(row) for _,row in arms]==json.loads(report)["results"]
+        return str(len(arms))+" completed arms, one attempt apiece"
+
+
+def test(i):
+    fixture=root/str(i)
+    assert json.loads(fixture.with_suffix(".json").read_text())["route"]==routes[i]
+    source=fixture.with_suffix(".db")
+    with sqlite3.connect(source.resolve().as_uri()+"?mode=ro",uri=True) as db:
+        owners[i]=db.execute("SELECT max(id) FROM users").fetchone()[0]
+    before=observe(source,i)
+    points=["after-committed","before-receipt","before-committed"]
+    if i<6:
+        points+=["before-reserved","after-reserved","before-job-result"]
+    reference=None
+    for point in points:
+        key=str(uuid4())
+        expected="committed" if point=="after-committed" else (
+            "reserved" if i<6 and point in ("before-committed","after-reserved","before-job-result") else "absent")
+        with tempfile.TemporaryDirectory() as tmp:
+            file=Path(tmp)/"test"
+            shutil.copyfile(source,file)
+            def invoke(stage):
+                return subprocess.run(["node","tests/crash-worker.mjs",str(fixture),stage,key],
+                    env=dict(os.environ, DB_PATH=str(file),QUIET="1",OPENAI_API_KEY="",GENIE_SECONDARY_API_KEY="",STEP_MS="300000"),
+                    capture_output=True,timeout=140)
+            crash=invoke(point)
+            injected=crash.returncode==-9 and ("INJECT "+point).encode() in crash.stdout
+            saved=observe(file,i)
+            ready,answers=race(file,fixture,key) if injected else ([],[])
+            afterRace=observe(file,i)
+            valid=ready==["ready "+expected]*2 and (
+                all(x.get("uncertain") for x in answers) if expected=="reserved" else
+                any(x.get("ok") for x in answers) and all(x.get("ok") or
+                    (i<6 and x.get("uncertain") and expected=="absent") for x in answers))
+            stages=[]
+            outcomes=[]
+            for stage in ("retry","restart") if injected else ():
+                child=invoke(stage)
+                if child.returncode:
+                    break
+                result=json.loads(child.stdout.splitlines()[-1])
+                stages.append(result)
+                outcomes.append(observe(file,i))
+            if point=="after-committed":
+                reference=saved[0]-before[0]
+            stable=(len(stages)==2 and stages[0]["initial"]==("reserved" if expected=="reserved" else "committed") and
+                    stages[1]["initial"]==stages[0]["final"] and all(r["pass"] for r in stages) and
+                    afterRace==outcomes[0]==outcomes[1] and (expected=="absent" or saved==outcomes[0]))
+            # Index publication precedes the receipt update. An uncertain job may
+            # have installed the complete projection; it must not publish again.
+            prior=(saved!=before if expected=="committed" else saved==before or (i==2 and point in ("before-committed","before-job-result")))
+            effect=(len(outcomes)==2 and (outcomes[0]==saved if expected=="reserved" else
+                    outcomes[0]!=before and outcomes[0][0]-before[0]==reference))
+            print(json.dumps(dict(build=os.environ["BUILD_REVISION"],route=routes[i],i=i,point=point,table=tables[i],
+                expected=expected,injected=injected,counts=[before[0],saved[0],afterRace[0]]+[s[0] for s in outcomes],
+                changedAtCrash=saved!=before,prior=prior,stable=stable,effect=effect,stages=stages,ready=ready,race=answers,raceValid=valid,
+                linked=linked(source,file,i,expected),passed=bool(injected and valid and stable and prior and effect))),flush=True)
+
+
+owners={}
+with ThreadPoolExecutor(max_workers=4) as pool:
+    list(pool.map(test,map(int,sys.argv[1:]) if sys.argv[1:] else range(66)))

@@ -1,0 +1,187 @@
+2026-12-27T12:27:41.402484+00:00 Upload disposable test driver and exact verified archive over loopback SSH
+2026-12-27T12:27:44.250223+00:00 install
+guest-release/candidate.tar.gz: OK
+twiggy-image.tar.gz: OK
+sbom.cdx.json: OK
+vulnerabilities.json: OK
+scanner.json: OK
+build.json: OK
+preflight.json: OK
+compose.yaml: OK
+RELEASE.md: OK
+verify-image.sh: OK
+.env: OK
+Loaded image: twiggy:10b2a1f4dd1cfb43a4322f857e04653e9b93d519
+Running candidate fix against the untouched original release bundle
+twiggy-image.tar.gz: OK
+sbom.cdx.json: OK
+vulnerabilities.json: OK
+scanner.json: OK
+build.json: OK
+preflight.json: OK
+compose.yaml: OK
+RELEASE.md: OK
+verify-image.sh: OK
+.env: OK
+PASS verified package checksums, loaded Docker image ID, source, evaluation, scan and SBOM
+Docker engine image sha256:537aa9f649bbccee38f98acb3424f72840c42fe471452e65ffe6c0d3296b8c3c platform linux/amd64
+{"image":"twiggy:10b2a1f4dd1cfb43a4322f857e04653e9b93d519","imageId":"sha256:cb89c7065f8992a3088655fe61b0ca8e9aa6e8445470c8be10cc7a87bfee0a0e","commit":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","platform":"linux/amd64","sourceLabel":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519"}
+PASS exact Docker image load, immutable package metadata and image identity verifier
+2026-12-27T12:28:10.219084+00:00 seed
+ Network twiggy-10b2a1f-1e00cefd-primary_default  Creating
+ Network twiggy-10b2a1f-1e00cefd-primary_default  Created
+ Volume twiggy-10b2a1f-1e00cefd-primary_twiggy-data  Creating
+ Volume twiggy-10b2a1f-1e00cefd-primary_twiggy-data  Created
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Creating
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Created
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Starting
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Started
+curl: (56) Recv failure: Connection reset by peer
+curl: (56) Recv failure: Connection reset by peer
+PASS twiggy-10b2a1f-1e00cefd-primary /health and /ready with exact image on loopback
+2026-12-27T12:28:13.588894+00:00 receipt seed
+PASS tools/list
+PASS tools/list
+PASS get_user_preferences
+PASS get_recommendations
+PASS generate_meal_plan
+PASS add_to_cart
+PASS add_to_cart
+PASS preview_order
+PASS add_to_cart
+PASS synthetic shopper approves the verified one-line preview after two denials
+PASS place_order
+PASS place_order
+PASS get_order_history
+PASS view_cart
+PASS Inspector package seed one matching order, saved plan, cleared cart
+Clean Compose package verified phase seed
+PASS packaged preference isolation before-backup erased 0 receipts 2
+2026-12-27T12:28:25.269342+00:00 backup
+Backup operation completed.
+Backup operation completed.
+3e5899172513e1099c0581e80a95ebf166d13435db9e5f246cb75375f5a4db45  guest-release/offline/proof.enc
+PASS encrypted archive and private backup key retained separately from data volume
+PASS encrypted archive lacks the two synthetic preference values and account credentials
+PASS packaged preference isolation first-erasure erased 1 receipts 2
+2026-12-27T12:28:26.455122+00:00 restart
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Stopping
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Stopped
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Starting
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Started
+curl: (56) Recv failure: Connection reset by peer
+curl: (56) Recv failure: Connection reset by peer
+PASS twiggy-10b2a1f-1e00cefd-primary /health and /ready with exact image on loopback
+2026-12-27T12:28:29.675721+00:00 receipt restart
+PASS get_order_history
+PASS view_cart
+PASS Inspector package restart one matching order, saved plan, cleared cart
+PASS independent MCP receipt after restart
+Clean Compose package verified phase restart
+PASS packaged preference isolation after-restart erased 1 receipts 2
+2026-12-27T12:28:31.879994+00:00 replace
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Stopping
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Stopped
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Recreate
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Recreated
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Starting
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Started
+curl: (56) Recv failure: Connection reset by peer
+PASS twiggy-10b2a1f-1e00cefd-primary /health and /ready with exact image on loopback
+2026-12-27T12:28:34.398810+00:00 remember-replacement
+2026-12-27T12:28:34.663680+00:00 receipt replacement
+PASS get_order_history
+PASS view_cart
+PASS Inspector package replacement one matching order, saved plan, cleared cart
+PASS independent MCP receipt after replacement
+Clean Compose package verified phase replacement
+PASS packaged preference isolation after-replacement erased 1 receipts 2
+PASS packaged preference isolation before-offline-restore erased 2 receipts 2
+2026-12-27T12:28:37.106264+00:00 restore-offline
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Stopping
+ Container twiggy-10b2a1f-1e00cefd-primary-twiggy-1  Stopped
+ Network twiggy-10b2a1f-1e00cefd-restored_default  Creating
+ Network twiggy-10b2a1f-1e00cefd-restored_default  Created
+ Volume twiggy-10b2a1f-1e00cefd-restored_twiggy-data  Creating
+ Volume twiggy-10b2a1f-1e00cefd-restored_twiggy-data  Created
+ Container twiggy-10b2a1f-1e00cefd-restored-twiggy-1  Creating
+ Container twiggy-10b2a1f-1e00cefd-restored-twiggy-1  Created
+PASS current private erasure journal copied with any sidecars after clean stop
+Backup operation completed.
+PASS separate restore volume; original replacement container remains stopped
+PASS offline separate-volume SQLite restore retained both receipts and removed both preferences
+2026-12-27T12:28:39.490526+00:00 restore-online
+ Container twiggy-10b2a1f-1e00cefd-restored-twiggy-1  Starting
+ Container twiggy-10b2a1f-1e00cefd-restored-twiggy-1  Started
+curl: (56) Recv failure: Connection reset by peer
+PASS twiggy-10b2a1f-1e00cefd-restored /health and /ready with exact image on loopback
+PASS packaged preference isolation restore erased 2 receipts 2
+2026-12-27T12:28:45.124703+00:00 receipt restore
+PASS get_order_history
+PASS view_cart
+PASS Inspector package restore one matching order, saved plan, cleared cart
+PASS independent MCP receipt after restore
+Clean Compose package verified phase restore
+2026-12-27T12:28:47.006949+00:00 Run installed Chromium storefront workflows from the host through the loopback tunnel
+PASS ordering, confirmation, cancellation, reload and agent 1440
+PASS ordering, confirmation, cancellation, reload and agent 390
+PASS four inspectable diet definitions and allergen independence
+PASS registration, preferences and returning user
+PASS menu identity, hours, coverage, rating, allergens and unknown recipe
+PASS combined restaurant filters, five sort choices and empty-result recovery
+PASS dashboard filter, full-text search and trace view
+PASS two-session group proposal and host acceptance
+2026-12-27T12:29:06.208032+00:00 Exercise all 21 tools over the installed package's authenticated MCP service
+PASS tools/list
+PASS tools/list
+PASS negative search_restaurants auth unknown missing=0 types=19 bounds=11
+PASS search_restaurants
+PASS negative get_menu auth unknown missing=1 types=19 bounds=11
+PASS get_menu
+PASS negative add_to_cart auth unknown missing=1 types=6 bounds=2
+PASS add_to_cart
+PASS add_to_cart
+PASS negative update_cart_item auth unknown missing=2 types=2 bounds=2
+PASS update_cart_item
+PASS negative remove_from_cart auth unknown missing=1 types=1 bounds=0
+PASS remove_from_cart
+PASS negative get_user_preferences auth unknown missing=0 types=0 bounds=0
+PASS get_user_preferences
+PASS negative update_user_preferences auth unknown missing=0 types=8 bounds=1
+PASS update_user_preferences
+PASS negative get_recommendations auth unknown missing=0 types=14 bounds=5
+PASS get_recommendations
+PASS negative get_delivery_estimate auth unknown missing=0 types=1 bounds=0
+PASS get_delivery_estimate
+PASS negative get_restaurant_availability auth unknown missing=1 types=1 bounds=0
+PASS get_restaurant_availability
+PASS negative create_group_order auth unknown missing=2 types=2 bounds=2
+PASS create_group_order
+PASS negative join_group_order auth unknown missing=2 types=2 bounds=2
+PASS join_group_order
+PASS negative get_group_cart auth unknown missing=1 types=1 bounds=0
+PASS get_group_cart
+PASS negative generate_meal_plan auth unknown missing=5 types=6 bounds=4
+PASS generate_meal_plan
+PASS add_to_cart
+PASS negative view_cart auth unknown missing=0 types=0 bounds=0
+PASS view_cart
+PASS negative preview_order auth unknown missing=0 types=1 bounds=0
+PASS preview_order
+PASS negative place_order auth unknown missing=1 types=1 bounds=0
+PASS place_order
+PASS negative track_order auth unknown missing=1 types=1 bounds=0
+PASS track_order
+PASS negative cancel_order auth unknown missing=1 types=1 bounds=0
+PASS cancel_order
+PASS negative get_order_receipt auth unknown missing=1 types=1 bounds=0
+PASS get_order_receipt
+PASS negative get_order_history auth unknown missing=0 types=0 bounds=0
+PASS get_order_history
+PASS view_cart
+PASS all 21 tools and persisted receipt isolation
+2026-12-27T12:29:21.652648+00:00 finish
+ Container twiggy-10b2a1f-1e00cefd-restored-twiggy-1  Stopping
+ Container twiggy-10b2a1f-1e00cefd-restored-twiggy-1  Stopped
+PASS restored service stopped cleanly; original and restored volumes retained in the isolated guest
+PASS exact Ubuntu Docker Compose release including independent Chromium and 21 MCP tools

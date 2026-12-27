@@ -2,7 +2,10 @@ import type { Item } from './catalogue.ts'
 
 /** Compare pairs only within the bounded, policy-filtered catalogue result. */
 export function mealPair(items: Item[], budget: number) {
-  let best: { dishes: [Item, Item]; total: number; rating: number; eta: number } | undefined
+  type Pair = { dishes: [Item, Item]; total: number; rating: number; eta: number }
+  let best: Pair | undefined
+  let cheapest: Pair | undefined
+  let compared = 0
   for (let i = 0; i < items.length; i++) {
     const left = items[i]
     for (const right of items.slice(i + 1)) {
@@ -15,6 +18,9 @@ export function mealPair(items: Item[], budget: number) {
       if (total > budget) continue
       const rating = left.rating + right.rating
       const eta = Math.max(left.eta, right.eta)
+      compared++
+      if (!cheapest || total < cheapest.total)
+        cheapest = { dishes: [left, right], total, rating, eta }
       if (
         !best ||
         rating > best.rating ||
@@ -24,5 +30,11 @@ export function mealPair(items: Item[], budget: number) {
       }
     }
   }
-  return best
+  return (
+    best && {
+      ...best,
+      compared,
+      alternative: cheapest && cheapest.total < best.total ? cheapest : undefined,
+    }
+  )
 }

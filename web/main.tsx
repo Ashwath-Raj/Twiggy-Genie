@@ -1,3 +1,4 @@
+import { useRead, ReadStatus } from './ReadStatus'
 import { DeliveryEstimate, OrderTools } from './CommerceDetails'
 import Simulation from './Simulation'
 import Recommendations from './Recommendations'
@@ -34,7 +35,16 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/plus-jakarta-sans'
 import './style.css'
-import { activeChatRequestKey, api, request, events, start, registered, defaults } from './api'
+import {
+  speechLanguageKey,
+  activeChatRequestKey,
+  api,
+  request,
+  events,
+  start,
+  registered,
+  defaults,
+} from './api'
 import {
   Modal,
   DishCard,
@@ -142,16 +152,18 @@ function App() {
     [profile, setProfile] = useState<Profile>(defaults),
     [panel, show] = useState<Panel | null>(null)
   const [cart, setCart] = useState<Cart>(),
-    [catalog, setCatalog] = useState<Output<'search_restaurants'>>(),
+    [profileVersion, updateProfile] = useState(0),
+    [bootError, setBootError] = useState(''),
+    [bootAttempt, restart] = useState(0),
     [orders, setOrders] = useState<Order[]>([]),
     [live, setLive] = useState<Live>(),
     [invite, setInvite] = useState('')
   const [filters, setFilters] = useState<Filters>({}),
     [item, setItem] = useState<Item>(),
-    [menu, setMenu] = useState<Output<'get_menu'>>(),
+    [restaurantId, setRestaurantId] = useState(''),
     [saved, setSaved] = useState<Item[]>([])
   type RequestProgress = ReturnType<
-    typeof import('../server/agent-requests.ts').agentRequestProgress
+    typeof import('../server/runtime/agent-requests.ts').agentRequestProgress
   >
   const [requestProgress, setRequestProgress] = useState<RequestProgress>()
   const [chat, setChat] = useState(() => !!sessionStorage.getItem(activeChatRequestKey)),
@@ -166,6 +178,7 @@ function App() {
   const [value, setValue] = useState(''),
     [msg, setMsg] = useState(''),
     [speaking, speak] = useState(false),
+    [voiceAlternate, setVoiceAlternate] = useState(''),
     [voicePartial, setVoicePartial] = useState(''),
     [voiceStage, setVoiceStage] = useState<'permission' | 'recording' | 'transcribing'>()
   const end = useRef<HTMLDivElement>(null),
@@ -207,11 +220,25 @@ function App() {
       active = false
     }
   }, [cart])
-  const getMenu = async (r: Restaurant, group = false) => {
-    setMenu(await api<Output<'get_menu'>>('menu', { restaurant_id: r.id }))
-    show(group ? 'group' : 'menu')
+  const openMenu = (restaurant: Pick<Restaurant, 'id'>) => {
+    setRestaurantId(restaurant.id)
+    show('menu')
   }
-  const openMenu = (r: Restaurant) => safe(() => getMenu(r))
+  const membership = useRead<Restaurant>(
+    panel === 'group' && groupKey ? 'group' : '',
+    'group invitation',
+    0,
+    0,
+    { key: groupKey },
+  )
+  const menuId = panel === 'menu' ? restaurantId : membership.data?.id
+  const { data: menu, status: menuStatus } = useRead<Output<'get_menu'>>(
+    menuId ? 'menu' : '',
+    'restaurant menu',
+    profileVersion,
+    0,
+    { restaurant_id: menuId },
+  )
   const detail = (d: Item) => {
     setItem(d)
     show('detail')
@@ -219,19 +246,32 @@ function App() {
   const qty = (d: Item) => cart?.items.find((i) => i.id === d.id)?.quantity ?? 0
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0
   useEffect(() => {
-    safe(async () => {
+    let active = true
+    async function initialize() {
       const p = await start()
-      setProfile(p)
-      await Promise.all([
-        loadCart(),
-        api<Turn[]>('chat').then(setTurns),
-        api<typeof access>('access').then(setAccess),
+      const [basket, history, permissions] = await Promise.all([
+        api<Cart>('cart'),
+        api<Turn[]>('chat'),
+        api<typeof access>('access'),
       ])
+      if (!active) return
+      const choice = sessionStorage.getItem(speechLanguageKey)
+      setLang(choice === 'hi-IN' || choice === 'auto' ? choice : 'en-IN')
+      setProfile(p)
+      setCart(basket)
+      setTurns(history)
+      setAccess(permissions)
       setSaved(JSON.parse(sessionStorage.getItem('favorites') || '[]'))
       setReady(true)
-      if (groupKey) await getMenu(await api<Restaurant>('group', { key: groupKey }), true)
+      if (groupKey) show('group')
+    }
+    initialize().catch((e) => {
+      if (active) setBootError(e.message || 'Could not load your account.')
     })
-  }, [])
+    return () => {
+      active = false
+    }
+  }, [bootAttempt])
   useEffect(() => {
     if (!ready) return
     const controller = new AbortController()
@@ -290,26 +330,24 @@ function App() {
       // Native notifications are optional. The in-app reminder remains available.
     }
   }, [live])
+  const {
+    data: catalog,
+    status: catalogStatus,
+    loading: catalogLoading,
+  } = useRead<Output<'search_restaurants'>>(
+    ready ? 'restaurants/search' : '',
+    'restaurants and dishes',
+    profileVersion + '-' + cart?.version,
+    0,
+    { ...filters, limit: 100 },
+  )
   useEffect(() => {
-    if (!ready) return
-    let current = true
-    safe(async () => {
-      const data = await api<Output<'search_restaurants'>>('restaurants/search', {
-        ...filters,
-        limit: 100,
-      })
-      if (current) {
-        setCatalog(data)
-        rail.current?.scrollTo(0, 0)
-      }
-    })
-    return () => {
-      current = false
-    }
-  }, [ready, profile, filters, cart?.version])
+    if (catalog) rail.current?.scrollTo(0, 0)
+  }, [catalog])
+  const history = useRead<Order[]>(panel === 'orders' ? 'orders' : '', 'order history')
   useEffect(() => {
-    if (panel === 'orders') safe(() => api<Order[]>('orders').then(setOrders))
-  }, [panel])
+    if (history.data) setOrders(history.data)
+  }, [history.data])
   useLayoutEffect(() => {
     const container = end.current?.parentElement
     if (!container) return
@@ -377,6 +415,7 @@ function App() {
     setStream('')
     setTrace([])
     setValue('')
+    setVoiceAlternate('')
     try {
       type Message =
         | { event: 'delta'; value: string }
@@ -471,7 +510,24 @@ function App() {
         : await api<RequestProgress>(route)
       setRequestProgress(result)
       if (result.status === 'done') {
-        setTurns(await api<Turn[]>('chat'))
+        const history = await api<Turn[]>('chat')
+        await loadCart()
+        const order = result.receipt
+        if (order && !history.some((t) => t.reply.order?.order_id === order.order_id)) {
+          history.push({
+            input: result.input,
+            reply: {
+              kind: 'order',
+              text: 'Recovered the saved simulated receipt. See Orders for its current status.',
+              order,
+              trace: [],
+              intent: 'request-recovery',
+              model: 'local',
+              tokens: null,
+            },
+          })
+        }
+        setTurns(history)
         sessionStorage.removeItem(activeChatRequestKey)
         setInterrupted(undefined)
         setRequestProgress(undefined)
@@ -503,6 +559,7 @@ function App() {
   }
   function startVoice() {
     const controller = new AbortController()
+    setVoiceAlternate('')
     voiceRequest.current = controller
     player.stop()
     return controller
@@ -511,8 +568,11 @@ function App() {
     if (controller.signal.aborted) return
     setVoiceStage('transcribing')
     try {
-      const text = await transcribeAudio(audio, language, controller.signal)
-      if (!controller.signal.aborted) setValue(text)
+      const result = await transcribeAudio(audio, language, controller.signal)
+      if (!controller.signal.aborted) {
+        setValue(result.text)
+        setVoiceAlternate(result.alternate ?? '')
+      }
     } catch (e) {
       if (!controller.signal.aborted) notify(e)
     } finally {
@@ -539,8 +599,11 @@ function App() {
               {
                 partial: setVoicePartial,
                 processing: () => setVoiceStage('transcribing'),
-                complete: (text) => {
-                  if (!controller.signal.aborted) setValue(text)
+                complete: (result) => {
+                  if (!controller.signal.aborted) {
+                    setValue(result.text)
+                    setVoiceAlternate(result.alternate ?? '')
+                  }
                   clearVoice(controller)
                 },
                 failed,
@@ -562,88 +625,114 @@ function App() {
     }
   }
   const composer = (
-    <form
-      className="composer"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!voiceStage) send(value)
-      }}
-    >
-      <Sparkles className="spark" fill="currentColor" />
-      <input
-        disabled={!ready || !!pending || !!voiceStage}
-        aria-label="Message Genie"
-        placeholder={
-          voiceStage === 'transcribing'
-            ? 'Transcribing audio…'
-            : voiceStage
-              ? 'Recording · tap microphone to finish…'
-              : chat
-                ? 'Ask Genie a follow-up…'
-                : 'Ask Genie for a dish or cuisine…'
-        }
-        value={voicePartial || value}
-        onChange={(e) => setValue(e.target.value)}
-        maxLength={600}
-      />
-      {voicePartial && (
-        <span role="status" className="voicePreview">
-          Live draft: {voicePartial}
-        </span>
+    <>
+      {voiceAlternate && !voiceStage && (
+        <div className="voiceAlternatives" role="status">
+          <button
+            type="button"
+            disabled={!ready || !!pending}
+            onClick={() => {
+              setValue(voiceAlternate)
+              setVoiceAlternate(value)
+            }}
+          >
+            Use other transcript <span>{voiceAlternate}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setVoiceAlternate('')}
+            aria-label="Dismiss other transcript"
+          >
+            <X size={18} />
+          </button>
+        </div>
       )}
-      {voiceStage && (
-        <button
-          type="button"
-          aria-label="Discard voice input"
-          className="mic"
-          onClick={discardVoice}
-        >
-          <X />
-        </button>
-      )}
-      {canRecord && (
-        <button
-          type="button"
-          disabled={!ready || !!pending || (!!voiceStage && voiceStage !== 'recording')}
-          aria-pressed={voiceStage === 'recording'}
-          aria-label={voiceStage === 'recording' ? 'Stop recording' : 'Voice input'}
-          className="mic"
-          onClick={dictate}
-        >
-          <Mic />
-        </button>
-      )}
-      {!voiceStage && (
-        <button
-          type="button"
-          disabled={!ready || !!pending}
-          aria-label="Upload audio clip"
-          className="mic"
-          onClick={() => voiceFile.current?.click()}
-        >
-          <FileAudio />
-        </button>
-      )}
-      <input
-        hidden
-        type="file"
-        accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"
-        ref={voiceFile}
-        aria-label="Voice audio file"
-        onChange={(e) => {
-          const audio = e.target.files?.[0]
-          e.target.value = ''
-          if (audio && !voiceRequest.current) void transcribeClip(audio, startVoice(), lang)
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!voiceStage) send(value)
         }}
-      />
-      <button
-        className="send"
-        disabled={!ready || !!pending || !!voiceStage}
-        aria-label="Send to Genie"
       >
-        {pending ? <LoaderCircle className="spin" /> : <ArrowUp size={25} strokeWidth={2.5} />}
-      </button>
-    </form>
+        <Sparkles className="spark" fill="currentColor" />
+        <input
+          disabled={!ready || !!pending || !!voiceStage}
+          aria-label="Message Genie"
+          placeholder={
+            voiceStage === 'transcribing'
+              ? 'Transcribing audio…'
+              : voiceStage
+                ? 'Recording · tap microphone to finish…'
+                : chat
+                  ? 'Ask Genie a follow-up…'
+                  : 'Ask Genie for a dish or cuisine…'
+          }
+          value={voicePartial || value}
+          onChange={(e) => {
+            setValue(e.target.value)
+            setVoiceAlternate('')
+          }}
+          maxLength={600}
+        />
+        {voicePartial && (
+          <span role="status" className="voicePreview">
+            Live draft: {voicePartial}
+          </span>
+        )}
+        {voiceStage && (
+          <button
+            type="button"
+            aria-label="Discard voice input"
+            className="mic"
+            onClick={discardVoice}
+          >
+            <X />
+          </button>
+        )}
+        {canRecord && (
+          <button
+            type="button"
+            disabled={!ready || !!pending || (!!voiceStage && voiceStage !== 'recording')}
+            aria-pressed={voiceStage === 'recording'}
+            aria-label={voiceStage === 'recording' ? 'Stop recording' : 'Voice input'}
+            className="mic"
+            onClick={dictate}
+          >
+            <Mic />
+          </button>
+        )}
+        {!voiceStage && (
+          <button
+            type="button"
+            disabled={!ready || !!pending}
+            aria-label="Upload audio clip"
+            className="mic"
+            onClick={() => voiceFile.current?.click()}
+          >
+            <FileAudio />
+          </button>
+        )}
+        <input
+          hidden
+          type="file"
+          accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm"
+          ref={voiceFile}
+          aria-label="Voice audio file"
+          onChange={(e) => {
+            const audio = e.target.files?.[0]
+            e.target.value = ''
+            if (audio && !voiceRequest.current) void transcribeClip(audio, startVoice(), lang)
+          }}
+        />
+        <button
+          className="send"
+          disabled={!ready || !!pending || !!voiceStage || !value.trim()}
+          aria-label="Send to Genie"
+        >
+          {pending ? <LoaderCircle className="spin" /> : <ArrowUp size={25} strokeWidth={2.5} />}
+        </button>
+      </form>
+    </>
   )
   const all = catalog?.dishes ?? [],
     restaurants = catalog?.restaurants ?? []
@@ -679,7 +768,11 @@ function App() {
       {cart && (
         <div className="limits">
           <div className="between">
-            <strong>Budget · ₹{cart.limits.budget}</strong>
+            <strong>
+              Budget · ₹{cart.limits.budget}
+              {cart.limits.perItemPrice !== undefined &&
+                ' · ₹' + cart.limits.perItemPrice + ' per item'}
+            </strong>
             <span>Cart · ₹{cart.total}</span>
           </div>
           <small>
@@ -765,7 +858,12 @@ function App() {
                 <Copy size={16} />
                 Copy invite
               </button>
-              <input readOnly value={invite} onFocus={(e) => e.target.select()} />
+              <input
+                aria-label="Group invitation link"
+                readOnly
+                value={invite}
+                onFocus={(e) => e.target.select()}
+              />
             </>
           )}
           {live?.proposals.map((p) => (
@@ -915,6 +1013,7 @@ function App() {
     safe(async () => {
       const { removed } = await api<{ removed: string[] }>('profile', p, 'PUT')
       setProfile(p)
+      updateProfile((n) => n + 1)
       setInvite('')
       setTurns([])
       setSaved([])
@@ -926,6 +1025,20 @@ function App() {
         removed.length ? 'Removed incompatible items: ' + removed.join(', ') : 'Preferences saved',
       )
     })
+  if (!ready)
+    return (
+      <main className="wrap stack" id="main-content">
+        <h1>Twiggy Genie</h1>
+        <ReadStatus
+          label="your account"
+          error={bootError}
+          retry={() => {
+            setBootError('')
+            restart((n) => n + 1)
+          }}
+        />
+      </main>
+    )
   const suggestions = prompts.map(({ icon: Icon, label, text }) => (
     <button key={label} className="suggest" disabled={!ready} onClick={() => send(text)}>
       <Icon size={17} />
@@ -939,9 +1052,9 @@ function App() {
       </a>
       <header>
         <div className="wrap nav">
-          <button className="brand" onClick={home}>
+          <button className="brand" aria-label="Twiggy Genie" onClick={home}>
             <img src="/mark.svg" alt="" />
-            Twiggy<span>Genie</span>
+            Twiggy <span>Genie</span>
           </button>
           <button className="city" onClick={() => show('profile')}>
             <MapPin size={19} />
@@ -1008,10 +1121,13 @@ function App() {
                 <select
                   aria-label="Spoken input language"
                   value={lang}
-                  onChange={(e) => setLang(e.target.value as Language)}
+                  onChange={(e) => {
+                    sessionStorage.setItem(speechLanguageKey, e.target.value)
+                    setLang(e.target.value as Language)
+                  }}
                 >
                   <option value="en-IN">English</option>
-                  <option value="auto">Detect language</option>
+                  <option value="auto">English + Hindi</option>
                   <option value="hi-IN">Hindi / Hinglish</option>
                 </select>
                 {
@@ -1078,7 +1194,7 @@ function App() {
                 requestProgress?.id === interrupted &&
                 requestProgress.status === 'interrupted' &&
                 !pending && (
-                  <section className="stack" aria-label="Interrupted workflow tasks">
+                  <section className="stack recoveryPanel" aria-label="Interrupted workflow tasks">
                     <button
                       type="button"
                       className="outline"
@@ -1089,7 +1205,8 @@ function App() {
                     {requestProgress.tasks.map((task) => (
                       <div key={task.id} className="stack">
                         <p>
-                          {task.input} · {task.status}
+                          {task.input} · {task.recoveryState} ·{' '}
+                          {task.editable ? 'Editable' : 'Protected from edits'}
                         </p>
                         {task.outcome?.text && <p>{task.outcome.text}</p>}
                         {task.specialist === 'planning-write' &&
@@ -1108,6 +1225,7 @@ function App() {
                                   'chat/requests/' + interrupted + '/resume-meal-draft',
                                   {
                                     task: task.id,
+                                    revision: task.revision,
                                     confirm: true,
                                   },
                                 ).then(setRequestProgress, notify)
@@ -1116,37 +1234,74 @@ function App() {
                               Save pending meal draft
                             </button>
                           )}
-                        {task.specialist === 'planning-read' &&
-                          ['pending', 'running', 'skipped'].includes(task.status) && (
-                            <form
-                              key={task.revision}
-                              onSubmit={(event) => {
-                                event.preventDefault()
-                                const text = new FormData(event.currentTarget).get('correction')
-                                void api<RequestProgress>(
-                                  'chat/requests/' + interrupted + '/tasks/' + task.id,
-                                  {
-                                    text,
-                                    revision: task.revision,
-                                  },
-                                  'PATCH',
-                                ).then(setRequestProgress, notify)
-                              }}
-                            >
-                              <label>
-                                Correct planning read {task.id}
-                                <input
-                                  name="correction"
-                                  defaultValue={task.input}
-                                  maxLength={300}
-                                  required
-                                />
-                              </label>
-                              <button type="submit" className="outline">
-                                Save correction
-                              </button>
-                            </form>
-                          )}
+                        {task.staleSelection && (
+                          <p role="status">
+                            This choice has expired or been superseded. Start a new search to add a
+                            dish.
+                          </p>
+                        )}
+                        {task.selected && (
+                          <button
+                            type="button"
+                            className="outline"
+                            onClick={() => {
+                              void api<RequestProgress>(
+                                'chat/requests/' + interrupted + '/tasks/' + task.id,
+                                {
+                                  action: 'prepare-selection',
+                                  confirm: true,
+                                  revision: task.revision,
+                                  review: task.selected!.review,
+                                },
+                                'PATCH',
+                              )
+                                .then(async (next) => {
+                                  setRequestProgress(next)
+                                  await loadCart()
+                                })
+                                .catch(notify)
+                            }}
+                          >
+                            Add 1 × {task.selected.name} from {task.selected.restaurant} · ₹
+                            {task.selected.price} to cart
+                          </button>
+                        )}
+                        {task.editable && (
+                          <form
+                            key={task.revision}
+                            onSubmit={(event) => {
+                              event.preventDefault()
+                              const text = new FormData(event.currentTarget).get('correction')
+                              void api<RequestProgress>(
+                                'chat/requests/' + interrupted + '/tasks/' + task.id,
+                                {
+                                  text,
+                                  revision: task.revision,
+                                },
+                                'PATCH',
+                              ).then(setRequestProgress, notify)
+                            }}
+                          >
+                            {task.specialist === 'planning-write' && (
+                              <p>
+                                Keep the same budget or lower it. Saving a correction does not
+                                create a plan.
+                              </p>
+                            )}
+                            <label>
+                              Correct task {task.id}
+                              <input
+                                name="correction"
+                                defaultValue={task.input}
+                                maxLength={300}
+                                required
+                              />
+                            </label>
+                            <button type="submit" className="outline">
+                              Save correction
+                            </button>
+                          </form>
+                        )}
                       </div>
                     ))}
                   </section>
@@ -1249,8 +1404,9 @@ function App() {
                 )}
               </div>
             </div>
+            {panel !== 'all' && panel !== 'restaurants' && catalogStatus}
             <div className="rail" ref={rail}>
-              {!catalog
+              {catalogLoading
                 ? Array.from({ length: 4 }, (_, i) => <div className="skeleton" key={i} />)
                 : picks.map(card)}
             </div>
@@ -1387,28 +1543,35 @@ function App() {
           {panel === 'cart' && tray}
           {panel === 'orders' && (
             <div className="stack">
-              {!orders.length && <p>No orders yet. Start with a dish you love.</p>}
-              {orders.map((o) => (
-                <div className="order stack" key={o.order_id}>
-                  <Tracker order={o} />
-                  <Receipt cart={o} />
-                  <OrderTools
-                    order={o}
-                    onCart={() => {
-                      safe(loadCart)
-                      show('cart')
-                    }}
-                    notify={notify}
-                  />
-                  {['PLACED', 'ACCEPTED'].includes(o.status) && (
-                    <button className="link" onClick={() => cancel(o.order_id)}>
-                      Cancel order
-                    </button>
-                  )}
-                </div>
-              ))}
+              {history.status}
+              {history.data && !orders.length && <p>No orders yet. Start with a dish you love.</p>}
+              {history.data &&
+                orders.map((o) => (
+                  <div className="order stack" key={o.order_id}>
+                    <Tracker order={o} />
+                    <Receipt cart={o} />
+                    <OrderTools
+                      order={o}
+                      onCart={() => {
+                        safe(loadCart)
+                        show('cart')
+                      }}
+                      notify={notify}
+                    />
+                    {['PLACED', 'ACCEPTED'].includes(o.status) && (
+                      <button className="link" onClick={() => cancel(o.order_id)}>
+                        Cancel order
+                      </button>
+                    )}
+                  </div>
+                ))}
             </div>
           )}
+          {(panel === 'all' || panel === 'restaurants') && catalogStatus}
+          {panel === 'restaurants' && catalog && !restaurants.length && (
+            <p>No restaurants match those filters.</p>
+          )}
+          {panel === 'all' && catalog && !all.length && <p>No dishes match those filters.</p>}
           {panel === 'restaurants' && (
             <div className="stack">
               {restaurants.map((r) => (
@@ -1423,11 +1586,19 @@ function App() {
               <div className="grid">{saved.map(card)}</div>
             ))}
           {panel === 'all' && <div className="grid">{all.map(card)}</div>}
+          {membership.status}
+          {menuStatus}
           {panel === 'menu' && menu && (
             <div className="stack">
               <p>
                 {menu.restaurant.cuisine} · {menu.restaurant.city} ·{' '}
                 {menu.restaurant.is_open ? 'Open' : 'Closed'} · ★ {menu.restaurant.rating}
+              </p>
+              <p>
+                {menu.restaurant.city === profile.city
+                  ? 'Delivers to your city'
+                  : 'Outside your delivery city'}{' '}
+                · City-level coverage only
               </p>
               <p>
                 {menu.restaurant.availability.schedule
@@ -1475,6 +1646,7 @@ function App() {
                 Suggest dishes from {menu.restaurant.name}. The host reviews each suggestion before
                 checkout.
               </p>
+              {!menu.dishes.length && <p>No dishes fit your current preferences.</p>}
               {menu.dishes.map((d) => (
                 <div key={d.id} className="between">
                   <b>
@@ -1506,20 +1678,21 @@ function App() {
                 </h3>
                 <Rating value={item.rating} />
               </div>
-              <button
-                className="link"
-                onClick={() =>
-                  safe(async () => {
-                    setMenu(await api('menu', { restaurant_id: item.restaurant_id }))
-                    show('menu')
-                  })
-                }
-              >
+              <button className="link" onClick={() => openMenu({ id: item.restaurant_id })}>
                 {item.restaurant} · View menu <ChevronRight size={16} />
               </button>
               <p>
                 {item.veg_type} {item.jain_friendly ? '· Jain friendly' : ''} · Spice{' '}
                 {item.spice_level}/5 · {item.prep_minutes} min prep
+              </p>
+              <p>
+                {item.foodEvidence?.ingredientNames?.length
+                  ? (item.foodEvidence.state === 'synthetic'
+                      ? 'Synthetic ingredients'
+                      : 'Reported ingredients') +
+                    ' — ' +
+                    item.foodEvidence.ingredientNames.join(', ')
+                  : 'Recipe ingredients unavailable'}
               </p>
               <p>
                 Listed allergens —{' '}

@@ -1,0 +1,7 @@
+{
+  "scanSha256": "82a690423a1794d9637594017460cc22e956225fde9a62a8ca22697c50412a63",
+  "sbomSha256": "567e0941c4c74df6b81b5b6c1055b2fe83f78beeee270917d4df647c03ed4211",
+  "imageId": "sha256:cb89c7065f8992a3088655fe61b0ca8e9aa6e8445470c8be10cc7a87bfee0a0e",
+  "releaseFindings": 0,
+  "fixableFindings": 0
+}

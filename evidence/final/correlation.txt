@@ -1,0 +1,1 @@
+PASS 4f7ad44c-791b-4009-985a-c47753b6b387 50 unique chat workflows, 162 MCP requests, 82 policy and outcome events, 37 retrieval events, 5 distinct receipt owners, 25 account-matched receipt memory links

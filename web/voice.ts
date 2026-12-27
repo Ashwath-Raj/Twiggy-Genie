@@ -1,5 +1,9 @@
 import { apiRaw, request } from './api'
-import type { voiceSessions, VoiceLanguage } from '../server/voice-sessions.ts'
+import type {
+  voiceSessions,
+  VoiceLanguage,
+  Transcript,
+} from '../server/providers/voice-sessions.ts'
 export type Language = VoiceLanguage
 type CaptureState = ReturnType<ReturnType<typeof voiceSessions>['status']>
 export async function transcribeAudio(audio: Blob, lang: Language, signal: AbortSignal) {
@@ -37,8 +41,8 @@ export async function transcribeAudio(audio: Blob, lang: Language, signal: Abort
       signal,
       body: pcm.buffer,
     })
-    const result: { text: string } = await response.json()
-    return result.text
+    const result: Transcript = await response.json()
+    return result
   } finally {
     await context.close()
   }
@@ -102,7 +106,7 @@ export async function recordVoice(
 export async function streamVoice(
   lang: Language,
   handlers: {
-    complete(text: string): void
+    complete(result: Transcript): void
     partial(text: string): void
     processing(): void
     failed(error: unknown): void
@@ -166,7 +170,7 @@ export async function streamVoice(
           throw Error(status.error?.message ?? 'Speech recognition failed.')
         if (status.transcript) {
           cleanup()
-          handlers.complete(status.transcript.text)
+          handlers.complete(status.transcript)
         } else if (status.partial && !stopRequested) handlers.partial(status.partial.text)
       } catch (error) {
         failed(error)

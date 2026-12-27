@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react'
-import type { OCRMenu } from '../server/menu-drafts.ts'
+import React, { useEffect, useRef, useState } from 'react'
+import type { OCRMenu } from '../server/discovery/menu-drafts.ts'
 import { api } from './api'
 import { MenuPricePublish } from './MenuPricePublish'
 
@@ -24,14 +24,23 @@ export default function MenuDrafts({ latest }: { latest?: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const latestRequest = useRef(0)
+  const [failedRead, rememberRead] = useState<{ id?: string }>()
   async function load(id?: string) {
+    const request = ++latestRequest.current
+    rememberRead(undefined)
+    setDraft(undefined)
+    setRows([])
     setBusy(true)
     setError('')
     setMessage('')
     try {
-      setList(await api<Summary[]>('discovery/menu-drafts'))
+      const entries = await api<Summary[]>('discovery/menu-drafts')
+      if (request !== latestRequest.current) return
+      setList(entries)
       if (id) {
         const record = await api<Draft>('discovery/menu-drafts/' + id)
+        if (request !== latestRequest.current) return
         setDraft(record)
         setRows(
           record.review ??
@@ -48,13 +57,19 @@ export default function MenuDrafts({ latest }: { latest?: string }) {
         )
       }
     } catch (error) {
-      setError((error as Error).message)
+      if (request === latestRequest.current) {
+        rememberRead({ id })
+        setError((error as Error).message)
+      }
     } finally {
-      setBusy(false)
+      if (request === latestRequest.current) setBusy(false)
     }
   }
   useEffect(() => {
     void load(latest)
+    return () => {
+      latestRequest.current++
+    }
   }, [latest])
   function change(index: number, patch: Partial<Row>) {
     setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)))
@@ -85,7 +100,17 @@ export default function MenuDrafts({ latest }: { latest?: string }) {
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       {busy && <p role="status">Updating saved scans…</p>}
-      {!list.length && !busy && <p>No saved scans.</p>}
+      {failedRead && (
+        <button
+          type="button"
+          disabled={busy}
+          className="outline"
+          onClick={() => void load(failedRead.id)}
+        >
+          Retry saved scans
+        </button>
+      )}
+      {!failedRead && !list.length && !busy && <p>No saved scans.</p>}
       {!!list.length && (
         <label>
           Saved scan
@@ -150,7 +175,7 @@ export default function MenuDrafts({ latest }: { latest?: string }) {
               const source =
                 row.sourceIndex === undefined ? undefined : draft.original.entries[row.sourceIndex]
               return (
-                <fieldset key={i}>
+                <fieldset key={i} disabled={busy}>
                   <legend>{'Menu row ' + (i + 1)}</legend>
                   {source?.regions?.map((region, index) => (
                     <small key={index}>
@@ -227,7 +252,7 @@ export default function MenuDrafts({ latest }: { latest?: string }) {
                   </label>
                   <button
                     type="button"
-                    className="link"
+                    className="outline"
                     onClick={() => setRows((current) => current.filter((_, k) => k !== i))}
                   >
                     Remove row

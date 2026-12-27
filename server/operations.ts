@@ -2,7 +2,7 @@ import {
   requireActiveImportedRestaurant,
   requireImportedDishSale,
 } from './catalogue-publication.ts'
-import { weeklyHours } from './weekly-hours.ts'
+import { weeklyHours } from './orders/weekly-hours.ts'
 import type { Express, Request } from 'express'
 import { z } from 'zod'
 import { all, one, run, tx } from './db.ts'
@@ -11,7 +11,7 @@ import { access, restaurantAccess } from './roles.ts'
 import { manualFulfillment, stock, syncStock } from './inventory.ts'
 import { track, transition, rejectOrderInTx, stages, type Order } from './commerce.ts'
 import { getRestaurant, getRestaurantConfig } from './catalogue.ts'
-import { mutationReceipt } from './mutation-receipts.ts'
+import { mutationReceipt } from './persistence/mutation-receipts.ts'
 import { operatingHours, setHoursPolicy, setWeeklySchedule } from './opening-hours.ts'
 import {
   delayInput,
@@ -19,7 +19,7 @@ import {
   orderSimulation,
   setRestaurantSimulation,
   setOrderSimulation,
-} from './simulation-events.ts'
+} from './simulation/simulation-events.ts'
 
 const menuFields = dish.omit({ id: true, restaurant_id: true, rating: true })
 const availability = z.strictObject({

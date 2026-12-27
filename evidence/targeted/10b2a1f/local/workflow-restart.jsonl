@@ -1,0 +1,5 @@
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","example":"select","interrupted":"search_restaurants","phase":"after SDK","signal":"SIGKILL","restarts":3,"edits":2,"preservedTasks":0,"cart":1,"plans":0,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","example":"draft","interrupted":"get_menu","phase":"after SDK","signal":"SIGKILL","restarts":3,"edits":2,"preservedTasks":0,"cart":0,"plans":1,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","example":"spending","interrupted":"get_menu","phase":"after SDK","signal":"SIGKILL","restarts":3,"edits":2,"preservedTasks":0,"cart":0,"plans":0,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","example":"dependent","interrupted":"get_menu","phase":"after SDK","signal":"SIGKILL","restarts":3,"edits":2,"preservedTasks":1,"cart":1,"plans":0,"orders":0,"passed":true}
+{"build":"10b2a1f4dd1cfb43a4322f857e04653e9b93d519","example":"afterWrite","interrupted":"search_restaurants","phase":"after SDK","signal":"SIGKILL","restarts":3,"edits":2,"preservedTasks":1,"cart":1,"plans":1,"orders":0,"passed":true}

@@ -1,14 +1,19 @@
-import { plannedPurchases, quotePlannedPurchase } from './planned-purchases.ts'
-import { mutationReceipt } from './mutation-receipts.ts'
-import { backtestSpending, estimateSpending, spendingCalibration } from './spending-forecast.ts'
-import { acknowledgeReminder, reminderInbox } from './reminder-inbox.ts'
-import { rememberEpisode } from './episodes.ts'
+import { safePreferenceText } from './security/redaction.ts'
+import { plannedPurchases, quotePlannedPurchase } from './planning/planned-purchases.ts'
+import { mutationReceipt } from './persistence/mutation-receipts.ts'
+import {
+  backtestSpending,
+  estimateSpending,
+  spendingCalibration,
+} from './planning/spending-forecast.ts'
+import { acknowledgeReminder, reminderInbox } from './planning/reminder-inbox.ts'
+import { rememberEpisode } from './preferences/episodes.ts'
 import { checkStock, stock } from './inventory.ts'
-import { restaurantSimulation } from './simulation-events.ts'
+import { restaurantSimulation } from './simulation/simulation-events.ts'
 import { serviceStatus } from './opening-hours.ts'
 import { familyName } from './retrieval-ontology.ts'
-import { contextMatch, type Meal } from './recommendation-context.ts'
-import { optimizeMeals } from './plan-optimizer.ts'
+import { contextMatch, type Meal } from './preferences/recommendation-context.ts'
+import { optimizeMeals } from './planning/plan-optimizer.ts'
 import type { Express } from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -37,7 +42,7 @@ const dateField = z
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((s) => Number.isFinite(dateStart(s)) && localDate(dateStart(s)) === s)
 const budgetField = z.int().min(1).max(1000000)
-const labelField = z.string().trim().min(1).max(90)
+const labelField = z.string().trim().min(1).max(90).refine(safePreferenceText)
 const maxPlanDays = 14
 const maxPlanMeals = maxPlanDays * 4
 const slotsField = z
@@ -48,7 +53,7 @@ const slotsField = z
 const mealParticipants = z
   .array(
     z.strictObject({
-      name: z.string().trim().min(1).max(40),
+      name: z.string().trim().min(1).max(40).refine(safePreferenceText),
       diet: diet.default('nonveg'),
       allergens: z.array(allergens).max(7).default([]),
     }),

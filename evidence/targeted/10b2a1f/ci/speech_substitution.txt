@@ -1,0 +1,5 @@
+PASS same PCM e57a2c1a8d2389878f16c2ea04abb9261a7f021d2485a19ee3756337c3325bfc en-IN Please show me a chocolate brownie.
+PASS same PCM e57a2c1a8d2389878f16c2ea04abb9261a7f021d2485a19ee3756337c3325bfc auto Please show me a chocolate brownie.
+PASS hi-IN 3 replayed chunks, 2 complete stream segments
+PASS en-IN 3 replayed chunks, 3 complete stream segments
+PASS voice authentication, silence, format, ownership, cancellation and no transaction

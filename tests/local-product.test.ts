@@ -11,8 +11,8 @@ process.env.DB_PATH = ':memory:'
 process.env.QUIET = '1'
 const { makeApp } = await import('../server/app.ts')
 const { evaluation, authenticate } = await import('../server/auth.ts')
-const { deliverDueReminders } = await import('../server/reminder-inbox.ts')
-const { parseMenu } = await import('../server/menu-drafts.ts')
+const { deliverDueReminders } = await import('../server/planning/reminder-inbox.ts')
+const { parseMenu } = await import('../server/discovery/menu-drafts.ts')
 const { seed } = await import('../server/seed.ts')
 const { one, run } = await import('../server/db.ts')
 seed()
@@ -117,7 +117,7 @@ test('a durable inbox retains its delivered occurrence across a process restart'
     })
   const start = `
     import './server/planning.ts'
-    import {deliverDueReminders,reminderInbox} from './server/reminder-inbox.ts'
+    import {deliverDueReminders,reminderInbox} from './server/planning/reminder-inbox.ts'
     import {db,run} from './server/db.ts'
   `
   try {
@@ -185,7 +185,10 @@ test('OCR menu rows preserve printed currency and original text; private correct
   assert.equal(response.status, 200)
   const scan = await response.json()
   assert.equal((await concurrent.json()).draftId, scan.draftId)
-  assert.equal((await (await scanImage()).json()).draftId, scan.draftId)
+  for (const retry of await Promise.all([scanImage(), scanImage()])) {
+    assert.equal(retry.status, 200)
+    assert.equal((await retry.json()).draftId, scan.draftId)
+  }
   assert.equal((await scanImage(imagePath.replace('eng', 'hin'))).status, 409)
   const document = () => {
     const form = new FormData()
@@ -199,9 +202,10 @@ test('OCR menu rows preserve printed currency and original text; private correct
   const firstDocument = await document()
   assert.equal(firstDocument.status, 200)
   const savedDocument = await firstDocument.json()
-  const repeatedDocument = await document()
-  assert.equal(repeatedDocument.status, 200)
-  assert.equal((await repeatedDocument.json()).draftId, savedDocument.draftId)
+  for (const retry of await Promise.all([document(), document()])) {
+    assert.equal(retry.status, 200)
+    assert.equal((await retry.json()).draftId, savedDocument.draftId)
+  }
   assert.equal((await api(token, 'discovery/menu-drafts')).length, 2)
   assert.match(scan.menu.source.checksum, /^[a-f0-9]{64}$/u)
   const path = 'discovery/menu-drafts/' + scan.draftId
@@ -245,7 +249,7 @@ test('OCR menu rows preserve printed currency and original text; private correct
 })
 
 test('weekly service windows handle overnight spill, exceptions, DST and checkout invalidation', async () => {
-  const { isScheduledOpen, weeklyHours } = await import('../server/weekly-hours.ts')
+  const { isScheduledOpen, weeklyHours } = await import('../server/orders/weekly-hours.ts')
   const ordinary = weeklyHours.parse({
     timezone: 'Asia/Kolkata',
     week: { Mon: ['12:00-13:00', '22:00-02:00'] },

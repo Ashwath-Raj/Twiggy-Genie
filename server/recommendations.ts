@@ -8,14 +8,14 @@ import { stock } from './inventory.ts'
 import { did, fail, filters } from './schema.ts'
 import { description, familyName } from './retrieval-ontology.ts'
 import { rankFamilies } from './retrieval-hybrid.ts'
-import { cityConditions, weatherSelection } from './recommendation-weather.ts'
-import { cityMeal, contextMatch, meals, occasions } from './recommendation-context.ts'
+import { cityConditions, weatherSelection } from './providers/recommendation-weather.ts'
+import { cityMeal, contextMatch, meals, occasions } from './preferences/recommendation-context.ts'
 import {
   deleteRecommendationFeedback,
   feedbackFor,
   feedbackHistory,
   setFeedback,
-} from './recommendation-feedback.ts'
+} from './preferences/recommendation-feedback.ts'
 import { one } from './db.ts'
 
 export const recommendInput = filters
@@ -146,11 +146,15 @@ function pairings(
     .map(({ score: _, ...p }) => p)
 }
 
-export async function recommend(uid: number, body: unknown) {
+export async function recommend(uid: number, body: unknown, signal?: AbortSignal) {
+  signal?.throwIfAborted()
   const request = recommendInput.parse(body)
   const startProfile = effective(uid)
   const meal = request.meal === 'now' ? cityMeal() : request.meal
-  const conditions = request.currentWeather ? await cityConditions(startProfile.city) : undefined
+  const conditions = request.currentWeather
+    ? await cityConditions(startProfile.city, signal)
+    : undefined
+  signal?.throwIfAborted()
   const p = effective(uid)
   // A profile can change while the weather request is in flight.
   if (p.city !== startProfile.city)
@@ -208,6 +212,7 @@ export async function recommend(uid: number, body: unknown) {
         m.score,
       ]),
     )
+    signal?.throwIfAborted()
     // Discard the result if group membership, contributed quantities, or any active constraints changed.
     if (
       JSON.stringify(p) !== JSON.stringify(effective(uid)) ||
@@ -358,9 +363,13 @@ export async function recommend(uid: number, body: unknown) {
 export type RecommendationResult = Awaited<ReturnType<typeof recommend>>
 
 export function mountRecommendations(app: Express) {
-  app.post('/api/recommendations', async (req, res) =>
-    res.json(await recommend(res.locals.uid, req.body)),
-  )
+  app.post('/api/recommendations', async (req, res) => {
+    const controller = new AbortController()
+    res.once('close', () => {
+      if (!res.writableEnded) controller.abort()
+    })
+    res.json(await recommend(res.locals.uid, req.body, controller.signal))
+  })
   app.get('/api/recommendations/groups', (_, res) =>
     res.json(sharedGroups(res.locals.uid).filter((g) => g.state === 'open')),
   )

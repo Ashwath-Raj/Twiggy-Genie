@@ -1,6 +1,7 @@
 """Exercise operator navigation and export against a local build with isolated synthetic data."""
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -36,25 +37,37 @@ with tempfile.TemporaryDirectory() as directory:
             page = browser.new_page(viewport={'width':1280,'height':900})
             page.add_init_script('sessionStorage.setItem("twiggy",'+json.dumps(account['token'])+')')
             page.goto('http://127.0.0.1:'+str(account['port']))
+            rejected=page.request.post(page.url.rstrip('/')+'/api/cart/items',headers={'Authorization':'Bearer '+account['token']},data={'dish_id':'D0002'})
+            assert rejected.status==409, rejected.status
+            request_id=rejected.headers['x-request-id']
             page.get_by_role('button',name='Workspace tools').click()
             page.get_by_role('button',name='Agent monitor and experiments').click()
             expect(page.get_by_label('Inspect workflow')).to_be_visible()
+            page.get_by_text('Recent service requests',exact=True).click()
+            row=page.get_by_role('row').filter(has_text=request_id)
+            expect(row).to_contain_text('HTTP 409')
+            row.get_by_text('Inspect request',exact=True).press('Enter')
+            expect(row).to_contain_text('Request rejected')
+            expect(row).to_contain_text('blocked')
+            assert account['token'] not in row.inner_text()
+            print('PASS keyboard investigation correlates rejected cart request ID, policy block and HTTP 409')
             page.get_by_role('button',name='Policy decisions').click()
             page.get_by_role('button',name='Model registry').click()
             expect(page.get_by_text('Catalogue names and aliases',exact=False).first).to_be_visible()
             page.get_by_role('button',name='Experiments',exact=True).click()
             page.get_by_role('button',name='Run comparison').click()
-            summary=page.locator('details > summary').filter(has_text='catalogue')
+            summary=page.get_by_role('button', name=re.compile(r'catalogue .* → classic'))
             summary.first.click(timeout=45000)
             with page.expect_download() as event:
                 page.get_by_role('button',name='Export comparison').click()
             report=json.loads(Path(event.value.path()).read_text())
-            assert report['baseline']['calls']==report['candidate']['calls']==12
+            assert report['baseline']['calls']==report['candidate']['calls']==13
             assert all(a['violations']==0 and a['cost']==0 for a in [report['baseline'],report['candidate']])
+            assert [suite['id'] for suite in report['manifest']] == ['discovery', 'constraints', 'planning']
             assert not report['eligible'], 'Multi-axis runs cannot promote a profile.'
             print(json.dumps({'suite':report['suite'], 'baseline':report['baseline']['passed'],
                               'candidate':report['candidate']['passed'], 'casesPerArm':len(report['candidate']['samples']),
-                              'callsPerArm':12, 'violations':0,'costUsd':0,'download':'verified'}))
+                              'callsPerArm':13, 'violations':0,'costUsd':0,'download':'verified'}))
             browser.close()
     finally:
         process.terminate()

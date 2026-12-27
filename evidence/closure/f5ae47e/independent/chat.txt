@@ -1,0 +1,2 @@
+PASS effective whole-order budget 900 cart rows 0 receipts 0
+PASS effective whole-order budget 650 cart rows 0 receipts 0
