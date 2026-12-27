@@ -195,4 +195,51 @@ test('18-806 stdio and authenticated HTTP share schemas, diet, budget, ownership
   await assert.rejects(replacement.listTools(), /Session unavailable/)
   await assert.rejects(create('stdio'), /Session unavailable/)
   assert.equal((await other.listTools()).tools.length, 21)
+
+  // A zero current-order cap is a legitimate stop instruction. The positive
+  // account budget remains unchanged and the existing cart stays inspectable.
+  const limited = evaluation(profile).token
+  const restricted = await create('http', limited)
+  const local = await create('stdio', limited)
+  const headers = { authorization: 'Bearer ' + limited, 'content-type': 'application/json' }
+  const account = authenticate(headers.authorization)
+  const httpCart = async () => {
+    const response = await fetch(base + '/api/cart', { headers })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  async function setBudget(cap: number) {
+    const response = await fetch(base + '/api/chat', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ request_id: randomUUID(), text: 'My budget is ₹' + cap }),
+    })
+    assert.equal(response.status, 200)
+    await response.text()
+    const actual = await httpCart()
+    assert.equal(actual.limits.budget, cap)
+    for (const client of [restricted, local]) {
+      assert.deepEqual(await call(client, 'view_cart'), actual)
+    }
+    return actual
+  }
+  assert.deepEqual((await setBudget(800)).items, [])
+  const before = await call(restricted, 'add_to_cart', line, randomUUID())
+  await call(restricted, 'preview_order')
+  const after = await setBudget(0)
+  assert.deepEqual(after.items, before.items)
+  assert.ok(after.blocked)
+  for (const client of [restricted, local]) {
+    assert.deepEqual((await call(client, 'get_recommendations')).picks, [])
+    await denied(client, 'add_to_cart', line, 'BUDGET')
+    await denied(client, 'preview_order', {}, 'BUDGET')
+  }
+  assert.deepEqual(await httpCart(), after)
+  assert.equal((await call(restricted, 'get_user_preferences')).budget, profile.budget)
+  for (const table of ['confirmations', 'orders']) {
+    assert.equal(
+      db.prepare('SELECT COUNT(*) AS n FROM ' + table + ' WHERE uid=?').get(account.uid)?.n,
+      0,
+    )
+  }
 })

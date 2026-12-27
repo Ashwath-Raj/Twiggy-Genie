@@ -109,7 +109,9 @@ export const cartSchema = z.strictObject({
   limits: z.strictObject({
     diet,
     allergens: z.array(allergens).max(7),
-    budget: z.number().positive().max(1000000),
+    // A chat restriction can lower a positive account budget all the way
+    // to zero. Preserve it on the wire, including a now-blocked cart.
+    budget: z.number().nonnegative().max(1000000),
     unresolved: z.boolean(),
   }),
   destination: text,
