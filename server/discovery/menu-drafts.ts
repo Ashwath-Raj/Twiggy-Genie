@@ -1,3 +1,4 @@
+import { safePreferenceText, redactSecretsAndPII } from '../security/redaction.ts'
 import { mutationReceipt } from '../persistence/mutation-receipts.ts'
 import type { Express } from 'express'
 import { randomUUID } from 'node:crypto'
@@ -14,9 +15,9 @@ const currency = z.enum(['INR', 'USD', 'EUR', 'GBP'])
 type Currency = z.infer<typeof currency>
 const entry = z
   .strictObject({
-    name: z.string().trim().min(1).max(150),
-    section: z.string().trim().max(80),
-    description: z.string().trim().max(500).optional(),
+    name: z.string().trim().min(1).max(150).refine(safePreferenceText),
+    section: z.string().trim().max(80).refine(safePreferenceText),
+    description: z.string().trim().max(500).refine(safePreferenceText).optional(),
     sourceIndex: z.int().min(0).max(99).optional(),
     price: z.number().min(0).max(100000).nullable(),
     currency: currency.nullable(),
@@ -214,7 +215,7 @@ export function saveMenuDraft(uid: number, menu: OCRMenu) {
     id,
     uid,
     Date.now(),
-    JSON.stringify(menu),
+    JSON.stringify(redactSecretsAndPII(menu)),
   )
   return id
 }

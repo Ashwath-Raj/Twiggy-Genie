@@ -1,3 +1,4 @@
+import { safePreferenceText } from './security/redaction.ts'
 import { mutate } from './persistence/mutation-receipts.ts'
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -330,7 +331,7 @@ export function mountSimulation(app: Express) {
     const uid = res.locals.uid
     const { name, inputs } = z
       .strictObject({
-        name: z.string().trim().min(1).max(80),
+        name: z.string().trim().min(1).max(80).refine(safePreferenceText),
         inputs: simulationInput,
       })
       .parse(req.body)

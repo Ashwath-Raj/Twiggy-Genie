@@ -243,7 +243,7 @@ export function mountBenchReplay(app: Express) {
   app.get('/api/bench/context/:id', requireOperator, (req, res) => {
     const id = z.uuid().parse(req.params.id)
     if (!one('SELECT 1 FROM runs WHERE id=?', id)) fail('NOT_FOUND', 'Run unavailable.', 404)
-    res.json(contextFor(id) ?? null)
+    res.json(redactSecretsAndPII(contextFor(id) ?? null))
   })
   app.get('/api/bench/runs/:id/evidence', requireOperator, (req, res) => {
     const id = z.uuid().parse(req.params.id)
@@ -502,15 +502,18 @@ export function mountBenchReplay(app: Express) {
       })
       return
     }
-    res.json(compareRunMetrics(runId, baseline))
+    res.json(redactSecretsAndPII(compareRunMetrics(runId, baseline)))
   })
   app.post('/api/bench/similar', requireOperator, async (req, res) => {
     const { runId, query } = z
-      .strictObject({ runId: z.uuid(), query: z.string().trim().min(2).max(120) })
+      .strictObject({
+        runId: z.uuid(),
+        query: z.string().trim().min(2).max(120).refine(safePreferenceText),
+      })
       .parse(req.body)
     if (!one('SELECT 1 FROM runs WHERE id=?', runId))
       fail('SCENARIO', 'Unknown evaluation run.', 404)
-    res.json(await similarFailures(runId, query))
+    res.json(redactSecretsAndPII(await similarFailures(runId, query)))
   })
   app.post('/api/bench/replay', requireOperator, async (req, res) => {
     const { id, runId } = z

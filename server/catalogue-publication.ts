@@ -1,3 +1,4 @@
+import { safePreferenceText } from './security/redaction.ts'
 import { captureCatalogueInTransaction } from './catalogue-snapshot.ts'
 import { randomUUID } from 'node:crypto'
 import type { Express } from 'express'
@@ -21,7 +22,7 @@ const versionInput = z.strictObject({
   currency: z.literal('INR'),
   source: z.strictObject({
     kind: z.enum(['supplier_declaration', 'unverified_menu']),
-    reference: z.string().trim().min(4).max(240),
+    reference: z.string().trim().min(4).max(240).refine(safePreferenceText),
   }),
   restaurantId: rid,
   restaurant: restaurant

@@ -1,3 +1,4 @@
+import { safePreferenceText } from './security/redaction.ts'
 import { z } from 'zod'
 import { allergens, did, rid } from './schema.ts'
 import { nutrientName } from './food-filters.ts'
@@ -10,7 +11,7 @@ const date = z
     const parsed = new Date(value + 'T00:00:00Z')
     return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value
   }, 'Use a valid calendar date.')
-const text = z.string().trim().min(1).max(160)
+const text = z.string().trim().min(1).max(160).refine(safePreferenceText)
 const category = z.enum([
   'restaurant_menu',
   'restaurant_recipe',
@@ -31,6 +32,7 @@ const source = z.strictObject({
   url: z
     .string()
     .max(500)
+    .refine(safePreferenceText)
     .refine((s) => {
       try {
         const url = new URL(s)
@@ -132,5 +134,5 @@ export type FoodImport = Omit<z.infer<typeof foodImportEnvelope>, keyof typeof f
 }
 export const foodReview = z.strictObject({
   decision: z.enum(['verify', 'reject']),
-  rationale: z.string().trim().min(12).max(1000),
+  rationale: z.string().trim().min(12).max(1000).refine(safePreferenceText),
 })

@@ -14,6 +14,23 @@ const sensitiveKeys = new Set([
   'proxy_authorization',
   'session_token',
   'session_id',
+  'session',
+  'passcode',
+  'identity_token',
+  'password_hash',
+  'oauth_token',
+  'api_secret',
+  'webhook_secret',
+  'client_token',
+  'session_cookie',
+  'set_cookie',
+  'auth_token',
+  'user_email',
+  'phone_number',
+  'display_name',
+  'full_name',
+  'delivery_address',
+  'postal_address',
   'cookie',
   'set-cookie',
   'password',
@@ -56,25 +73,55 @@ const correlationKeys = new Set(['workflowId', 'workflow_id', 'orderId', 'order_
 const generatedId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
 
 const patterns: readonly [RegExp, string][] = [
+  // Headers can contain several credentials and quoted cookie values. Drop
+  // the entire header line rather than just its first space-delimited value.
+  [
+    /\b(?:set-cookie|cookie|(?:proxy-)?authorization)\s*["']?\s*[:=][^\r\n]*/gi,
+    '[REDACTED:HEADER]',
+  ],
   [/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED:TOKEN]'],
+  [/\b(?:https?|postgres(?:ql)?|redis):\/\/[^\s/@]+@[^\s/]+/gi, '[REDACTED:URL]'],
+  [
+    /\b(?:access|refresh|session|auth|client|oauth|identity|id)[_. -]?token\b["']?\s*[:=][^\r\n]*/gi,
+    '[REDACTED:TOKEN]',
+  ],
+  [
+    /\b(?:(?:x[_. -]?)?api[_. -]?(?:key|secret)|(?:client|webhook)[_. -]?secret|private[_. -]?key|session[_. -]?id|pass(?:word|wd|code)|secret|token|(?:renew[_. -]?)?confirmation[_. -]?id|recovery[_. -]?code|action[_. -]?id)\b["']?\s*[:=][^\r\n]*/gi,
+    '[REDACTED:SECRET]',
+  ],
+  [
+    /\b(?:password|passcode|recovery code|api key|home address|phone number|access token|client secret)\s+(?:is\s+)?\S+[^\r\n]*/gi,
+    '[REDACTED:PRIVATE]',
+  ],
+
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[REDACTED:JWT]'],
   [/\bsk-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED:KEY]'],
   [/\b(?:gho|ghp|ghs|ghu|github_pat)_[A-Za-z0-9_]{12,}\b/g, '[REDACTED:KEY]'],
   [/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[REDACTED:KEY]'],
   [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[REDACTED:EMAIL]'],
   [/(?<!\d)(?:\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g, '[REDACTED:PHONE]'],
-  [
-    /(?<!\w)(?:api[_-]?key|password|secret|token)\s*[:=]\s*["']?[^\s"',;]{6,}/gi,
-    '[REDACTED:SECRET]',
-  ],
 ]
 
-export function redactText(input: string): string {
+function mask(input: string): string {
   let out = input
   for (const [pattern, replacement] of patterns) {
     out = out.replace(pattern, replacement)
   }
   return out
+}
+
+export function redactText(input: string): string {
+  // Encoded literal and nested query values must not evade text filters.
+  // Decode only for detection. Keep harmless encodings byte-for-byte intact.
+  let decoded = input.normalize('NFKC').replace(/[\u200b\u2060\ufeff]/g, '')
+  for (let i = 0; i < 3; i++) {
+    if (mask(decoded) !== decoded) return decoded === input ? mask(input) : '[REDACTED:ENCODED]'
+    if (!/%[0-9a-f]{2}/i.test(decoded)) break
+    decoded = decoded.replace(/%([0-9a-f]{2})/gi, (_, hex) =>
+      String.fromCharCode(parseInt(hex, 16)),
+    )
+  }
+  return mask(input)
 }
 
 export function redactSecretsAndPII<T>(value: T, depth = 0): T {
@@ -87,12 +134,21 @@ export function redactSecretsAndPII<T>(value: T, depth = 0): T {
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     if (key === '__proto__') continue
     if (
+      key === '__proto__' ||
+      key === 'constructor' ||
+      key === 'prototype' ||
+      redactText(key) !== key
+    ) {
+      out['[REDACTED:FIELD]'] = '[REDACTED]'
+      continue
+    }
+    if (
       sensitiveKeys.has(key) ||
       sensitiveKeys.has(key.toLowerCase()) ||
       sensitiveKeys.has(
         key
           .replace(/([a-z])([A-Z])/g, '$1_$2')
-          .replace(/-/g, '_')
+          .replace(/[. -]/g, '_')
           .toLowerCase(),
       )
     ) {

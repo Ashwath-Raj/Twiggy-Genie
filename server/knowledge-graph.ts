@@ -1,3 +1,4 @@
+import { safePreferenceText } from './security/redaction.ts'
 import { z } from 'zod'
 import { search, type Item } from './catalogue.ts'
 import { history } from './commerce.ts'
@@ -52,7 +53,7 @@ const personalRoot = nodeId('account', 'self')
 export const graphQuery = z
   .strictObject({
     root: z.string().min(3).max(96).optional(),
-    query: z.string().trim().min(1).max(100).optional(),
+    query: z.string().trim().min(1).max(100).refine(safePreferenceText).optional(),
     depth: z.int().min(1).max(3).default(2),
     personal: z.boolean().default(false),
   })

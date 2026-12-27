@@ -1,3 +1,4 @@
+import { safePreferenceText } from './security/redaction.ts'
 import { plannedPurchases, quotePlannedPurchase } from './planning/planned-purchases.ts'
 import { mutationReceipt } from './persistence/mutation-receipts.ts'
 import {
@@ -41,7 +42,7 @@ const dateField = z
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((s) => Number.isFinite(dateStart(s)) && localDate(dateStart(s)) === s)
 const budgetField = z.int().min(1).max(1000000)
-const labelField = z.string().trim().min(1).max(90)
+const labelField = z.string().trim().min(1).max(90).refine(safePreferenceText)
 const maxPlanDays = 14
 const maxPlanMeals = maxPlanDays * 4
 const slotsField = z
@@ -52,7 +53,7 @@ const slotsField = z
 const mealParticipants = z
   .array(
     z.strictObject({
-      name: z.string().trim().min(1).max(40),
+      name: z.string().trim().min(1).max(40).refine(safePreferenceText),
       diet: diet.default('nonveg'),
       allergens: z.array(allergens).max(7).default([]),
     }),

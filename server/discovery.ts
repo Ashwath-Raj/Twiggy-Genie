@@ -1,3 +1,4 @@
+import { safePreferenceText } from './security/redaction.ts'
 import { mountMenuDrafts } from './discovery/menu-drafts.ts'
 import { graphQuery, queryKnowledgeGraph } from './knowledge-graph.ts'
 import { evidence, foodSources, summarizeFood } from './food-knowledge.ts'
@@ -23,7 +24,7 @@ import { requireOperator } from './roles.ts'
 import { collectionInput, explore } from './discovery-explorer.ts'
 
 const input = z.strictObject({
-  query: z.string().trim().min(1).max(100),
+  query: z.string().trim().min(1).max(100).refine(safePreferenceText),
   limit: z.int().min(1).max(100).optional(),
   filters: filters.omit({ query: true, limit: true, open_only: true, city: true }).optional(),
 })
