@@ -16,6 +16,28 @@ HOST=127.0.0.1 npm start
 
 Open [the storefront](http://127.0.0.1:3000). The server initializes the SQLite database at `var/twiggy.sqlite`. Optional overrides belong in an untracked `.env` based on [.env.example](.env.example). Leave provider keys unset for offline ordering. See the [development guide](docs/development/README.md) for tests, diagnostics and configuration.
 
+### Get an MCP test token
+
+Run this on a disposable local instance. Each request creates a fresh shopper with the supplied profile and returns a 24-hour bearer token. Set `TWIGGY_BASE_URL=http://127.0.0.1:49300` to use the loopback demo instead of the default port. Keep the token private.
+
+```bash
+TWIGGY_BASE_URL="${TWIGGY_BASE_URL:-http://127.0.0.1:3000}"
+TWIGGY_TOKEN="$(
+  curl --fail --silent --show-error "$TWIGGY_BASE_URL/api/eval/token" \
+    --header 'Content-Type: application/json' \
+    --data '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])'
+)"
+
+curl --fail --silent --show-error "$TWIGGY_BASE_URL/mcp" \
+  --header "Authorization: Bearer $TWIGGY_TOKEN" \
+  --header 'Content-Type: application/json' \
+  --header 'Accept: application/json, text/event-stream' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+In MCP Inspector, select Streamable HTTP, point it at the same base URL followed by `/mcp`, and supply the token as a bearer credential. [API contract](docs/api/API.md) · [Client guide](docs/api/CLIENTS.md)
+
 ### Docker
 
 ```sh
@@ -62,8 +84,22 @@ npm test
 python3 scripts/check_specification.py
 ```
 
-Run the [isolated benchmark](docs/development/README.md#isolated-evaluation) on disposable storage. Never use a shopper database for destructive interruption tests. See [validation](docs/quality/VALIDATION.md) for recovery, accessibility and evidence boundaries.
+### Official fixture evaluation
+
+The self-hosted release candidate `9b06654` ran all 40 supplied intents in CI with the offline agent. The six unmet intents were 5, 6, 15, 20, 29 and 34. [Exact CI run and verification artifacts](https://github.com/Ashwath-Raj/Twiggy-Genie/actions/runs/52108864743)
+
+| Metric | CI result |
+| --- | --- |
+| Task success | 34/40 (85%) |
+| Measured constraint violations | 0 |
+| Approved checkouts completed | 5/5 |
+| Duplicate placements | 0 |
+| Average MCP tool calls per intent | 1.55 |
+| Latency | 301.98 ms mean, 206 ms median, 603 ms p95 |
+| Model inference cost | USD 0 (0 provider tokens) |
+
+Run `npm run bench` using the [isolated evaluation setup](docs/development/README.md#isolated-evaluation) to reproduce the evaluation on disposable storage. Never use a shopper database for destructive interruption tests. See [validation](docs/quality/VALIDATION.md) for recovery, accessibility and evidence boundaries.
 
 ## Scope
 
-This repository provides a single-instance simulator. It does not process payments or dispatch couriers. Public hosting, real provider comparisons, human accessibility evaluation, device trials and supplier verification require separate evidence. [Current decisions and open criteria](docs/quality/STATUS.md) govern release claims. Archived reports apply only to their named revisions.
+This repository provides a single-instance simulator. It does not process payments or dispatch couriers. Public hosting, real provider comparisons, human accessibility evaluation, device trials and supplier verification require separate evidence. [Current decisions and open criteria](docs/quality/STATUS.md) govern release claims. Use the [pre-deployment checklist](docs/deployment/PRE_DEPLOYMENT.md) before exposing an instance. Archived reports apply only to their named revisions.
