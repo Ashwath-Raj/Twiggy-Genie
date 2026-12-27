@@ -33,6 +33,7 @@ ready() {
   curl --fail --silent --show-error --retry 24 --retry-delay 2 --retry-all-errors --max-time 3     "$base/ready"
 }
 smoke() {
+  BASE_URL="$base" PACKAGE_BUYER="$scratch/buyer.json" MCP_INSPECTOR="$RUNNER_TEMP/qa/node_modules/.bin/mcp-inspector" python3 tests/package_client.py "$1"
   BASE_URL="$base" RELEASE_SMOKE_STATE="$scratch/account.json" node scripts/ci/release-smoke.mjs "$1"
 }
 container_id() { compose ps --all --quiet twiggy; }
@@ -46,8 +47,8 @@ stop_cleanly() {
   [[ "$(docker inspect --format '{{.State.ExitCode}}' "$id")" == 0 ]]
 }
 
-cp compose.yaml docs/operations/RELEASE.md "$bundle/"
-sed -i '/    environment:$/d; /TWIGGY_EVALUATION_ONLY/c\      - ./preflight.json:/app/preflight.json:ro' "$bundle/compose.yaml"
+cp compose.yaml docs/operations/RELEASE.md scripts/ci/verify-image.sh "$bundle/"
+sed -i '/    command:/d; /    environment:$/d; /NODE_ENV: test/c\      - ./preflight.json:/app/preflight.json:ro' "$bundle/compose.yaml"
 printf 'TWIGGY_IMAGE=%s\nTWIGGY_PORT=3000\n' "$image" > "$bundle/.env"
 image_id="$(docker image inspect --format '{{.Id}}' "$image")"
 jq -e --arg id "$image_id" '.security.imageId == $id and .security.releaseFindings==0 and .security.fixableFindings==0' verification/preflight.json >/dev/null
@@ -57,6 +58,31 @@ sed -i "/    cap_drop:/r $scratch/identity" "$bundle/compose.yaml"
 if timeout 45 docker run --rm -e TWIGGY_RELEASE_IMAGE=wrong -v "$root/verification/preflight.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
 grep -F 'Release image qualification required' "$scratch/denied" >/dev/null
 echo 'PASS mismatched release identity rejected'
+# Each test must fail for the expected gate, rather than simply timing out.
+reject_record() {
+  local expression="$1" reason="$2"
+  jq "$expression" verification/preflight.json > "$scratch/negative.json"
+  if timeout 70 docker run --rm -e "TWIGGY_RELEASE_IMAGE=$image_id" -v "$scratch/negative.json:/app/preflight.json:ro" "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+  grep -F "$reason" "$scratch/denied" >/dev/null || { tail -10 "$scratch/denied"; exit 1; }
+  printf 'PASS blocked %s\n' "$expression"
+}
+reject_record '.security.releaseFindings=1' 'Release image qualification required'
+reject_record '.instance="different-build"' 'Release image qualification required'
+reject_record '.contract.schema="obsolete"' 'Release migration qualification required'
+reject_record '.contract.content="different"' 'Release content qualification required'
+reject_record '.revision="different"' 'Release evaluation required'
+reject_record '.metrics.violations=1' 'Release evaluation required'
+reject_record '.configuration.dataset="unknown"' 'Release evaluation required'
+reject_record '.configuration.fingerprint="obsolete"' 'Release evaluation required'
+if timeout 45 docker run --rm -e TWIGGY_EVALUATION_ONLY=1 "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+grep -F '/app/preflight.json' "$scratch/denied" >/dev/null
+echo 'PASS obsolete evaluation switch cannot bypass production preflight'
+if timeout 45 docker run --rm -e NODE_ENV=test "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+grep -F 'Release production configuration required' "$scratch/denied" >/dev/null
+echo 'PASS an environment override alone cannot bypass production preflight'
+if timeout 45 docker run --rm -e DB_PATH=:memory: "$image" >"$scratch/denied" 2>&1; then exit 1; fi
+grep -F 'Unsafe production configuration for DB_PATH' "$scratch/denied" >/dev/null
+echo 'PASS ephemeral production database rejected'
 docker image save "$image" | gzip -n > "$bundle/twiggy-image.tar.gz"
 tar -xOzf "$bundle/twiggy-image.tar.gz" oci-layout | jq -e '.imageLayoutVersion == "1.0.0"' >/dev/null
 cp verification/preflight.json "$bundle/"
@@ -70,7 +96,7 @@ docker image inspect "$image" | jq --arg commit "$commit" --arg image "$image" '
 jq -e --arg revision "$commit" '.sourceLabel == $revision' "$bundle/build.json" >/dev/null
 (
   cd "$bundle"
-  sha256sum twiggy-image.tar.gz sbom.cdx.json vulnerabilities.json scanner.json build.json preflight.json compose.yaml RELEASE.md .env > SHA256SUMS
+  sha256sum twiggy-image.tar.gz sbom.cdx.json vulnerabilities.json scanner.json build.json preflight.json compose.yaml RELEASE.md verify-image.sh .env > SHA256SUMS
   sha256sum --strict --check SHA256SUMS
 )
 docker stop --time 30 twiggy-ci >/dev/null
@@ -80,6 +106,7 @@ docker image rm "$image" >/dev/null
 docker image load --input "$bundle/twiggy-image.tar.gz" >/dev/null
 [[ "$(docker image inspect --format '{{.Id}}' "$image")" == "$image_id" ]]
 
+(cd "$bundle" && bash verify-image.sh)
 base=http://127.0.0.1:3300
 compose up -d --pull never
 ready

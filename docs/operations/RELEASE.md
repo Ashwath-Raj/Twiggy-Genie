@@ -22,7 +22,7 @@ docker compose up -d --pull never
 curl --fail http://127.0.0.1:3000/health
 ```
 
-The source Compose file explicitly selects evaluation mode on loopback. The exported Compose file instead mounts the qualification report read-only. Startup validates its revision, coverage, evaluation window, live configuration, zero release findings, baked build instance and the expected Docker ID supplied by Compose. The host must independently confirm the loaded ID before launch. An administrator who can replace both configuration and evidence remains outside this trust boundary. On startup configuration drift, a local profile triggers a separate in-memory diagnostic evaluation and provider profiles record an approval requirement. Results go to evaluation-UUID.json next to the database. A diagnostic cannot authorize startup. Verify the distribution checksum and loaded image ID before running it. A raw production launch without the report fails. Open http://127.0.0.1:3000/. `docker compose down` stops the app and retains the volume. `TWIGGY_PORT` can select another loopback port.
+The source Compose file explicitly selects evaluation mode on loopback. The exported Compose file instead mounts the qualification report read-only. Startup validates its revision, coverage, evaluation window, live configuration, zero release findings, baked build instance and the expected Docker ID supplied by Compose. Run the included verify-image.sh after loading the image. It checks the image ID reported by Docker, source label, manifest, release evidence, vulnerability report and SBOM. Production also checks the migrated database and a digest of the application, built storefront, fixtures and lockfile before serving. The old TWIGGY_EVALUATION_ONLY switch has no effect. An administrator who can replace both configuration and evidence remains outside this trust boundary. On startup configuration drift, a local profile triggers a separate in-memory diagnostic evaluation and provider profiles record an approval requirement. Results go to evaluation-UUID.json next to the database. A diagnostic cannot authorize startup. Verify the distribution checksum and loaded image ID before running it. A raw production launch without the report fails. Open http://127.0.0.1:3000/. `docker compose down` stops the app and retains the volume. `TWIGGY_PORT` can select another loopback port.
 
 ## Extract and install a local release
 
@@ -37,6 +37,7 @@ tar -xzf twiggy-*.tar.gz -C twiggy
 cd twiggy
 sha256sum --check SHA256SUMS
 docker image load --input twiggy-image.tar.gz
+bash verify-image.sh
 docker compose up -d --pull never
 curl --fail http://127.0.0.1:3000/health
 ```

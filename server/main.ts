@@ -19,12 +19,21 @@ import { refreshCatalogueIndex } from './retrieval-hybrid.ts'
 import { configureCatalogueIndex, foodIndex } from './retrieval-index.ts'
 import { log, run, db } from './db.ts'
 seed()
-if (process.env.NODE_ENV === 'production' && process.env.TWIGGY_EVALUATION_ONLY !== '1') {
+// Changing the environment alone must never turn a release image into an
+// unqualified server. CI and source Compose use an explicit evaluation command.
+const evaluating = process.env.NODE_ENV === 'test' && process.argv[2] === '--local-evaluation'
+if (existsSync('/app/source-revision') && process.env.NODE_ENV !== 'production' && !evaluating)
+  throw Error('Release production configuration required')
+if (process.env.NODE_ENV === 'production') {
   const { configuration, verifyRelease, verifyImage } = await import('../bench/qualification.ts')
   const record = JSON.parse(readFileSync('/app/preflight.json', 'utf8'))
   verifyImage(record, readFileSync('/app/build-instance', 'utf8'), process.env.TWIGGY_RELEASE_IMAGE)
+  const { releaseContract, verifyContract } = await import('./runtime/release-contract.ts')
+  verifyContract(record.contract, releaseContract(db))
   const expected = configuration(),
     revision = process.env.BUILD_REVISION ?? ''
+  if (readFileSync('/app/source-revision', 'utf8') !== revision)
+    throw Error('Release source revision required')
   if (record.revision === revision && record.configuration) {
     const { recheck } = await import('../bench/recheck.ts')
     const { dirname } = await import('node:path')

@@ -18,8 +18,8 @@ case "$phase" in
     fi
     grep -F '/app/preflight.json' verification/unqualified.log
     docker volume create twiggy-ci-data >/dev/null
-    docker run --detach --name twiggy-ci -p 127.0.0.1:3000:3000 -e TWIGGY_EVALUATION_ONLY=1 -e STEP_MS=2000 \
-      -v twiggy-ci-data:/data "$image"
+    docker run --detach --name twiggy-ci -p 127.0.0.1:3000:3000 -e NODE_ENV=test -e STEP_MS=2000 \
+      -v twiggy-ci-data:/data "$image" node server/main.ts --local-evaluation
     ready
     qa 1
     ;;
@@ -32,8 +32,8 @@ case "$phase" in
     docker stop --time 30 twiggy-ci >/dev/null
     [[ "$(docker inspect --format '{{.State.ExitCode}}' twiggy-ci)" == 0 ]]
     docker rm twiggy-ci >/dev/null
-    docker run --detach --name twiggy-ci -p 127.0.0.1:3000:3000 -e TWIGGY_EVALUATION_ONLY=1 -e STEP_MS=2000 \
-      -v twiggy-ci-data:/data "$image" >/dev/null
+    docker run --detach --name twiggy-ci -p 127.0.0.1:3000:3000 -e NODE_ENV=test -e STEP_MS=2000 \
+      -v twiggy-ci-data:/data "$image" node server/main.ts --local-evaluation >/dev/null
     ready
     qa 3
     ;;

@@ -5,8 +5,9 @@ services:
       - "127.0.0.1:${TWIGGY_PORT:-3000}:3000"
     volumes:
       - twiggy-data:/data
+    command: ["node", "server/main.ts", "--local-evaluation"]
     environment:
-      TWIGGY_EVALUATION_ONLY: "1"
+      NODE_ENV: test
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     stop_grace_period: 30s

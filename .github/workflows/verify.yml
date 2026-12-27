@@ -82,13 +82,19 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run models
+          node tests/interruptions.mjs | tee interruptions.log
+          node tests/approval-crash.mjs | tee approval-crash.jsonl
+          jq -se --arg build "$BUILD_REVISION" 'length == 15 and all(.[]; .passed and .build == $build)' approval-crash.jsonl
           bash tests/run-crash-matrix.sh crash-matrix.jsonl
           jq -se --arg build "$BUILD_REVISION" 'length == 216 and all(.[]; .pass and .build == $build)' crash-matrix.jsonl
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: crash-recovery-evidence
-          path: crash-matrix.jsonl
+          path: |
+            crash-matrix.jsonl
+            approval-crash.jsonl
+            interruptions.log
           if-no-files-found: error
   qualification:
     name: Application and package
