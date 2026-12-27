@@ -2,16 +2,16 @@
 No production handler is called on the fault path. Never print account contents.
 """
 
+import json
+import os
 from copy import deepcopy
 from pathlib import Path
 from urllib.request import Request, urlopen
-import json
-import os
 
 seen = set()
 
 
-def challenge(who, params, value):
+def challenge(who, params, value, schema):
     fixture = Path(os.environ["FAULT_FIXTURE"])
     name = params["name"]
     if name in seen:
@@ -20,6 +20,14 @@ def challenge(who, params, value):
         "extra": dict(value, unexpected=True),
         "mixed": dict(value, error={"message": "Denied", "code": "X"}),
     }
+    # Challenge every required success field through the real transport.
+    # String-only sampling would miss numeric-only structures such as ETA.
+    (required,) = [arm["required"] for arm in schema["oneOf"] if arm["required"] != ["error"]]
+    assert required and set(required) <= value.keys()
+    for field in required:
+        variants["missing." + field] = {k: v for k, v in value.items() if k != field}
+        wrong = {} if isinstance(value[field], bool) else True
+        variants["type." + field] = {**value, field: wrong}
 
     def visit(item, path):
         def replace(label, new, remove=False):
@@ -78,7 +86,7 @@ def challenge(who, params, value):
                 "destinationBasis",
             ):
                 replace("enum", "not_an_enum")
-            if path[-1] in (
+            if len(path) > 1 and path[-1] in (
                 "id",
                 "dish_id",
                 "order_id",
@@ -88,7 +96,7 @@ def challenge(who, params, value):
                 "name",
                 "date",
             ):
-                replace("missing", None, True)
+                replace("nested-missing", None, True)
 
     visit(value, [])
 
@@ -149,7 +157,9 @@ def challenge(who, params, value):
         corrupt("unknown-member", *root, "self", change=lambda _: 99999)
         corrupt("duplicate-member", *root, "participants", change=lambda rows: rows + rows[:1])
         corrupt("group-order", *root, "state", change=lambda _: "ordered")
-    payload = json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": params}).encode()
+    payload = json.dumps(
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": params}
+    ).encode()
     try:
         for label, sample in variants.items():
             fixture.write_text(json.dumps(sample))

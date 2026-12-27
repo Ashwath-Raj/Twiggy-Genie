@@ -67,7 +67,7 @@ def call(name,args=None,who=a,retry=False,blocked=False):
     if os.environ.get("FAULT_TEST")=="yes" and os.environ.get("FAULT_FIXTURE"):
         sys.path.insert(0, str(Path("evidence/targeted").resolve()))
         from output_faults import challenge
-        challenge(who, params, value)
+        challenge(who, params, value, schema["outputSchema"])
     output=schema["outputSchema"]
     try:
         validate(value,output)
