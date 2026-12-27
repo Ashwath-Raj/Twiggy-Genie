@@ -38,6 +38,79 @@ test('stated total ceilings with and without currency signs retain their own sco
   assert.equal(declaration('under 30 minutes').totalBudget, undefined)
 })
 
+test('an amount before the total label never inherits the per-dish scope', () => {
+  for (const phrase of [
+    '400 each and 500 total',
+    '400 each, 500 overall',
+    '400 per plate & 500 in total',
+    '400 per item, INR 500 combined',
+    '400 per dish and 500 for the whole order',
+    '400 each and 500 altogether',
+    '500 total and 400 each',
+    '400 each aur 500 kul',
+    '४०० प्रति डिश, ५०० कुल',
+    '४०० हर प्लेट और कुल ५००',
+    '400 each, overall 500',
+    '400 each, 500 max',
+    '400 each, 500 budget',
+    '400 each, 500 total and budget 900',
+    '400 each, budget 900 but keep it under 500',
+    '400 each and 500 total in 30 minutes',
+  ]) {
+    const result = declaration('add 2 Mysore Masala Dosa under ' + phrase)
+    assert.equal(result.perItemPrice, 400, phrase)
+    assert.equal(result.totalBudget, 500, phrase)
+    assert.equal(result.declared, true, phrase)
+  }
+  assert.equal(declaration('0 total').totalBudget, 0)
+  assert.equal(declaration('500 total').declared, true)
+  assert.equal(declaration('500 total, 400 each').totalBudget, 500)
+  assert.equal(declaration('per dish 400, total 1,250.50').totalBudget, 1250.5)
+  assert.equal(declaration('400 each, 30 minutes total').totalBudget, undefined)
+  assert.equal(declaration('under 400 each, total 30 minutes').totalBudget, undefined)
+  assert.equal(declaration('under 400 each, ETA under 15 minutes').totalBudget, undefined)
+  assert.equal(declaration('show R001 total menu').totalBudget, undefined)
+})
+
+test('currency-free total applies before mutation and invalidates an outstanding preview', async () => {
+  for (const limit of ['500 total', '500 overall', '₹500 total', '५०० कुल']) {
+    const token = shopper()
+    const r = await say(base, token, 'add 2 Mysore Masala Dosa under 400 each and ' + limit)
+    assert.notEqual(r.kind, 'preview', limit)
+    assert.ok(!r.action_id && !r.trace.some(({ tool }) => tool === 'add_to_cart'))
+    const cart = await data(token, 'cart')
+    assert.equal(cart.limits.budget, 500)
+    assert.equal(cart.limits.perItemPrice, 400)
+    assert.deepEqual(cart.items, [])
+    assert.notEqual((await say(base, token, 'Confirm order')).kind, 'order')
+    assert.deepEqual(await data(token, 'orders'), [])
+  }
+  const token = shopper()
+  const preview = await say(base, token, 'add 2 Mysore Masala Dosa under 400 each and 544 total')
+  assert.equal(preview.kind, 'preview', preview.text)
+  assert.equal(preview.cart?.limits.budget, 544)
+  assert.ok(preview.action_id)
+  const tightened = await say(base, token, '500 total')
+  assert.ok(!tightened.trace.some(({ tool }) => tool === 'add_to_cart'))
+  const cart = await data(token, 'cart')
+  assert.equal(cart.limits.budget, 500)
+  assert.equal(cart.total, 544)
+  assert.equal(cart.items[0].quantity, 2)
+  assert.ok(cart.blocked)
+  assert.notEqual((await say(base, token, 'checkout')).kind, 'preview')
+  const stale = await request(base, 'chat', token, {
+    text: 'Confirm order',
+    action_id: preview.action_id,
+  })
+  const event = (await stale.text())
+    .split('\n')
+    .filter((line) => line.startsWith('data: '))
+    .map((line) => JSON.parse(line.slice(6)))
+    .find((row) => row.event === 'reply')
+  assert.ok(event && event.value.kind !== 'order' && !event.value.action_id)
+  assert.deepEqual(await data(token, 'orders'), [])
+})
+
 test('unit and whole-order ceilings survive explicit quantities, repeat, checkout and reorder', async () => {
   const token = shopper()
   const start = await say(

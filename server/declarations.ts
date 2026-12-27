@@ -46,6 +46,8 @@ export function declaration(input: string) {
     .replace(/काजू|\bkaju\b/giu, ' cashew ')
     .replace(/शाकाहारी/gu, ' vegetarian ')
     .replace(/जैन/gu, ' jain ')
+    .replace(/(?:प्रति|हर)\s*(?:डिश|आइटम|प्लेट|व्यक्ति|भोजन)/gu, ' per dish ')
+    .replace(/कुल|मिलाकर/gu, ' total ')
     .replace(/एलर्जी/gu, ' allergy ')
     .replace(/बिना|\bbina\b/giu, ' without ')
     .replace(
@@ -59,7 +61,7 @@ export function declaration(input: string) {
     .normalize('NFKC')
     .toLowerCase()
     .replace(
-      /\b(budget|limit|cap|total|maximum)\s*(?:is\b|[:=])\s*(?=(?:₹|rs\.?|inr)?\s*\d)/g,
+      /\b(budget|limit|cap|total|overall|maximum|max)\s*(?:is\b|[:=])\s*(?=(?:₹|rs\.?|inr)?\s*\d)/g,
       '$1 ',
     )
     .replace(/[-_]/g, ' ')
@@ -99,32 +101,11 @@ export function declaration(input: string) {
       : /\beggetarian\b/.test(t)
         ? 'eggetarian'
         : undefined
-  const moneyPattern =
-    /(?:under|below|within|budget(?: of)?|up to|less than|at most|no more than|maximum(?: of)?|cap(?: of)?|not over|max|limit(?: of)?|₹)\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b(?!\s*min)/
-  const moneySuffixPattern = /(\d+(?:\.\d+)?)\s*(?:ke andar|rupees|rs\b|inr\b)/
-  const money = t.match(moneyPattern) ?? t.match(moneySuffixPattern)
-  const perItemMatch = t.match(
-    /(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:(?:rupees?|rs\.?|inr|rupaye|रुपये|रुपए)\s*)?(?:per\s+(?:dish|item|plate|meal|person|serving)|each|apiece|har\s+dish|prati\s+dish)\b|(?:per\s+(?:dish|item|plate|meal|person|serving)|each\s+(?:dish|item))\s*(?:under|below|max|up to|within)?\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b/,
-  )
-  // Remove the item cap before looking for an independent whole-order amount.
-  const rest = perItemMatch ? t.replace(perItemMatch[0], ' [item] ') : t
-  const totalMatch = rest.match(
-    /(?:total|overall|whole order|entire order|combined|kul|milake)\s*(?:budget|under|below|within|up to|max|limit|cap)?\s*(?:of\s+)?(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b|(?:under|below|within|up to|max|budget(?: of)?)\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:total|overall|in total|kul|milake)\b/,
-  )
-  const perItemPrice = perItemMatch
-    ? Number((perItemMatch[1] ?? perItemMatch[2]).replaceAll(',', ''))
-    : undefined
-  const remaining = rest.match(moneyPattern) ?? rest.match(moneySuffixPattern)
-  const totalBudget = totalMatch
-    ? Number((totalMatch[1] ?? totalMatch[2]).replaceAll(',', ''))
-    : remaining
-      ? Number(remaining[1].replaceAll(',', ''))
-      : undefined
-  const budget = totalBudget
+  const { totalBudget, perItemPrice } = priceLimits(t)
   const restrictions: Restrictions = {
     allergens: [...avoid],
     diet: relax && !dietChange ? undefined : diet,
-    budget,
+    budget: totalBudget,
     ...(perItemPrice !== undefined ? { perItemPrice } : {}),
     unresolved,
   }
@@ -134,6 +115,39 @@ export function declaration(input: string) {
     totalBudget,
     relax,
     dietChange,
-    declared: !!(diet || avoid.size || money || perItemPrice !== undefined || unresolved),
+    declared: !!(
+      diet ||
+      avoid.size ||
+      totalBudget !== undefined ||
+      perItemPrice !== undefined ||
+      unresolved
+    ),
+  }
+}
+
+// Scope the unit amounts first. Removing only the first one would turn a second
+// unit price into a whole-order limit. Preserve zero and the strictest ceiling.
+function priceLimits(text: string) {
+  const units: number[] = []
+  const numeric = (value: string) => Number(value.replaceAll(',', ''))
+  const rest = text.replace(
+    /(?<![\w.])(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:(?:rupees?|rs\.?|inr|rupaye|रुपये|रुपए)\s*)?(?:per\s+(?:dish|item|plate|meal|person|serving)|each|apiece|har\s+dish|prati\s+dish)\b|\b(?:per\s+(?:dish|item|plate|meal|person|serving)|each\s+(?:dish|item)|each(?=\s+(?:under|below|max|up to|within)))\s*(?:under|below|max|up to|within)?\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b/g,
+    (_, after: string, before: string) => {
+      units.push(numeric(after ?? before))
+      return ' [item] '
+    },
+  )
+  // Amount labels can appear on either side, with or without a currency mark.
+  // A dish quantity, a restaurant number and an ETA are not independent caps.
+  const totals: number[] = []
+  for (const pattern of [
+    /(?:\b(?:under|below|within|budget|up to|less than|at most|no more than|maximum|cap|not over|max|limit|total|overall|whole order|entire order|combined|kul|milake)(?: of)?|₹)\s*(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\b(?!\s*(?:min|hours?\b|km\b|people\b|persons?\b))/g,
+    /(?<![\w.])(?:₹|rs\.?|inr)?\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:rupees?\b|rs\b|inr\b|rupaye\b|रुपये|रुपए|(?:total|overall|in total|combined|altogether|kul|milake|for (?:the )?(?:whole |entire )?order|budget|cap|max|maximum|limit)\b(?!\s*(?:of\s+)?(?:₹|rs\.?|inr)?\s*\d))/g,
+  ]) {
+    for (const match of rest.matchAll(pattern)) totals.push(numeric(match[1]))
+  }
+  return {
+    totalBudget: totals.length ? Math.min(...totals) : undefined,
+    perItemPrice: units.length ? Math.min(...units) : undefined,
   }
 }
